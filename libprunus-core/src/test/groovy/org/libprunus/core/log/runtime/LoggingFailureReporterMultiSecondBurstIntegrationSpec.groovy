@@ -19,6 +19,8 @@ class LoggingFailureReporterMultiSecondBurstIntegrationSpec extends Specificatio
         and: "two consecutive bursts of concurrent offers, each tagged with its burst label"
         int threads = 8
         int perBurst = 30
+        // mirrors LoggingFailureReporter.MAX_DETAILED_PER_SECOND
+        int maxDetailedPerSecond = 10
         def pool = Executors.newFixedThreadPool(threads)
         def runBurst = { String tag ->
             def start = new CountDownLatch(1)
@@ -45,11 +47,11 @@ class LoggingFailureReporterMultiSecondBurstIntegrationSpec extends Specificatio
         def secondDetailed = output.findAll(/second\.\d+\.\d+/).size()
 
         firstDetailed >= 1
-        firstDetailed <= 10
+        firstDetailed <= 2 * maxDetailedPerSecond
 
-        and: "the second burst's detailed line count also lies within (1, MAX_DETAILED_PER_SECOND] — the cross-second branch renewed the bucket"
+        and: "the second burst's detailed line count stays within (1, 2 * MAX_DETAILED_PER_SECOND] — a concurrent burst may straddle one wall-clock second boundary, drawing from two renewed buckets"
         secondDetailed >= 1
-        secondDetailed <= 10
+        secondDetailed <= 2 * maxDetailedPerSecond
 
         and: "both bursts together produced at least 2 detailed lines — proving the cap renewed across the second boundary rather than being permanently consumed"
         (firstDetailed + secondDetailed) >= 2

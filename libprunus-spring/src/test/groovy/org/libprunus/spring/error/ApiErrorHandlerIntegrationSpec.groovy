@@ -7,10 +7,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import org.libprunus.core.error.ApiErrorException
 import org.libprunus.core.error.ErrorCategory
 import org.libprunus.core.error.ErrorCode
+import org.springframework.http.HttpMethod
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
+import org.springframework.web.HttpRequestMethodNotSupportedException
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RestController
+import org.springframework.web.servlet.resource.NoResourceFoundException
 import spock.lang.Specification
 
 class ApiErrorHandlerIntegrationSpec extends Specification {
@@ -45,6 +48,23 @@ class ApiErrorHandlerIntegrationSpec extends Specification {
         !response.contentAsString.contains("internal secret")
     }
 
+    def "framework MVC exceptions keep their own status and code instead of collapsing into the INTERNAL fallback"() {
+        when:
+        def response = mockMvc.perform(get(path)).andReturn().response
+
+        then: "the framework status is preserved rather than rewritten to 500"
+        response.status == expectedStatus
+        response.contentAsString.contains(/"code":"$expectedCode"/)
+
+        and: "the Exception catch-all did not swallow it into the generic INTERNAL problem"
+        !response.contentAsString.contains('"code":"INTERNAL"')
+
+        where:
+        path                    || expectedStatus | expectedCode
+        "/no-resource"          || 404            | "NOT_FOUND"
+        "/method-not-supported" || 405            | "METHOD_NOT_ALLOWED"
+    }
+
     @RestController
     static class TestController {
         @GetMapping("/api-error")
@@ -55,6 +75,12 @@ class ApiErrorHandlerIntegrationSpec extends Specification {
 
         @GetMapping("/unexpected")
         String unexpected() { throw new IllegalStateException("internal secret diagnostics") }
+
+        @GetMapping("/no-resource")
+        String noResource() { throw new NoResourceFoundException(HttpMethod.GET, "/no-resource", "/no-resource") }
+
+        @GetMapping("/method-not-supported")
+        String methodNotSupported() { throw new HttpRequestMethodNotSupportedException("DELETE") }
     }
 
     enum TestError implements ErrorCode {

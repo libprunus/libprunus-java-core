@@ -59,6 +59,8 @@ public final class AppLoggingConvention {
 
 See [docs/usage/logging.md](docs/usage/logging.md) for the full set of registry annotations (`@MethodLoggingProfile`, `@ToStringProfile`, `@MethodLoggingField`, `@DirectToStringWhitelist`, `@MaxMessageLength`, `@Sensitive`, `@DoNotLog`, `@DoLog`).
 
+Contextual fields declared with `@MethodLoggingField` are emitted as SLF4J key-value pairs; with Spring Boot, `libprunus-spring` ships opt-in logback fragments to surface them in text logs (or use structured JSON) — see [Making contextual fields visible](docs/usage/logging.md#making-contextual-fields-visible).
+
 ## Java toolchain & coverage
 
 The `javaBuild { ... }` block configures the Java toolchain and JaCoCo coverage gates. All properties have conventions, so the block is optional.
@@ -91,7 +93,7 @@ Applying `org.libprunus.libprunus-core-plugin` is the single entry point. Downst
 
 | Plugin | Role |
 | --- | --- |
-| `java-library` | Java library layout, plus a sources jar and a javadoc jar. |
+| `java` | Java layout, plus a sources jar and a javadoc jar. Apply `java-library` yourself if the module needs an `api` configuration. |
 | `jacoco` | Coverage instrumentation and verification (see [Java toolchain & coverage](#java-toolchain--coverage)). |
 | `com.diffplug.spotless` | Format gate. |
 | `net.bytebuddy.byte-buddy-gradle-plugin` | Drives AOT bytecode rewriting when AOT is enabled. |

@@ -153,6 +153,44 @@ Constraints (any violation fails build):
 
 Field names referenced by `fields` must exist as declared `@MethodLoggingField` methods on the same registry class. Inherited extractors from a superclass are **not** discovered; reference them via an explicit delegating method declared on the registry itself.
 
+### Making contextual fields visible
+
+Contextual fields are attached to each event as SLF4J **key-value pairs** (via `LoggingEventBuilder.addKeyValue`), *not* concatenated into the message. This matters for text output: **Spring Boot's default console/file pattern has no `%kvp`, so these fields are silently dropped from plain-text logs.** Structured JSON is unaffected.
+
+**Text — `libprunus-spring` opt-in fragments.** Two logback include fragments restate Spring Boot's default pattern with `%kvp` added (covering both console and file). Include one *after* `defaults.xml` and *before* the official appenders:
+
+| Fragment (`org/libprunus/spring/logging/logback/…`) | Renders fields |
+| --- | --- |
+| `kvp-after.xml`  | after the message |
+| `kvp-before.xml` | before the message |
+
+```xml
+<!-- logback-spring.xml -->
+<configuration>
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+    <include resource="org/libprunus/spring/logging/logback/kvp-after.xml"/>
+    <include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+    </root>
+</configuration>
+```
+
+A field then renders as `name="value"` on the entry line:
+
+```
+… : |> [ENTER] OrderController.place(id=42) userId="u-1001" traceId="abc123"
+```
+
+**Structured JSON — no pattern changes.** With `logging.structured.format.console=ecs` (or `gelf` / `logstash`), Spring Boot emits JSON and includes `addKeyValue` pairs automatically — no fragment or `%kvp` needed. Recommended for production.
+
+```yaml
+logging:
+  structured:
+    format:
+      console: ecs
+```
+
 ---
 
 ## 4. POJO `toString()` rewriting

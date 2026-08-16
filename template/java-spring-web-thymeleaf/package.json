@@ -8,6 +8,6 @@
     "format:check": "prettier --check \"src/main/resources/{templates,static}/**/*.{html,css}\""
   },
   "devDependencies": {
-    "prettier": "^3.4.2"
+    "prettier": "^3.9.6"
   }
 }

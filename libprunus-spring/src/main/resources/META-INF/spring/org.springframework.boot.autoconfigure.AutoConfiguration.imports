@@ -1,3 +1,5 @@
 org.libprunus.spring.config.CoreRuntimeConfigAutoConfiguration
 org.libprunus.spring.config.json.SafeJacksonAutoConfiguration
 org.libprunus.spring.error.ApiErrorAutoConfiguration
+org.libprunus.spring.error.ErrorAttributesAutoConfiguration
+org.libprunus.spring.error.SecurityHandOffAutoConfiguration
