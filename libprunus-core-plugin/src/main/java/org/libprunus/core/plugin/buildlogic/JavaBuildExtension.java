@@ -18,6 +18,7 @@ public abstract class JavaBuildExtension {
         getSpockEnabled().convention(false);
         getPitestEnabled().convention(true);
         getMutationThreshold().convention(DEFAULT_MUTATION_THRESHOLD);
+        getLicenseGateEnabled().convention(false);
     }
 
     public abstract Property<Integer> getTargetJavaVersion();
@@ -33,4 +34,6 @@ public abstract class JavaBuildExtension {
     public abstract Property<Boolean> getPitestEnabled();
 
     public abstract Property<Integer> getMutationThreshold();
+
+    public abstract Property<Boolean> getLicenseGateEnabled();
 }

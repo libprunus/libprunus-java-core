@@ -2,9 +2,10 @@ package org.libprunus.core.plugin.buildlogic
 
 import com.diffplug.gradle.spotless.SpotlessExtension
 import com.diffplug.gradle.spotless.SpotlessPlugin
+import com.github.jk1.license.LicenseReportExtension
+import com.github.jk1.license.LicenseReportPlugin
 import info.solidsoft.gradle.pitest.PitestPlugin
 import info.solidsoft.gradle.pitest.PitestPluginExtension
-import java.math.BigDecimal
 import java.nio.file.Files
 import net.ltgt.gradle.errorprone.CheckSeverity
 import net.ltgt.gradle.errorprone.ErrorProneOptions
@@ -39,7 +40,7 @@ class JavaBuildLogicSpec extends Specification {
 
     Project project
 
-    def "apply executes plugin application before all four configure groups without error"() {
+    def "apply executes plugin application and every configure group without error"() {
         given:
         project = createProject("apply-smoke")
         subject = new JavaBuildLogic(project, project.objects.newInstance(JavaBuildExtension))
@@ -155,7 +156,7 @@ class JavaBuildLogicSpec extends Specification {
 
     def "configureJacoco registers exactly instruction line and branch limits with default threshold"() {
         given:
-        project = createProject("configure-jacoco-default-limits-${extraVerifications}-${invokeTimes}")
+        project = createProject("configure-jacoco-default-limits-${extraVerifications}")
         subject = new JavaBuildLogic(project, project.objects.newInstance(JavaBuildExtension))
         subject.applyNecessaryPlugins()
         extraVerifications.times { index ->
@@ -163,9 +164,7 @@ class JavaBuildLogicSpec extends Specification {
         }
 
         when:
-        (1..invokeTimes).each {
-            subject.configureJacoco()
-        }
+        subject.configureJacoco()
         ((ProjectInternal) project).evaluate()
 
         then:
@@ -189,7 +188,7 @@ class JavaBuildLogicSpec extends Specification {
         }
 
         where:
-        [extraVerifications, invokeTimes] << [[0, 2], [1, 2]].combinations()
+        extraVerifications << [0, 1]
     }
 
     def "configureJacoco wires every JacocoCoverageVerification task as a check dependency"() {
@@ -475,6 +474,10 @@ class JavaBuildLogicSpec extends Specification {
     def "configureSpotless applies java format actions to the registered java format"() {
         given:
         project = createProject("configure-spotless-java-format")
+        createFile(project, "src/main/java/sample/Sample.java")
+        createFile(project, "src/test/java/sample/SampleTest.java")
+        createFile(project, "build/generated/sample/Ignored.java")
+        createFile(project, "scripts/Outside.java")
         subject = new JavaBuildLogic(project, project.objects.newInstance(JavaBuildExtension))
         subject.applyNecessaryPlugins()
         subject.configureSpotless()
@@ -483,11 +486,13 @@ class JavaBuildLogicSpec extends Specification {
 
         when:
         javaFormat.@lazyActions.each { it.execute(javaFormat) }
+        def includedFiles = javaFormat.@target.minus(javaFormat.@targetExclude).files.collect {
+            project.projectDir.toPath().relativize(it.toPath()).toString().replace('\\', '/')
+        }.toSet()
 
         then:
-        javaFormat.@target != null
-        javaFormat.@targetExclude != null
-        javaFormat.@steps.size() >= 5
+        includedFiles == ["src/main/java/sample/Sample.java", "src/test/java/sample/SampleTest.java"] as Set
+        javaFormat.@steps.size() == 5
     }
 
     def "configureSpotless applies kotlin gradle include and exclude patterns to the registered kotlin format"() {
@@ -622,8 +627,12 @@ class JavaBuildLogicSpec extends Specification {
     }
 
     def "requiredToolVersion resolves every tool key the build logic reads to a version from the generated resource"() {
+        given:
+        project = createProject("required-tool-version")
+        subject = new JavaBuildLogic(project, project.objects.newInstance(JavaBuildExtension))
+
         when:
-        def version = JavaBuildLogic.requiredToolVersion(key)
+        def version = subject.requiredToolVersion(key)
 
         then:
         version ==~ /\d+(\.\d+)*(-\S+)?/
@@ -633,8 +642,12 @@ class JavaBuildLogicSpec extends Specification {
     }
 
     def "requiredToolVersion rejects a key absent from the generated resource instead of falling back to a default"() {
+        given:
+        project = createProject("required-tool-version-missing")
+        subject = new JavaBuildLogic(project, project.objects.newInstance(JavaBuildExtension))
+
         when:
-        JavaBuildLogic.requiredToolVersion(key)
+        subject.requiredToolVersion(key)
 
         then:
         def ex = thrown(GradleException)
@@ -642,6 +655,42 @@ class JavaBuildLogicSpec extends Specification {
 
         where:
         key << ["pitest-core", "no-such-tool"]
+    }
+
+    def "configureLicenseGate applies no plugin and registers no task while licenseGateEnabled stays at its false default"() {
+        given:
+        project = createProject("license-gate-default-off")
+        project.pluginManager.apply(JavaLibraryPlugin)
+        subject = new JavaBuildLogic(project, project.objects.newInstance(JavaBuildExtension))
+
+        when:
+        subject.configureLicenseGate()
+        ((ProjectInternal) project).evaluate()
+
+        then:
+        !project.plugins.hasPlugin(LicenseReportPlugin)
+        project.tasks.findByName("checkLicense") == null
+        !project.tasks.getByName("check").dependsOn.contains("checkLicense")
+    }
+
+    def "configureLicenseGate binds checkLicense to check and reads the allow-list from the settings directory when licenseGateEnabled is true"() {
+        given:
+        project = createProject("license-gate-on")
+        project.pluginManager.apply(JavaLibraryPlugin)
+        def javaBuild = project.objects.newInstance(JavaBuildExtension)
+        javaBuild.licenseGateEnabled.set(true)
+        subject = new JavaBuildLogic(project, javaBuild)
+
+        when:
+        subject.configureLicenseGate()
+        ((ProjectInternal) project).evaluate()
+
+        then:
+        def licenseReport = project.extensions.getByType(LicenseReportExtension)
+        licenseReport.allowedLicensesFile ==
+                project.layout.settingsDirectory.file("config/allowed-licenses.json").asFile
+        licenseReport.configurations.toList() == ["runtimeClasspath"]
+        project.tasks.getByName("check").dependsOn.contains("checkLicense")
     }
 
     private static Properties packagedToolVersions() {

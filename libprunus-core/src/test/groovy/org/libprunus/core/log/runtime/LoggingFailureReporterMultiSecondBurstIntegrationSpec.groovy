@@ -1,7 +1,5 @@
 package org.libprunus.core.log.runtime
 
-import java.io.ByteArrayOutputStream
-import java.io.PrintStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -21,14 +19,20 @@ class LoggingFailureReporterMultiSecondBurstIntegrationSpec extends Specificatio
         int perBurst = 30
         int maxDetailedPerSecond = LoggingFailureReporter.MAX_DETAILED_PER_SECOND
         def pool = Executors.newFixedThreadPool(threads)
+        def workerFailures = Collections.synchronizedList([])
         def runBurst = { String tag ->
             def start = new CountDownLatch(1)
             def done = new CountDownLatch(threads)
             threads.times { t ->
                 pool.submit {
-                    start.await(2, TimeUnit.SECONDS)
-                    perBurst.times { i -> reporter.offer("${tag}.${t}.${i}", new RuntimeException("e")) }
-                    done.countDown()
+                    try {
+                        start.await(2, TimeUnit.SECONDS)
+                        perBurst.times { i -> reporter.offer("${tag}.${t}.${i}", new RuntimeException("e")) }
+                    } catch (Throwable workerError) {
+                        workerFailures << workerError
+                    } finally {
+                        done.countDown()
+                    }
                 }
             }
             long beginSecond = TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - reporter.@startNanos)
@@ -44,6 +48,7 @@ class LoggingFailureReporterMultiSecondBurstIntegrationSpec extends Specificatio
         long secondBuckets = runBurst("second")
 
         then: "the captured stderr contains detailed lines tagged with both burst labels — proving each burst contributed admitted offers"
+        workerFailures.isEmpty()
         def output = captured.toString()
         def firstDetailed = output.findAll(/first\.\d+\.\d+/).size()
         def secondDetailed = output.findAll(/second\.\d+\.\d+/).size()

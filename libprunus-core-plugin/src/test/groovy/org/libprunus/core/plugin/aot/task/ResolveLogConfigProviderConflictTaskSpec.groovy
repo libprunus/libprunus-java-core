@@ -1,7 +1,5 @@
 package org.libprunus.core.plugin.aot.task
 
-import java.io.IOException
-import java.io.UncheckedIOException
 import java.util.jar.JarEntry
 import java.util.jar.JarOutputStream
 import org.gradle.api.GradleException
@@ -67,10 +65,10 @@ class ResolveLogConfigProviderConflictTaskSpec extends Specification {
         }
 
         def bindingJar = new File(tempDir, "cache-input-binding.jar")
-        new JarOutputStream(new FileOutputStream(bindingJar)).withCloseable { jos ->
-            jos.putNextEntry(new JarEntry(bindingClassPath))
-            jos.write(new byte[0])
-            jos.closeEntry()
+        new JarOutputStream(new FileOutputStream(bindingJar)).withCloseable { jarOutput ->
+            jarOutput.putNextEntry(new JarEntry(bindingClassPath))
+            jarOutput.write(new byte[0])
+            jarOutput.closeEntry()
         }
 
         def task = newTask("cache-inputs-binding-relevance")
@@ -94,10 +92,10 @@ class ResolveLogConfigProviderConflictTaskSpec extends Specification {
         def selectedBinding = "org.example.CustomBinding"
 
         def emptyJar = new File(tempDir, "cache-input-empty.jar")
-        new JarOutputStream(new FileOutputStream(emptyJar)).withCloseable { jos ->
-            jos.putNextEntry(new JarEntry("sample/Other.class"))
-            jos.write(new byte[0])
-            jos.closeEntry()
+        new JarOutputStream(new FileOutputStream(emptyJar)).withCloseable { jarOutput ->
+            jarOutput.putNextEntry(new JarEntry("sample/Other.class"))
+            jarOutput.write(new byte[0])
+            jarOutput.closeEntry()
         }
 
         def irrelevantDir = new File(tempDir, "cache-input-irrelevant-dir-2")
@@ -177,11 +175,11 @@ class ResolveLogConfigProviderConflictTaskSpec extends Specification {
 
     def "resolve with default binding completes silently when classpath is empty"() {
         given:
-        def emptyCpDir = new File(tempDir, "cp-empty").tap { mkdirs() }
+        def emptyClasspathDir = new File(tempDir, "cp-empty").tap { mkdirs() }
         def task = newTask("resolve-default-empty")
         task.bindingId.set("b123")
         task.explicitBindingClass.set("")
-        task.runtimeClasspath.from(emptyCpDir)
+        task.runtimeClasspath.from(emptyClasspathDir)
 
         when:
         task.resolve()
@@ -189,7 +187,7 @@ class ResolveLogConfigProviderConflictTaskSpec extends Specification {
         then:
         noExceptionThrown()
         LogConfigProviderScanner.scan(
-                [emptyCpDir] as Set,
+                [emptyClasspathDir] as Set,
                 new LogConfigProviderScanner.ScanRequest(SPI_NAME, DEFAULT_BINDING_NAME))
                 .providerSources()
                 .isEmpty()
@@ -365,7 +363,6 @@ class ResolveLogConfigProviderConflictTaskSpec extends Specification {
         ex.cause instanceof IOException
     }
 
-    // --- helper ---
 
     private ResolveLogConfigProviderConflictTask newTask(String projectName) {
         def project = ProjectBuilder.builder().withName(projectName).build()

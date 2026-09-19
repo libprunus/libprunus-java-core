@@ -189,9 +189,9 @@ class AotConfigurerByteBuddyIntegrationSpec extends Specification {
         expectedValueMatcher(actual)
 
         where:
-        propertyKey                                        | expectedValueMatcher
-        PrunusPluginConstants.AOT_INPUT_REGISTRY_CLASS     | { it == "sample.Registry" }
-        PrunusPluginConstants.AOT_INPUT_CLASSES_OUTPUT_DIR | { it != null && (it as String).replace('\\', '/').contains("classes/java/main") }
+        propertyKey                                        || expectedValueMatcher
+        PrunusPluginConstants.AOT_INPUT_REGISTRY_CLASS     || { it == "sample.Registry" }
+        PrunusPluginConstants.AOT_INPUT_CLASSES_OUTPUT_DIR || { it != null && (it as String).replace('\\', '/').contains("classes/java/main") }
     }
 
     def "configureByteBuddy writes empty registry argument when logRegistryClass is left unset and aot is disabled"() {
@@ -253,6 +253,25 @@ class AotConfigurerByteBuddyIntegrationSpec extends Specification {
         then:
         transformationArguments.size() == 1
         transformationArguments[0].value == "com.example.LateRegistry"
+    }
+
+    def "configureByteBuddy installs the registry-aware resolver on the byteBuddy task before byte-buddy snapshots it"() {
+        given:
+        def project = ProjectBuilder.builder().withName("cb-incremental-resolver").build()
+        project.pluginManager.apply(JavaLibraryPlugin)
+        withJavaSource(project)
+        def aot = project.objects.newInstance(AotExtension)
+        aot.enabled.set(true)
+        aot.logRegistryClass.set("sample.Registry")
+        def javaBuild = project.objects.newInstance(JavaBuildExtension)
+
+        when:
+        new AotConfigurer(project, aot, javaBuild).configureByteBuddy()
+        project.evaluate()
+
+        then:
+        def byteBuddyTask = project.tasks.getByName("byteBuddy") as ByteBuddyTask
+        byteBuddyTask.incrementalResolver instanceof RegistryAwareIncrementalResolver
     }
 
     private static void withJavaSource(Project project) {

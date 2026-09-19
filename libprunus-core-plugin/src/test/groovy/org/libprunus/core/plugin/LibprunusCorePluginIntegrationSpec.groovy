@@ -343,6 +343,7 @@ dependencies {
 
 def mainClassesDir = layout.buildDirectory.dir('classes/java/main')
 def mainRuntimeClasspath = sourceSets.main.runtimeClasspath
+def aotBindingClassesDir = layout.buildDirectory.dir('generated/classes/aot-binding/main')
 
 tasks.register('verifyAotInstrumentation') {
     dependsOn tasks.named('classes')
@@ -397,7 +398,7 @@ tasks.register('verifyAotRuntimeBinding') {
     doLast {
         def runtimeUrls = mainRuntimeClasspath.files.collect { it.toURI().toURL() } as URL[]
         def loader = new URLClassLoader(runtimeUrls, ClassLoader.systemClassLoader)
-        def generatedDir = new File(project.buildDir, 'generated/classes/aot-binding/main')
+        def generatedDir = aotBindingClassesDir.get().asFile
         def generatedUrls = [generatedDir.toURI().toURL()] as URL[]
         def generatedLoader = new URLClassLoader(generatedUrls + runtimeUrls, ClassLoader.systemClassLoader)
         def generatedRoot = new File(generatedDir, 'org/libprunus/aot/generated')
@@ -420,7 +421,7 @@ tasks.register('verifyAotRuntimeCallsiteDiscovery') {
     dependsOn tasks.named('classes')
     doLast {
         def runtimeUrls = mainRuntimeClasspath.files.collect { it.toURI().toURL() } as URL[]
-        def generatedDir = new File(project.buildDir, 'generated/classes/aot-binding/main')
+        def generatedDir = aotBindingClassesDir.get().asFile
         def generatedUrls = [generatedDir.toURI().toURL()] as URL[]
         def generatedLoader = new URLClassLoader(generatedUrls + runtimeUrls, ClassLoader.systemClassLoader)
 
@@ -463,8 +464,6 @@ public class SampleService {
         new File(sourceDir, 'UserDto.java').text = '''
 package sample;
 
-import org.libprunus.core.log.annotation.DoLog;
-import org.libprunus.core.log.annotation.DoNotLog;
 import org.libprunus.core.log.annotation.Sensitive;
 
 public class UserDto {
@@ -573,9 +572,9 @@ public class MismatchChildDto extends MismatchBaseDto {
     public String name = "ok";
 }
 '''
-    def registryDir = new File(projectDir, 'src/main/java/org/libprunus/aot')
-    registryDir.mkdirs()
-    new File(registryDir, 'LogContextRegistry.java').text = '''
+        def registryDir = new File(projectDir, 'src/main/java/org/libprunus/aot')
+        registryDir.mkdirs()
+        new File(registryDir, 'LogContextRegistry.java').text = '''
 package org.libprunus.aot;
 
 import org.libprunus.core.log.annotation.DirectToStringWhitelist;

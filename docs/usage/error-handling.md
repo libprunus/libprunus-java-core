@@ -41,7 +41,7 @@ Raise one deliberately with `ApiErrorException`:
 throw new ApiErrorException(
         OrderError.ORDER_NOT_FOUND,
         "Order 42 was not found",   // caller-facing detail — localized by the outlet, else used as-is
-        cause);                     // optional Throwable — logged only, never surfaced
+        cause);                     // optional Throwable — never surfaced; log it here if it matters
 ```
 
 The message must be safe for a caller to read: no PII, secrets, SQL, or internal exception text. Internal diagnostics belong in the `cause`. The one code libprunus itself ships is `FallbackErrorCode.INTERNAL`, stamped on otherwise-unclassified failures.
@@ -117,7 +117,7 @@ Auto-configured for a servlet web application that has Spring MVC, Spring Securi
 
 ### Logging
 
-The outlet logs at `ERROR` — with the cause — whenever it maps a response to `5xx`: an unexpected exception (the `Exception` catch-all), or an `ApiErrorException` whose category is `INTERNAL`/`UNAVAILABLE`. So a `500` the outlet renders never goes unrecorded, whether deliberate or accidental. The one gap is a security exception handed back to the filter chain (above): when no `ExceptionTranslationFilter` wraps the dispatcher, the container's `500` never passes through here. `4xx` responses (expected business and validation failures) are not logged — log those where you raise them if you want them recorded.
+The outlet logs at `ERROR` — with the cause — whenever it maps a response to `5xx`: an unexpected exception (the `Exception` catch-all), or an `ApiErrorException` whose category is `INTERNAL`/`UNAVAILABLE`. So a `500` the outlet renders never goes unrecorded, whether deliberate or accidental. The one gap is a security exception handed back to the filter chain (above): when no `ExceptionTranslationFilter` wraps the dispatcher, the container's `500` never passes through here. `4xx` is not logged, and that is the rule rather than a gap: the outlet logs only where the response body carries nothing the caller can act on. A `4xx` body already carries the `code` and the detail, so the caller has been told; the cause is yours to log at the throw site, which still holds the business context — the tenant, the upstream response — that reaches the outlet as a bare `Throwable`. Spring's own resolver does emit a `DEBUG` line per resolved exception, but it renders the exception's `toString()` only, so do not look there for the cause.
 
 ### The `/error` fallback
 

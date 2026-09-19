@@ -19,7 +19,7 @@ final class IntegrationTestRepo {
     }
 
     static String escapedPath() {
-        dir().absolutePath.replace('\\', '\\\\')
+        dir().absolutePath.replace('\\', '\\\\').replace("'", "\\'")
     }
 
     private IntegrationTestRepo() {

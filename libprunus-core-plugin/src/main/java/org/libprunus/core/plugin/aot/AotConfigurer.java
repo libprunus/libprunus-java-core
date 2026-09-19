@@ -4,8 +4,8 @@ import java.io.File;
 import java.nio.file.Path;
 import java.util.List;
 import net.bytebuddy.build.gradle.AbstractByteBuddyTask;
-import net.bytebuddy.build.gradle.AbstractByteBuddyTaskExtension;
 import net.bytebuddy.build.gradle.Adjustment;
+import net.bytebuddy.build.gradle.ByteBuddyTaskExtension;
 import org.gradle.api.GradleException;
 import org.gradle.api.Project;
 import org.gradle.api.Task;
@@ -14,7 +14,7 @@ import org.gradle.api.file.FileCollection;
 import org.gradle.api.plugins.JavaPluginExtension;
 import org.gradle.api.provider.Provider;
 import org.gradle.api.specs.Spec;
-import org.gradle.api.tasks.PathSensitivity;
+import org.gradle.api.tasks.ClasspathNormalizer;
 import org.gradle.api.tasks.SourceSet;
 import org.gradle.api.tasks.TaskCollection;
 import org.gradle.api.tasks.TaskProvider;
@@ -29,17 +29,18 @@ import org.libprunus.core.plugin.buildlogic.JavaBuildExtension;
 
 public final class AotConfigurer {
 
+    // byte-buddy registers the extension and the task under one and the same name
+    // (ByteBuddyPlugin:115-128), so this constant serves both lookups.
     private static final String MAIN_BYTE_BUDDY_TASK_NAME = "byteBuddy";
     private static final String ONLY_IF_APPLICATION_MODE = "AOT enabled in application mode";
+    private static final String ONLY_IF_LIBRARY_MODE = "AOT enabled in library mode";
     private static final String ONLY_IF_AOT_ENABLED = "AOT enabled";
 
     private static final List<PackagingHook> PACKAGING_HOOKS = List.of(
             new PackagingHook(
                     "org.springframework.boot", "bootJar", PrunusPluginConstants.VERIFY_BOOT_JAR_PROVIDER_BINDING_TASK),
             new PackagingHook(
-                    "com.github.johnrengelman.shadow",
-                    "shadowJar",
-                    PrunusPluginConstants.VERIFY_SHADOW_JAR_PROVIDER_BINDING_TASK));
+                    "com.gradleup.shadow", "shadowJar", PrunusPluginConstants.VERIFY_SHADOW_JAR_PROVIDER_BINDING_TASK));
 
     private final Project project;
     private final AotExtension aot;
@@ -64,11 +65,11 @@ public final class AotConfigurer {
                         resolveCoordinate(project.getVersion()),
                         project.getPath(),
                         SourceSet.MAIN_SOURCE_SET_NAME));
-        Provider<Boolean> enabledInApp = aot.getEnabledInApplicationMode();
-        Provider<Boolean> enabledInLib = aot.getEnabledInLibraryMode();
+        Provider<Boolean> enabledInApplicationMode = aot.getEnabledInApplicationMode();
+        Provider<Boolean> enabledInLibraryMode = aot.getEnabledInLibraryMode();
         Provider<Boolean> enabled = aot.getEnabled();
-        this.applicationModeOnlyIf = task -> enabledInApp.getOrElse(false);
-        this.libraryModeOnlyIf = task -> enabledInLib.getOrElse(false);
+        this.applicationModeOnlyIf = task -> enabledInApplicationMode.getOrElse(false);
+        this.libraryModeOnlyIf = task -> enabledInLibraryMode.getOrElse(false);
         this.enabledOnlyIf = task -> enabled.getOrElse(false);
     }
 
@@ -92,11 +93,11 @@ public final class AotConfigurer {
         registerPackagingVerificationTasks(resolveProviderConflictTask, generateAotBindingTask);
         registerGenerateLibraryWhitelistTask();
 
-        resolveProviderConflictTask.configure(t -> t.onlyIf(ONLY_IF_APPLICATION_MODE, applicationModeOnlyIf));
-        generateAotBindingTask.configure(t -> t.onlyIf(ONLY_IF_APPLICATION_MODE, applicationModeOnlyIf));
+        resolveProviderConflictTask.configure(task -> task.onlyIf(ONLY_IF_APPLICATION_MODE, applicationModeOnlyIf));
+        generateAotBindingTask.configure(task -> task.onlyIf(ONLY_IF_APPLICATION_MODE, applicationModeOnlyIf));
         project.getTasks()
                 .named(PrunusPluginConstants.GENERATE_LIBRARY_WHITELIST_TASK)
-                .configure(t -> t.onlyIf("AOT enabled in library mode", libraryModeOnlyIf));
+                .configure(task -> task.onlyIf(ONLY_IF_LIBRARY_MODE, libraryModeOnlyIf));
     }
 
     private void validateLogRegistryClassPresentWhenEnabled() {
@@ -104,7 +105,7 @@ public final class AotConfigurer {
             return;
         }
         if (aot.getLogRegistryClass().getOrElse("").isBlank()) {
-            throw new IllegalStateException("prunus.aot.logRegistryClass must be set when prunus.aot.enabled is true. "
+            throw new GradleException("prunus.aot.logRegistryClass must be set when prunus.aot.enabled is true. "
                     + "Either set logRegistryClass to a fully-qualified @LogRegistry class name, "
                     + "or leave enabled at its default (false) to disable AOT entirely.");
         }
@@ -132,21 +133,27 @@ public final class AotConfigurer {
                     "Cannot declare the byteBuddy task as producer of " + mainSourceSet.getName() + " classesDirs");
         }
 
-        Object bbExt = project.getExtensions().findByName(MAIN_BYTE_BUDDY_TASK_NAME);
-        if (bbExt instanceof AbstractByteBuddyTaskExtension<?> typedExt) {
-            typedExt.setAdjustment(Adjustment.NONE);
-            typedExt.transformation(transformation -> transformation.setPlugin(AotByteBuddyDispatcher.class));
-            project.afterEvaluate(unused -> typedExt.getTransformations().forEach(transformation -> {
-                if (AotByteBuddyDispatcher.class.equals(transformation.getPlugin())) {
-                    transformation.getArguments().clear();
-                    String registryClass = aot.getLogRegistryClass().getOrElse("");
-                    transformation.argument(arg -> {
-                        arg.setIndex(0);
-                        arg.setValue(registryClass);
-                    });
-                }
-            }));
+        Object extension = project.getExtensions().findByName(MAIN_BYTE_BUDDY_TASK_NAME);
+        if (!(extension instanceof ByteBuddyTaskExtension byteBuddyExtension)) {
+            throw new GradleException("The '" + MAIN_BYTE_BUDDY_TASK_NAME + "' extension is missing or is not a "
+                    + "ByteBuddyTaskExtension, which byte-buddy registers only on Gradle 6 and newer. "
+                    + "AOT would weave nothing.");
         }
+        byteBuddyExtension.setAdjustment(Adjustment.NONE);
+        // Must stay here, not in afterEvaluate: byte-buddy snapshots this value onto the task. Editing the
+        // transformation below later works only because that object is shared; adding to the list would not.
+        byteBuddyExtension.setIncrementalResolver(new RegistryAwareIncrementalResolver(aot.getLogRegistryClass()));
+        byteBuddyExtension.transformation(transformation -> transformation.setPlugin(AotByteBuddyDispatcher.class));
+        project.afterEvaluate(unused -> byteBuddyExtension.getTransformations().forEach(transformation -> {
+            if (AotByteBuddyDispatcher.class.equals(transformation.getPlugin())) {
+                transformation.getArguments().clear();
+                String registryClass = aot.getLogRegistryClass().getOrElse("");
+                transformation.argument(argument -> {
+                    argument.setIndex(0);
+                    argument.setValue(registryClass);
+                });
+            }
+        }));
     }
 
     private void bindByteBuddyTaskDependencies(SourceSet mainSourceSet) {
@@ -173,11 +180,11 @@ public final class AotConfigurer {
     }
 
     private FileCollection resolveRuntimeClasspath(SourceSet sourceSet) {
-        FileCollection appClasspath =
+        FileCollection applicationClasspath =
                 project.getConfigurations().getByName(sourceSet.getRuntimeClasspathConfigurationName());
-        FileCollection appClasspathWithoutProjectOutputs = appClasspath.minus(sourceSet.getOutput());
-        return project.files(
-                aot.getMode().map(m -> m == AotMode.APPLICATION ? appClasspathWithoutProjectOutputs : emptyFiles));
+        FileCollection applicationClasspathWithoutProjectOutputs = applicationClasspath.minus(sourceSet.getOutput());
+        return project.files(aot.getMode()
+                .map(mode -> mode == AotMode.APPLICATION ? applicationClasspathWithoutProjectOutputs : emptyFiles));
     }
 
     private void registerByteBuddyTaskInputs(
@@ -190,7 +197,7 @@ public final class AotConfigurer {
         task.getInputs()
                 .files(actualRuntimeClasspath)
                 .withPropertyName(PrunusPluginConstants.AOT_INPUT_RUNTIME_CLASSPATH)
-                .withPathSensitivity(PathSensitivity.NONE);
+                .withNormalizer(ClasspathNormalizer.class);
     }
 
     private static String portableRelativePath(Path projectDirPath, Path target) {
@@ -226,7 +233,7 @@ public final class AotConfigurer {
 
         project.getTasks()
                 .named(mainSourceSet.getJarTaskName(), AbstractArchiveTask.class)
-                .configure(jar -> jar.from(generateWhitelistTask.flatMap(t -> t.getOutputDirectory())));
+                .configure(jar -> jar.from(generateWhitelistTask.flatMap(task -> task.getOutputDirectory())));
     }
 
     private TaskProvider<GenerateAotBindingTask> registerGenerateAotBindingTask() {
@@ -250,7 +257,7 @@ public final class AotConfigurer {
                                     .dir(PrunusPluginConstants.GENERATED_AOT_BINDING_DIR));
                 });
 
-        mainSourceSet.getOutput().dir(generateAotBindingTask.flatMap(t -> t.getOutputDirectory()));
+        mainSourceSet.getOutput().dir(generateAotBindingTask.flatMap(task -> task.getOutputDirectory()));
         project.getTasks()
                 .named(mainSourceSet.getClassesTaskName())
                 .configure(classesTask -> classesTask.dependsOn(generateAotBindingTask));
@@ -278,10 +285,10 @@ public final class AotConfigurer {
 
     private void bindProviderConflictTaskLifecycle(TaskProvider<ResolveLogConfigProviderConflictTask> taskProvider) {
         project.getTasks().named("check").configure(task -> task.dependsOn(taskProvider));
-        project.getPluginManager().withPlugin("application", p -> project.getTasks()
+        project.getPluginManager().withPlugin("application", plugin -> project.getTasks()
                 .named("run")
                 .configure(task -> task.dependsOn(taskProvider)));
-        project.getPluginManager().withPlugin("org.springframework.boot", p -> project.getTasks()
+        project.getPluginManager().withPlugin("org.springframework.boot", plugin -> project.getTasks()
                 .named("bootRun")
                 .configure(task -> task.dependsOn(taskProvider)));
     }
@@ -294,7 +301,7 @@ public final class AotConfigurer {
             project.getPluginManager()
                     .withPlugin(
                             hook.pluginId(),
-                            p -> bindArchiveTaskToLifecycle(hook.archiveTaskName(), resolveTask, generateTask));
+                            plugin -> bindArchiveTaskToLifecycle(hook.archiveTaskName(), resolveTask, generateTask));
         }
     }
 
@@ -335,15 +342,15 @@ public final class AotConfigurer {
                                         .named(hook.archiveTaskName(), AbstractArchiveTask.class)
                                         .flatMap(AbstractArchiveTask::getArchiveFile));
                     });
-            verifyTask.configure(t -> t.onlyIf(ONLY_IF_APPLICATION_MODE, applicationModeOnlyIf));
+            verifyTask.configure(task -> task.onlyIf(ONLY_IF_APPLICATION_MODE, applicationModeOnlyIf));
             project.getTasks().named("check").configure(checkTask -> checkTask.dependsOn(verifyTask));
         });
     }
 
     private FileCollection mainSafeRuntimeClasspath(SourceSet mainSourceSet) {
-        FileCollection runtimeCp =
+        FileCollection runtimeClasspath =
                 project.getConfigurations().getByName(mainSourceSet.getRuntimeClasspathConfigurationName());
-        return runtimeCp.minus(mainSourceSet.getOutput());
+        return runtimeClasspath.minus(mainSourceSet.getOutput());
     }
 
     private JavaPluginExtension getJavaExtension() {

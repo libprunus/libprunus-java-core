@@ -8,12 +8,6 @@ final class ContractResultReader {
         file.getText('UTF-8')
     }
 
-    static String readError(File projectDir, String simpleClassName) {
-        def file = new File(projectDir, "build/contract-results/${simpleClassName}.error.txt")
-        assert file.isFile(), "error result not produced for ${simpleClassName}"
-        file.getText('UTF-8')
-    }
-
     static boolean readLoggable(File projectDir, String simpleClassName) {
         def file = new File(projectDir, "build/contract-results/${simpleClassName}.loggable.txt")
         assert file.isFile(), "loggable result not produced for ${simpleClassName}"

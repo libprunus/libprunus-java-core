@@ -68,7 +68,8 @@ final class AotPojoTransformer extends AsmVisitorWrapper.AbstractBase {
 
     private void writeToStringTrampoline(ClassVisitor visitor, TypeDescription typeDescription) {
         String ownerFqcn = typeDescription.getName() + "#toString";
-        MethodVisitor mv = visitor.visitMethod(Opcodes.ACC_PUBLIC, "toString", "()Ljava/lang/String;", null, null);
+        MethodVisitor mv = visitor.visitMethod(
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_SYNTHETIC, "toString", "()Ljava/lang/String;", null, null);
         mv.visitCode();
 
         mv.visitMethodInsn(
@@ -146,7 +147,7 @@ final class AotPojoTransformer extends AsmVisitorWrapper.AbstractBase {
 
     private void writeRenderMethod(ClassVisitor visitor, TypeDescription typeDescription, List<FieldRenderSlot> slots) {
         MethodVisitor mv = visitor.visitMethod(
-                Opcodes.ACC_PUBLIC,
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_SYNTHETIC,
                 WeavingInternalNames.AOT_RENDER_METHOD,
                 WeavingInternalNames.AOT_RENDER_DESCRIPTOR,
                 null,

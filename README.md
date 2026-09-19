@@ -30,7 +30,7 @@ dependencies {
 }
 ```
 
-That alone gives the module the Java build conventions described in [Java toolchain & coverage](#java-toolchain--coverage) — no further configuration is required.
+That alone gives the module the Java build conventions described in [Java toolchain & coverage](#java-toolchain--coverage). One thing it does not supply: the plugin adds `junit-platform-launcher` to `testRuntimeOnly` without a version, so the module must also import a platform that manages it (the Spring Boot BOM, or `org.junit:junit-bom`).
 
 ### Enable AOT (optional)
 
@@ -76,6 +76,7 @@ prunus {
         spockEnabled = true                  // default false; opt in to Spock (Groovy) tests
         pitestEnabled = false                // default true; opt out of PIT mutation testing
         mutationThreshold = 70               // default 70; min mutation kill %, gate runs in check after test
+        licenseGateEnabled = false           // default false; opt in to the jk1 license gate on check
     }
 }
 ```
@@ -85,6 +86,8 @@ prunus {
 The strict Groovy pin lives on the plugin's own test dependency, not in `libprunus-bom`: the Spring Boot BOM manages Groovy 5, which Spock 2.4 rejects, and only a strict version on a declared dependency can downgrade it. A module that imports the BOM and uses Spock without this plugin must declare that pin itself, e.g. `testImplementation("org.apache.groovy:groovy:<version>!!")`.
 
 `pitestEnabled` (default `true`) wires PIT mutation testing into `check`, running after `test`; the build fails below `mutationThreshold` (default `70`% kill rate). PIT targets `${project.group}.*`, so the consuming module must set a `group`; modules with no mutable production code pass (no-mutations is lenient, not a failure). Opt out with `pitestEnabled = false`, which only removes PIT from `check` — `./gradlew pitest` still runs on demand. The `pitest { }` extension is always available for further tuning (`threads`, `excludedClasses`, …); values set there take precedence over `javaBuild`.
+
+`licenseGateEnabled` (default `false`) is off because it needs something the plugin cannot supply: turning it on applies the jk1 license-report plugin, scans the `runtimeClasspath` and binds `checkLicense` to `check`, reading the allow-list from `config/allowed-licenses.json` **relative to the settings directory** — the build fails if that file is absent. While the flag is `false` the plugin is never applied, so it costs nothing at configuration time.
 
 See [docs/usage/](docs/usage/) for AOT method logging, POJO rendering, Spring Boot autoconfiguration, and [database migrations](docs/usage/flyway.md).
 
@@ -99,18 +102,20 @@ Applying `org.libprunus.libprunus-core-plugin` is the single entry point. Downst
 | `java` | Java layout, plus a sources jar and a javadoc jar. Apply `java-library` yourself if the module needs an `api` configuration. |
 | `jacoco` | Coverage instrumentation and verification (see [Java toolchain & coverage](#java-toolchain--coverage)). |
 | `com.diffplug.spotless` | Format gate. |
-| `net.bytebuddy.byte-buddy-gradle-plugin` | Drives AOT bytecode rewriting when AOT is enabled. |
+| `net.bytebuddy.byte-buddy-gradle-plugin` | Applied **only** when AOT is enabled; drives the bytecode rewriting. |
 | `net.ltgt.errorprone` | Hosts the NullAway null-safety gate. |
 | `info.solidsoft.pitest` | PIT mutation-testing gate, bound to `check` (after `test`). |
+| `com.github.jk1.dependency-license-report` | Applied **only** when `licenseGateEnabled = true`. |
 
 ### Conventions set on every module
 
-- **Java compile** — UTF-8, `-parameters`, `-Werror`, `--release <targetJavaVersion>`.
-- **Test** — JUnit Platform, finalized by the JaCoCo report. Adds `org.junit.platform:junit-platform-launcher` without a version, so the module must import a platform that manages it (e.g. the Spring Boot BOM).
+- **Java compile** — UTF-8, `-parameters`, `-Werror`, `--release <targetJavaVersion>`, plus `-Xlint:all,-serial,-processing,-classfile,-this-escape`. With `-Werror`, any of those lint categories fails the consumer's build.
+- **Test** — JUnit Platform, finalized by the JaCoCo report. `maxParallelForks` defaults to half the machine's core count; override with `-Pprunus.test.maxParallelForks=<n>`. Adds `org.junit.platform:junit-platform-launcher` without a version, so the module must import a platform that manages it (e.g. the Spring Boot BOM).
 - **Coverage gates** — `JacocoCoverageVerification` runs as part of `check`.
-- **Format** — Palantir Java format on `src/**/*.java`, enforced by Spotless; with `spockEnabled`, `src/**/*.groovy` is formatted too.
+- **Format** — Palantir Java format on `src/**/*.java` and Kotlin-DSL formatting on `**/*.gradle.kts`, both enforced by Spotless; with `spockEnabled`, `src/**/*.groovy` is formatted too.
 - **Null-safety** — NullAway (Error Prone, JSpecify mode): every production package must be `@NullMarked` (else the build fails), and `@NullMarked` code is null-checked at `error` severity.
 - **Mutation testing** — PIT runs as part of `check` (after `test`); the build fails below `mutationThreshold` (default 70%). Requires the module's `group`. Opt out with `pitestEnabled = false`.
+- **License gate** — off by default. `licenseGateEnabled = true` binds `checkLicense` to `check`, with the allow-list at `config/allowed-licenses.json`.
 
 ### Tool versions passed downstream
 

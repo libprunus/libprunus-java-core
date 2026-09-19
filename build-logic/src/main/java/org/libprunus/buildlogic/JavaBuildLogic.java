@@ -34,7 +34,6 @@ import org.gradle.testing.jacoco.plugins.JacocoPlugin;
 import org.gradle.testing.jacoco.tasks.JacocoCoverageVerification;
 import org.gradle.testing.jacoco.tasks.JacocoReport;
 import org.gradle.testing.jacoco.tasks.rules.JacocoViolationRule;
-import org.sonarqube.gradle.SonarQubePlugin;
 
 import com.diffplug.gradle.spotless.SpotlessExtension;
 import com.diffplug.gradle.spotless.SpotlessPlugin;
@@ -59,6 +58,7 @@ final class JavaBuildLogic {
     private static final String CHECK_LICENSE_TASK = "checkLicense";
     private static final String SBOM_REPORT_PATH = "reports/sbom/bom.json";
     private static final String ALLOWED_LICENSES_FILE = "config/allowed-licenses.json";
+    private static final String MAX_PARALLEL_FORKS_PROPERTY = "prunus.test.maxParallelForks";
 
     private static final List<String> COMPILER_ARGS =
             List.of("-parameters", "-Xlint:all,-serial,-processing,-classfile,-this-escape", "-Werror");
@@ -96,8 +96,6 @@ final class JavaBuildLogic {
         pluginManager.apply(SpotlessPlugin.class);
         pluginManager.apply(CyclonedxPlugin.class);
         pluginManager.apply(LicenseReportPlugin.class);
-
-        project.getRootProject().getPluginManager().apply(SonarQubePlugin.class);
     }
 
     private void configureJava() {
@@ -188,15 +186,25 @@ final class JavaBuildLogic {
     }
 
     private void configureTestTasks() {
+        int maxParallelForks = maxParallelForks();
         project.getTasks().withType(Test.class).configureEach(test -> {
             test.useJUnitPlatform();
-            test.setMaxParallelForks(Math.max(1, Runtime.getRuntime().availableProcessors() / 2));
+            test.setMaxParallelForks(maxParallelForks);
             test.testLogging(testLogging -> {
                 testLogging.setEvents(TEST_LOG_EVENTS);
                 testLogging.setExceptionFormat(TestExceptionFormat.FULL);
             });
             test.finalizedBy(project.getTasks().withType(JacocoReport.class));
         });
+    }
+
+    private int maxParallelForks() {
+        // availableProcessors() is read at configuration time and baked into a configuration-cache
+        // entry; the property is the escape hatch on a machine with a different core count.
+        return project.getProviders()
+                .gradleProperty(MAX_PARALLEL_FORKS_PROPERTY)
+                .map(Integer::parseInt)
+                .getOrElse(Math.max(1, Runtime.getRuntime().availableProcessors() / 2));
     }
 
     private void configureSpotless() {
@@ -297,10 +305,6 @@ final class JavaBuildLogic {
     }
 
     private void configureSbomAndLicenseGate() {
-        // java-platform (the BOM) has no runtimeClasspath; nothing to scan or gate.
-        if (project.getConfigurations().findByName(RUNTIME_CLASSPATH) == null) {
-            return;
-        }
         configureCycloneDxSbom();
         configureLicenseGate();
     }
@@ -322,7 +326,11 @@ final class JavaBuildLogic {
     private void configureLicenseGate() {
         LicenseReportExtension licenseReport =
                 project.getExtensions().getByType(LicenseReportExtension.class);
-        licenseReport.allowedLicensesFile = project.getRootProject().file(ALLOWED_LICENSES_FILE);
+        // Not getRootProject(): that is cross-project state access.
+        licenseReport.allowedLicensesFile = project.getLayout()
+                .getSettingsDirectory()
+                .file(ALLOWED_LICENSES_FILE)
+                .getAsFile();
         licenseReport.configurations = new String[] {RUNTIME_CLASSPATH};
         licenseReport.filters = new DependencyFilter[] {new LicenseBundleNormalizer()};
 

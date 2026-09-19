@@ -2,6 +2,10 @@ package org.libprunus.core.plugin.buildlogic;
 
 import com.diffplug.gradle.spotless.SpotlessExtension;
 import com.diffplug.gradle.spotless.SpotlessPlugin;
+import com.github.jk1.license.LicenseReportExtension;
+import com.github.jk1.license.LicenseReportPlugin;
+import com.github.jk1.license.filter.DependencyFilter;
+import com.github.jk1.license.filter.LicenseBundleNormalizer;
 import info.solidsoft.gradle.pitest.PitestPlugin;
 import info.solidsoft.gradle.pitest.PitestPluginExtension;
 import java.io.IOException;
@@ -39,6 +43,10 @@ public final class JavaBuildLogic {
     private static final String TEST_IMPLEMENTATION = "testImplementation";
     private static final String TEST_RUNTIME_ONLY = "testRuntimeOnly";
     private static final String CHECK_TASK = "check";
+    private static final String MAX_PARALLEL_FORKS_PROPERTY = "prunus.test.maxParallelForks";
+    private static final String RUNTIME_CLASSPATH = "runtimeClasspath";
+    private static final String CHECK_LICENSE_TASK = "checkLicense";
+    private static final String ALLOWED_LICENSES_FILE = "config/allowed-licenses.json";
 
     private static final List<String> COMPILER_ARGS =
             List.of("-parameters", "-Xlint:all,-serial,-processing,-classfile,-this-escape", "-Werror");
@@ -46,14 +54,14 @@ public final class JavaBuildLogic {
     private static final List<TestLogEvent> TEST_LOG_EVENTS =
             List.of(TestLogEvent.PASSED, TestLogEvent.SKIPPED, TestLogEvent.FAILED);
 
-    private static final Properties TOOL_VERSIONS = loadToolVersions();
-
     private final Project project;
     private final JavaBuildExtension javaBuild;
+    private final Properties toolVersions;
 
     public JavaBuildLogic(Project project, JavaBuildExtension javaBuild) {
         this.project = project;
         this.javaBuild = javaBuild;
+        this.toolVersions = loadToolVersions();
     }
 
     public void apply() {
@@ -64,6 +72,7 @@ public final class JavaBuildLogic {
         configureSpotless();
         configureErrorProne();
         configurePitest();
+        configureLicenseGate();
     }
 
     private void applyNecessaryPlugins() {
@@ -161,15 +170,25 @@ public final class JavaBuildLogic {
     }
 
     private void configureTestTasks() {
+        int maxParallelForks = maxParallelForks();
         project.getTasks().withType(Test.class).configureEach(test -> {
             test.useJUnitPlatform();
-            test.setMaxParallelForks(Math.max(1, Runtime.getRuntime().availableProcessors() / 2));
+            test.setMaxParallelForks(maxParallelForks);
             test.testLogging(testLogging -> {
                 testLogging.setEvents(TEST_LOG_EVENTS);
                 testLogging.setExceptionFormat(TestExceptionFormat.FULL);
             });
             test.finalizedBy(project.getTasks().withType(JacocoReport.class));
         });
+    }
+
+    private int maxParallelForks() {
+        // availableProcessors() is read at configuration time and baked into a configuration-cache
+        // entry; the property is the escape hatch on a machine with a different core count.
+        return project.getProviders()
+                .gradleProperty(MAX_PARALLEL_FORKS_PROPERTY)
+                .map(Integer::parseInt)
+                .getOrElse(Math.max(1, Runtime.getRuntime().availableProcessors() / 2));
     }
 
     private void configureSpock() {
@@ -229,6 +248,8 @@ public final class JavaBuildLogic {
         // implementation reaches application runtimes, api (once java-library is applied) reaches library consumers.
         var jspecify = "org.jspecify:jspecify:" + requiredToolVersion("jspecify");
         dependencies.add(IMPLEMENTATION, jspecify);
+        // Declared twice on purpose: java-library may be applied after this plugin, so the api leg
+        // cannot be an either/or — implementation extends api, making the overlap free.
         project.getPluginManager().withPlugin("java-library", plugin -> dependencies.add(API, jspecify));
         dependencies.add(
                 ERRORPRONE, "com.google.errorprone:error_prone_core:" + requiredToolVersion("errorprone-core"));
@@ -287,11 +308,30 @@ public final class JavaBuildLogic {
         return versions;
     }
 
-    private static String requiredToolVersion(String key) {
-        var version = TOOL_VERSIONS.getProperty(key);
+    private String requiredToolVersion(String key) {
+        var version = toolVersions.getProperty(key);
         if (version == null) {
             throw new GradleException("libprunus-tool-versions.properties has no version '" + key + "'");
         }
         return version;
+    }
+
+    private void configureLicenseGate() {
+        project.afterEvaluate(evaluated -> {
+            if (!javaBuild.getLicenseGateEnabled().get()) {
+                return;
+            }
+            project.getPluginManager().apply(LicenseReportPlugin.class);
+            LicenseReportExtension licenseReport = project.getExtensions().getByType(LicenseReportExtension.class);
+            // Not getRootProject(): that is cross-project state access, and this plugin runs downstream.
+            licenseReport.allowedLicensesFile = project.getLayout()
+                    .getSettingsDirectory()
+                    .file(ALLOWED_LICENSES_FILE)
+                    .getAsFile();
+            licenseReport.configurations = new String[] {RUNTIME_CLASSPATH};
+            licenseReport.filters = new DependencyFilter[] {new LicenseBundleNormalizer()};
+
+            project.getTasks().named(CHECK_TASK).configure(task -> task.dependsOn(CHECK_LICENSE_TASK));
+        });
     }
 }

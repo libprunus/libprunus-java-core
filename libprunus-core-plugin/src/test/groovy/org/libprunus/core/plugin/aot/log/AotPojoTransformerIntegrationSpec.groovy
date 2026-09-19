@@ -53,6 +53,24 @@ class AotPojoTransformerIntegrationSpec extends Specification {
         LogRuntime.linkToDataPlane(new java.util.concurrent.atomic.AtomicReference<>(new CoreRuntimeConfig(new LogRuntimeConfig(true))))
     }
 
+    def "both generated methods are marked synthetic so coverage and mutation gates skip them"() {
+        given:
+        def bytes = transformClass(TwoDto)
+        def loaded = loadFresh(bytes, TwoDto.name)
+
+        when:
+        def toStringMethod = loaded.getDeclaredMethod("toString")
+        def renderMethod = loaded.declaredMethods.find { it.name == "_libprunus_render" }
+
+        then:
+        toStringMethod.synthetic
+        renderMethod != null
+        renderMethod.synthetic
+
+        and: "the flag does not change what the method does"
+        loaded.getDeclaredConstructor().newInstance().toString() == "TwoDto(a=***, b=***)"
+    }
+
     def "toString on POJO with two masked fields renders both fields as masked via single LDC batch constant"() {
         given:
         def bytes = transformClass(TwoDto)

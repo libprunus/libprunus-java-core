@@ -1,7 +1,5 @@
 package org.libprunus.core.log.runtime
 
-import java.io.ByteArrayOutputStream
-import java.io.PrintStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -22,16 +20,22 @@ class LoggingFailureReporterConcurrentBurstIntegrationSpec extends Specification
         int maxDetailedPerSecond = LoggingFailureReporter.MAX_DETAILED_PER_SECOND
         def start = new CountDownLatch(1)
         def done = new CountDownLatch(threads)
+        def workerFailures = Collections.synchronizedList([])
         def pool = Executors.newFixedThreadPool(threads)
 
         when:
         (1..threads).each { t ->
             pool.submit {
-                start.await(2, TimeUnit.SECONDS)
-                (1..perThread).each { i ->
-                    reporter.offer("thread-${t}.event-${i}", new RuntimeException("err-${t}-${i}"))
+                try {
+                    start.await(2, TimeUnit.SECONDS)
+                    (1..perThread).each { i ->
+                        reporter.offer("thread-${t}.event-${i}", new RuntimeException("err-${t}-${i}"))
+                    }
+                } catch (Throwable workerError) {
+                    workerFailures << workerError
+                } finally {
+                    done.countDown()
                 }
-                done.countDown()
             }
         }
         long beginSecond = TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - reporter.@startNanos)
@@ -40,6 +44,7 @@ class LoggingFailureReporterConcurrentBurstIntegrationSpec extends Specification
         long endSecond = TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - reporter.@startNanos)
 
         then:
+        workerFailures.isEmpty()
         allWorkersFinished
         def output = captured.toString()
         def detailedCount = output.count("libprunus logging failure at")

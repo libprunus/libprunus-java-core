@@ -2,6 +2,7 @@ package org.libprunus.core.plugin.aot
 
 import java.nio.file.Path
 import net.bytebuddy.build.gradle.AbstractByteBuddyTask
+import org.gradle.api.GradleException
 import org.gradle.api.ProjectConfigurationException
 import org.gradle.api.UnknownDomainObjectException
 import org.gradle.api.plugins.JavaLibraryPlugin
@@ -33,7 +34,7 @@ class AotConfigurerSpec extends Specification {
         project.tasks.findByName(PrunusPluginConstants.GENERATE_LIBRARY_WHITELIST_TASK) != null
     }
 
-    def "apply afterEvaluate raises ProjectConfigurationException wrapping IllegalStateException when logRegistryClass is blank"() {
+    def "apply afterEvaluate raises ProjectConfigurationException wrapping GradleException when logRegistryClass is blank"() {
         given:
         def project = ProjectBuilder.builder().withName("apply-validate-blank-type-${blank.replace(' ', '_').replace('\t', 't').replace('\n', 'n') ?: 'empty'}").build()
         project.pluginManager.apply(JavaLibraryPlugin)
@@ -48,7 +49,7 @@ class AotConfigurerSpec extends Specification {
 
         then:
         def ex = thrown(ProjectConfigurationException)
-        ex.cause instanceof IllegalStateException
+        ex.cause instanceof GradleException
 
         where:
         blank << ["", "   ", "\t\n"]
@@ -109,7 +110,7 @@ class AotConfigurerSpec extends Specification {
 
         then:
         def ex = thrown(ProjectConfigurationException)
-        ex.cause instanceof IllegalStateException
+        ex.cause instanceof GradleException
         ex.cause.message.contains("logRegistryClass must be set when prunus.aot.enabled is true")
     }
 

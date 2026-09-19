@@ -184,6 +184,7 @@ class LibprunusCorePluginSpec extends Specification {
         given:
         def project = ProjectBuilder.builder().withName("aot-pipeline-disabled-${mode}").build()
         def plugin = new LibprunusCorePlugin()
+        withJavaSource(project)
 
         when:
         plugin.apply(project)
@@ -197,9 +198,9 @@ class LibprunusCorePluginSpec extends Specification {
         taskAbsent.call(project)
 
         where:
-        mode                | taskAbsent
-        AotMode.APPLICATION | { p -> p.tasks.withType(AbstractByteBuddyTask).isEmpty() }
-        AotMode.LIBRARY     | { p -> p.tasks.findByName(PrunusPluginConstants.GENERATE_LIBRARY_WHITELIST_TASK) == null }
+        mode                || taskAbsent
+        AotMode.APPLICATION || { p -> p.tasks.withType(AbstractByteBuddyTask).isEmpty() }
+        AotMode.LIBRARY     || { p -> p.tasks.findByName(PrunusPluginConstants.GENERATE_LIBRARY_WHITELIST_TASK) == null }
     }
 
     def "aot pipeline tasks execute when aot.enabled is true regardless of mode"() {
@@ -221,9 +222,9 @@ class LibprunusCorePluginSpec extends Specification {
         task.onlyIf.isSatisfiedBy(task)
 
         where:
-        mode                | taskLookup
-        AotMode.APPLICATION | { p -> p.tasks.withType(AbstractByteBuddyTask).first() }
-        AotMode.LIBRARY     | { p -> p.tasks.getByName(PrunusPluginConstants.GENERATE_LIBRARY_WHITELIST_TASK) as GenerateLibraryWhitelistTask }
+        mode                || taskLookup
+        AotMode.APPLICATION || { p -> p.tasks.withType(AbstractByteBuddyTask).first() }
+        AotMode.LIBRARY     || { p -> p.tasks.getByName(PrunusPluginConstants.GENERATE_LIBRARY_WHITELIST_TASK) as GenerateLibraryWhitelistTask }
     }
 
     private static void withJavaSource(Project project) {

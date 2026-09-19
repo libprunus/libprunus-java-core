@@ -26,6 +26,7 @@ dependencies {
     api(libs.byte.buddy)
     implementation(libs.byte.buddy.gradle.plugin)
     implementation(libs.errorprone.gradle.plugin)
+    implementation(libs.license.report.plugin)
     implementation(libs.pitest.gradle.plugin)
     implementation(libs.spotless.plugin)
 

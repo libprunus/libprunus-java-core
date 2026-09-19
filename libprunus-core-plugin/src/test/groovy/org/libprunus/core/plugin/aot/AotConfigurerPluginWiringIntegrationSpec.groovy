@@ -240,7 +240,7 @@ class AotConfigurerPluginWiringIntegrationSpec extends Specification {
                 .contains(PrunusPluginConstants.VERIFY_BOOT_JAR_PROVIDER_BINDING_TASK)
     }
 
-    def "verifyShadowJarProviderBinding is wired into check when com.github.johnrengelman.shadow plugin is applied"() {
+    def "verifyShadowJarProviderBinding is wired into check when com.gradleup.shadow plugin is applied"() {
         given:
         def project = ProjectBuilder.builder().withName("wiring-shadow").build()
         project.pluginManager.apply(JavaLibraryPlugin)

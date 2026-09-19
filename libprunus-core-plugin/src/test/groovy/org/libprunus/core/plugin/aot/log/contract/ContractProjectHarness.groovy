@@ -177,10 +177,8 @@ final class ContractProjectHarness {
             'contract.Inh3CDoLogFromPDoLogGpDoLogSubject',
     ]
 
-    static void writeBaseProject(File projectDir,
-            List<String> dtoFqcns = DEFAULT_DTO_FQCNS,
-            List<String> serviceFqcns = DEFAULT_SERVICE_FQCNS) {
-        writeProject(projectDir, dtoFqcns, serviceFqcns,
+    static void writeBaseProject(File projectDir) {
+        writeProject(projectDir, DEFAULT_DTO_FQCNS, DEFAULT_SERVICE_FQCNS,
                 DEFAULT_FIXTURE_RESOURCE_DIRS, DEFAULT_LOG_REGISTRY_CLASS,
                 DEFAULT_LOGBACK_XML, false)
     }
@@ -361,12 +359,12 @@ tasks.register('captureContractResults') {
             def fixtureUrl = ContractProjectHarness.getResource(resourcePath)
             assert fixtureUrl, "fixture resource root not found: ${resourcePath}"
             def fixtureRoot = new File(fixtureUrl.toURI())
-            fixtureRoot.listFiles({ File f -> f.name.endsWith('.java') } as FileFilter).each { javaFile ->
+            fixtureRoot.listFiles({ File file -> file.name.endsWith('.java') } as FileFilter).each { javaFile ->
                 def text = javaFile.text
                 def matcher = packageDeclaration.matcher(text)
                 assert matcher.find(), "fixture ${javaFile.name} is missing a package declaration"
-                def pkg = matcher.group(1)
-                def targetDir = new File(javaRoot, pkg.replace('.', '/'))
+                def packageName = matcher.group(1)
+                def targetDir = new File(javaRoot, packageName.replace('.', '/'))
                 targetDir.mkdirs()
                 new File(targetDir, javaFile.name).text = text
             }
