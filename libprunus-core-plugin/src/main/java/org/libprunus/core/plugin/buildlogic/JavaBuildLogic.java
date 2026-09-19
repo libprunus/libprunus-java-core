@@ -17,6 +17,7 @@ import org.gradle.api.plugins.ExtensionAware;
 import org.gradle.api.plugins.JavaPlugin;
 import org.gradle.api.plugins.JavaPluginExtension;
 import org.gradle.api.provider.Provider;
+import org.gradle.api.tasks.SourceSet;
 import org.gradle.api.tasks.compile.JavaCompile;
 import org.gradle.api.tasks.javadoc.Javadoc;
 import org.gradle.api.tasks.testing.Test;
@@ -32,8 +33,9 @@ import org.gradle.testing.jacoco.tasks.rules.JacocoViolationRule;
 public final class JavaBuildLogic {
 
     private static final String UTF_8 = StandardCharsets.UTF_8.name();
-    private static final String COMPILE_ONLY = "compileOnly";
+    private static final String API = "api";
     private static final String ERRORPRONE = "errorprone";
+    private static final String IMPLEMENTATION = "implementation";
     private static final String TEST_IMPLEMENTATION = "testImplementation";
     private static final String TEST_RUNTIME_ONLY = "testRuntimeOnly";
     private static final String CHECK_TASK = "check";
@@ -121,7 +123,7 @@ public final class JavaBuildLogic {
                 new CoverageRuleSpec("LINE", javaBuild.getLineCoverageThreshold()),
                 new CoverageRuleSpec("BRANCH", javaBuild.getBranchCoverageThreshold()));
 
-        project.afterEvaluate(p -> project.getTasks()
+        project.afterEvaluate(evaluated -> project.getTasks()
                 .withType(JacocoCoverageVerification.class)
                 .configureEach(verification -> verification.getViolationRules().rule(rule -> {
                     rule.setEnabled(true);
@@ -177,9 +179,11 @@ public final class JavaBuildLogic {
             }
             project.getPluginManager().apply("groovy");
             var dependencies = project.getDependencies();
-            dependencies.add(TEST_IMPLEMENTATION, "org.apache.groovy:groovy:" + TOOL_VERSIONS.getProperty("groovy"));
-            dependencies.add(
-                    TEST_IMPLEMENTATION, "org.spockframework:spock-core:" + TOOL_VERSIONS.getProperty("spock"));
+            // Strict on the declared dependency: only a first-level strict version can downgrade the Spring Boot BOM's
+            // Groovy 5 (rejected by Spock 2.4); the same constraint arriving via a platform fails resolution.
+            dependencies.add(TEST_IMPLEMENTATION, "org.apache.groovy:groovy:" + requiredToolVersion("groovy") + "!!");
+            dependencies.add(TEST_IMPLEMENTATION, "org.spockframework:spock-core:" + requiredToolVersion("spock"));
+            configureSpotlessGroovy();
         });
     }
 
@@ -206,13 +210,36 @@ public final class JavaBuildLogic {
         });
     }
 
+    private void configureSpotlessGroovy() {
+        project.getExtensions().getByType(SpotlessExtension.class).groovy(groovyExtension -> {
+            groovyExtension.target("src/**/*.groovy");
+            groovyExtension.targetExclude("**/build/generated/**/*.groovy");
+
+            groovyExtension.importOrder();
+            groovyExtension.removeSemicolons();
+            groovyExtension.trimTrailingWhitespace();
+            groovyExtension.leadingTabsToSpaces(4);
+            groovyExtension.endWithNewline();
+        });
+    }
+
     private void configureErrorProne() {
         var dependencies = project.getDependencies();
-        dependencies.add(COMPILE_ONLY, "org.jspecify:jspecify:" + TOOL_VERSIONS.getProperty("jspecify"));
+        // JSpecify annotations are RUNTIME-retained and part of the published nullness contract: never compileOnly;
+        // implementation reaches application runtimes, api (once java-library is applied) reaches library consumers.
+        var jspecify = "org.jspecify:jspecify:" + requiredToolVersion("jspecify");
+        dependencies.add(IMPLEMENTATION, jspecify);
+        project.getPluginManager().withPlugin("java-library", plugin -> dependencies.add(API, jspecify));
         dependencies.add(
-                ERRORPRONE, "com.google.errorprone:error_prone_core:" + TOOL_VERSIONS.getProperty("errorprone-core"));
-        dependencies.add(ERRORPRONE, "com.uber.nullaway:nullaway:" + TOOL_VERSIONS.getProperty("nullaway"));
+                ERRORPRONE, "com.google.errorprone:error_prone_core:" + requiredToolVersion("errorprone-core"));
+        dependencies.add(ERRORPRONE, "com.uber.nullaway:nullaway:" + requiredToolVersion("nullaway"));
 
+        // Only main is production code: testFixtures, jmh and Spring Boot's generated aot sources are not null-marked.
+        var mainCompileTaskName = project.getExtensions()
+                .getByType(JavaPluginExtension.class)
+                .getSourceSets()
+                .getByName(SourceSet.MAIN_SOURCE_SET_NAME)
+                .getCompileJavaTaskName();
         project.getTasks().withType(JavaCompile.class).configureEach(task -> {
             var errorProne =
                     ((ExtensionAware) task.getOptions()).getExtensions().getByType(ErrorProneOptions.class);
@@ -220,30 +247,30 @@ public final class JavaBuildLogic {
             errorProne.error("NullAway");
             errorProne.option("NullAway:OnlyNullMarked", "true");
             errorProne.option("NullAway:JSpecifyMode", "true");
-            if (!task.getName().endsWith("TestJava")) {
+            if (task.getName().equals(mainCompileTaskName)) {
                 errorProne.error("RequireExplicitNullMarking");
             }
         });
     }
 
     private void configurePitest() {
-        project.afterEvaluate(evaluated -> {
-            if (!javaBuild.getPitestEnabled().get()) {
-                return;
-            }
-            project.getPluginManager().apply(PitestPlugin.class);
-            var pitest = project.getExtensions().getByType(PitestPluginExtension.class);
-            pitest.getPitestVersion().set(TOOL_VERSIONS.getProperty("pitest"));
-            pitest.getJunit5PluginVersion().set(TOOL_VERSIONS.getProperty("pitest-junit5"));
-            pitest.getMutationThreshold().set(javaBuild.getMutationThreshold());
-            pitest.getOutputFormats().set(List.of("XML", "HTML"));
-            pitest.getFailWhenNoMutations().set(false);
-            pitest.getJvmArgs().add("--add-opens=java.base/java.lang=ALL-UNNAMED");
+        // Applied eagerly so consumers can configure pitest { } in their build script; pitestEnabled only gates wiring.
+        project.getPluginManager().apply(PitestPlugin.class);
+        var pitest = project.getExtensions().getByType(PitestPluginExtension.class);
+        pitest.getPitestVersion().set(requiredToolVersion("pitest"));
+        pitest.getJunit5PluginVersion().set(requiredToolVersion("pitest-junit5"));
+        pitest.getMutationThreshold().set(javaBuild.getMutationThreshold());
+        pitest.getOutputFormats().set(List.of("XML", "HTML"));
+        pitest.getFailWhenNoMutations().set(false);
+        pitest.getJvmArgs().add("--add-opens=java.base/java.lang=ALL-UNNAMED");
 
-            var tasks = project.getTasks();
-            var pitestTask = tasks.named(PitestPlugin.PITEST_TASK_NAME);
-            pitestTask.configure(task -> task.mustRunAfter(tasks.withType(Test.class)));
-            tasks.named(CHECK_TASK).configure(task -> task.dependsOn(pitestTask));
+        var tasks = project.getTasks();
+        var pitestTask = tasks.named(PitestPlugin.PITEST_TASK_NAME);
+        pitestTask.configure(task -> task.mustRunAfter(tasks.withType(Test.class)));
+        project.afterEvaluate(evaluated -> {
+            if (javaBuild.getPitestEnabled().get()) {
+                tasks.named(CHECK_TASK).configure(task -> task.dependsOn(pitestTask));
+            }
         });
     }
 
@@ -258,5 +285,13 @@ public final class JavaBuildLogic {
             throw new GradleException("Failed to read libprunus-tool-versions.properties", e);
         }
         return versions;
+    }
+
+    private static String requiredToolVersion(String key) {
+        var version = TOOL_VERSIONS.getProperty(key);
+        if (version == null) {
+            throw new GradleException("libprunus-tool-versions.properties has no version '" + key + "'");
+        }
+        return version;
     }
 }

@@ -6,13 +6,9 @@ plugins {
 dependencies {
     constraints {
         api(project(":libprunus-core"))
+        api(project(":libprunus-flyway"))
         api(project(":libprunus-spring"))
         api(libs.spock.core)
-        api(libs.groovy.core) {
-            version {
-                strictly(libs.versions.groovy.get())
-            }
-        }
     }
 }
 

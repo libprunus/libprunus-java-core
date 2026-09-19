@@ -12,7 +12,9 @@ import net.ltgt.gradle.errorprone.ErrorPronePlugin;
 import org.cyclonedx.Version;
 import org.cyclonedx.gradle.CyclonedxDirectTask;
 import org.cyclonedx.gradle.CyclonedxPlugin;
+import org.gradle.api.GradleException;
 import org.gradle.api.Project;
+import org.gradle.api.artifacts.MinimalExternalModuleDependency;
 import org.gradle.api.artifacts.VersionCatalog;
 import org.gradle.api.file.RegularFile;
 import org.gradle.api.plugins.ExtensionAware;
@@ -20,7 +22,7 @@ import org.gradle.api.plugins.GroovyPlugin;
 import org.gradle.api.plugins.JavaLibraryPlugin;
 import org.gradle.api.plugins.JavaPluginExtension;
 import org.gradle.api.provider.Provider;
-import org.gradle.api.tasks.Copy;
+import org.gradle.api.tasks.SourceSet;
 import org.gradle.api.tasks.compile.JavaCompile;
 import org.gradle.api.tasks.javadoc.Javadoc;
 import org.gradle.api.tasks.testing.Test;
@@ -58,11 +60,6 @@ final class JavaBuildLogic {
     private static final String SBOM_REPORT_PATH = "reports/sbom/bom.json";
     private static final String ALLOWED_LICENSES_FILE = "config/allowed-licenses.json";
 
-    private static final String CORE_PROJECT = ":libprunus-core";
-    private static final String PLUGIN_PROJECT = ":libprunus-core-plugin";
-    private static final String INTEGRATION_TEST_CORE_VERSION = "0.0.1-integration-test";
-    private static final String INTEGRATION_TEST_REPO = "plugin-integration-test-repo";
-
     private static final List<String> COMPILER_ARGS =
             List.of("-parameters", "-Xlint:all,-serial,-processing,-classfile,-this-escape", "-Werror");
 
@@ -71,10 +68,6 @@ final class JavaBuildLogic {
 
     private final Project project;
     private final VersionCatalog libs;
-
-    JavaBuildLogic(Project project) {
-        this(project, null);
-    }
 
     JavaBuildLogic(Project project, VersionCatalog libs) {
         this.project = project;
@@ -92,7 +85,6 @@ final class JavaBuildLogic {
 
         configureInternalBom();
         configureSbomAndLicenseGate();
-        configurePluginIntegrationTestCoreRepo();
     }
 
     private void applyNecessaryPlugins() {
@@ -120,7 +112,6 @@ final class JavaBuildLogic {
             options.setEncoding(UTF_8);
             options.getCompilerArgs().addAll(COMPILER_ARGS);
             options.getRelease().set(JAVA_VERSION);
-            options.setIncremental(true);
         });
 
         project.getTasks().withType(Javadoc.class).configureEach(task -> {
@@ -185,10 +176,14 @@ final class JavaBuildLogic {
     private void declareTestDependencies() {
         var dependencies = project.getDependencies();
 
-        if (libs != null) {
-            libs.findLibrary("groovy-core").ifPresent(dep -> dependencies.add(TEST_IMPLEMENTATION, dep));
-            libs.findLibrary("spock-core").ifPresent(dep -> dependencies.add(TEST_IMPLEMENTATION, dep));
-        }
+        // Strict on the declared dependency, not in libprunus-bom: a platform's strict constraint is transitive and
+        // collides with Spring Boot's Groovy 5 instead of downgrading it.
+        dependencies.addProvider(
+                TEST_IMPLEMENTATION,
+                requiredLibrary("groovy-core"),
+                (MinimalExternalModuleDependency groovy) ->
+                        groovy.version(version -> version.strictly(requiredVersion("groovy"))));
+        dependencies.add(TEST_IMPLEMENTATION, requiredLibrary("spock-core"));
         dependencies.add(TEST_RUNTIME_ONLY, "org.junit.platform:junit-platform-launcher");
     }
 
@@ -239,15 +234,18 @@ final class JavaBuildLogic {
     }
 
     private void configureErrorProne() {
-        if (libs == null) {
-            return;
-        }
         project.getPluginManager().apply(ErrorPronePlugin.class);
         var dependencies = project.getDependencies();
-        libs.findLibrary("jspecify").ifPresent(dep -> dependencies.add(API, dep));
-        libs.findLibrary("errorprone-core").ifPresent(dep -> dependencies.add(ERRORPRONE, dep));
-        libs.findLibrary("nullaway").ifPresent(dep -> dependencies.add(ERRORPRONE, dep));
+        dependencies.add(API, requiredLibrary("jspecify"));
+        dependencies.add(ERRORPRONE, requiredLibrary("errorprone-core"));
+        dependencies.add(ERRORPRONE, requiredLibrary("nullaway"));
 
+        // Only main is production code: testFixtures, jmh and Spring Boot's generated aot sources are not null-marked.
+        var mainCompileTaskName = project.getExtensions()
+                .getByType(JavaPluginExtension.class)
+                .getSourceSets()
+                .getByName(SourceSet.MAIN_SOURCE_SET_NAME)
+                .getCompileJavaTaskName();
         project.getTasks().withType(JavaCompile.class).configureEach(task -> {
             var errorProne =
                     ((ExtensionAware) task.getOptions()).getExtensions().getByType(ErrorProneOptions.class);
@@ -255,22 +253,19 @@ final class JavaBuildLogic {
             errorProne.error("NullAway");
             errorProne.option("NullAway:OnlyNullMarked", "true");
             errorProne.option("NullAway:JSpecifyMode", "true");
-            if (!task.getName().endsWith("TestJava")) {
+            // javac accepts a non-exhaustive enum switch statement and silently dispatches to nothing.
+            errorProne.error("MissingCasesInEnumSwitch");
+            if (task.getName().equals(mainCompileTaskName)) {
                 errorProne.error("RequireExplicitNullMarking");
             }
         });
     }
 
     private void configurePitest() {
-        if (libs == null) {
-            return;
-        }
         project.getPluginManager().apply(PitestPlugin.class);
         var pitest = project.getExtensions().getByType(PitestPluginExtension.class);
-        libs.findVersion("pitest-core")
-                .ifPresent(version -> pitest.getPitestVersion().set(version.getRequiredVersion()));
-        libs.findVersion("pitest-junit5")
-                .ifPresent(version -> pitest.getJunit5PluginVersion().set(version.getRequiredVersion()));
+        pitest.getPitestVersion().set(requiredVersion("pitest-core"));
+        pitest.getJunit5PluginVersion().set(requiredVersion("pitest-junit5"));
         pitest.getMutationThreshold().set(MUTATION_THRESHOLD);
         pitest.getOutputFormats().set(List.of("XML", "HTML"));
         pitest.getFailWhenNoMutations().set(false);
@@ -280,6 +275,17 @@ final class JavaBuildLogic {
         var pitestTask = tasks.named(PitestPlugin.PITEST_TASK_NAME);
         pitestTask.configure(task -> task.mustRunAfter(tasks.withType(Test.class)));
         tasks.named(CHECK_TASK).configure(task -> task.dependsOn(pitestTask));
+    }
+
+    private Provider<MinimalExternalModuleDependency> requiredLibrary(String alias) {
+        return libs.findLibrary(alias)
+                .orElseThrow(() -> new GradleException("Version catalog 'libs' has no library '" + alias + "'"));
+    }
+
+    private String requiredVersion(String alias) {
+        return libs.findVersion(alias)
+                .orElseThrow(() -> new GradleException("Version catalog 'libs' has no version '" + alias + "'"))
+                .getRequiredVersion();
     }
 
     private void configureInternalBom() {
@@ -321,36 +327,5 @@ final class JavaBuildLogic {
         licenseReport.filters = new DependencyFilter[] {new LicenseBundleNormalizer()};
 
         project.getTasks().named(CHECK_TASK).configure(task -> task.dependsOn(CHECK_LICENSE_TASK));
-    }
-
-    // Lets the plugin's TestKit specs resolve libprunus-core as an ordinary Maven dependency from an
-    // isolated build-local repo, avoiding an includeBuild composite that reconfigures every module per build().
-    private void configurePluginIntegrationTestCoreRepo() {
-        if (CORE_PROJECT.equals(project.getPath())) {
-            installCoreIntoIntegrationTestRepo();
-        } else if (PLUGIN_PROJECT.equals(project.getPath())) {
-            wireIntegrationTestRepoIntoPluginTests();
-        }
-    }
-
-    private void installCoreIntoIntegrationTestRepo() {
-        // Installs only the bare jar; samples resolve it via metadataSources { artifact() } (no transitive metadata).
-        // slf4j is the plugin's weaving contract, so each AOT sample declares logback-classic itself.
-        var destination = project.getRootProject().getLayout().getBuildDirectory()
-                .dir(INTEGRATION_TEST_REPO + "/org/libprunus/libprunus-core/" + INTEGRATION_TEST_CORE_VERSION);
-        String artifactName = "libprunus-core-" + INTEGRATION_TEST_CORE_VERSION;
-        project.getTasks().register("installCoreToIntegrationTestRepo", Copy.class, task -> {
-            task.into(destination);
-            task.from(project.getTasks().named("jar"), spec -> spec.rename(name -> artifactName + ".jar"));
-        });
-    }
-
-    private void wireIntegrationTestRepoIntoPluginTests() {
-        // Specs derive the repo path and version from build constants, so every runner — including PIT's
-        // forked minion — needs no injected systemProperties, only the artifact installed first.
-        var installTask = CORE_PROJECT + ":installCoreToIntegrationTestRepo";
-        project.getTasks().withType(Test.class).configureEach(test -> test.dependsOn(installTask));
-        project.getTasks().named(PitestPlugin.PITEST_TASK_NAME)
-                .configure(task -> task.dependsOn(installTask));
     }
 }

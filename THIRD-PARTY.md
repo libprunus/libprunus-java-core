@@ -36,7 +36,6 @@ Generated 2026-06. Versions are governed by the project's `libs.versions.toml` f
 | ch.qos.logback:logback-classic | EPL-2.0 OR LGPL-2.1 | `EPL-2.0 OR LGPL-2.1-only` |
 | org.benf:cfr | MIT | `MIT` |
 | org.springframework.boot:spring-boot-starter-test | Apache License 2.0 | `Apache-2.0` |
-| org.junit.jupiter:junit-jupiter | Eclipse Public License 2.0 | `EPL-2.0` |
 | org.junit.platform:junit-platform-launcher | Eclipse Public License 2.0 | `EPL-2.0` |
 | org.springframework.boot:spring-boot-starter-web | Apache License 2.0 | `Apache-2.0` |
 
@@ -46,8 +45,8 @@ All dependencies are permissively licensed (MIT / Apache-2.0) except the followi
 weak-copyleft components, all confined to build/test time and not part of the
 application runtime:
 
-- `org.junit.jupiter:junit-jupiter`, `org.junit.platform:junit-platform-launcher`
-  — Eclipse Public License 2.0; injected into every project as test dependencies.
+- `org.junit.platform:junit-platform-launcher` — Eclipse Public License 2.0;
+  injected into every project as a test runtime dependency.
 - `ch.qos.logback:logback-classic` — dual-licensed under EPL-2.0 or LGPL-2.1-only;
   used in test scope only.
 - `org.sonarsource.scanner.gradle:sonarqube-gradle-plugin` — LGPL-3.0-only; used

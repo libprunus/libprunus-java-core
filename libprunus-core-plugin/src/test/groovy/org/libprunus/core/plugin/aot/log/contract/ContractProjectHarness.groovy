@@ -3,6 +3,7 @@ package org.libprunus.core.plugin.aot.log.contract
 import org.gradle.testkit.runner.BuildResult
 import org.gradle.testkit.runner.GradleRunner
 import org.libprunus.core.plugin.testutil.IntegrationTestRepo
+import org.libprunus.core.plugin.testutil.SampleDependencyVersions
 
 final class ContractProjectHarness {
 
@@ -283,8 +284,8 @@ repositories {
 
 dependencies {
     implementation "org.libprunus:libprunus-core:${version}"
-    implementation 'org.slf4j:slf4j-api:2.0.18'
-    runtimeOnly 'ch.qos.logback:logback-classic:1.5.16'
+    implementation 'org.slf4j:slf4j-api:${SampleDependencyVersions.SLF4J}'
+    runtimeOnly 'ch.qos.logback:logback-classic:${SampleDependencyVersions.LOGBACK}'
 }
 
 tasks.withType(JavaCompile).configureEach {

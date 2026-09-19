@@ -19,8 +19,7 @@ class LoggingFailureReporterMultiSecondBurstIntegrationSpec extends Specificatio
         and: "two consecutive bursts of concurrent offers, each tagged with its burst label"
         int threads = 8
         int perBurst = 30
-        // mirrors LoggingFailureReporter.MAX_DETAILED_PER_SECOND
-        int maxDetailedPerSecond = 10
+        int maxDetailedPerSecond = LoggingFailureReporter.MAX_DETAILED_PER_SECOND
         def pool = Executors.newFixedThreadPool(threads)
         def runBurst = { String tag ->
             def start = new CountDownLatch(1)
@@ -32,14 +31,17 @@ class LoggingFailureReporterMultiSecondBurstIntegrationSpec extends Specificatio
                     done.countDown()
                 }
             }
+            long beginSecond = TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - reporter.@startNanos)
             start.countDown()
-            done.await(5, TimeUnit.SECONDS)
+            assert done.await(5, TimeUnit.SECONDS)
+            long endSecond = TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - reporter.@startNanos)
+            (endSecond - beginSecond) + 1
         }
 
         when: "the first burst runs, the wall-clock advances past one second, then the second burst runs"
-        runBurst("first")
+        long firstBuckets = runBurst("first")
         Thread.sleep(1_100L)
-        runBurst("second")
+        long secondBuckets = runBurst("second")
 
         then: "the captured stderr contains detailed lines tagged with both burst labels — proving each burst contributed admitted offers"
         def output = captured.toString()
@@ -47,18 +49,14 @@ class LoggingFailureReporterMultiSecondBurstIntegrationSpec extends Specificatio
         def secondDetailed = output.findAll(/second\.\d+\.\d+/).size()
 
         firstDetailed >= 1
-        firstDetailed <= 2 * maxDetailedPerSecond
+        firstDetailed <= maxDetailedPerSecond * firstBuckets
 
-        and: "the second burst's detailed line count stays within (1, 2 * MAX_DETAILED_PER_SECOND] — a concurrent burst may straddle one wall-clock second boundary, drawing from two renewed buckets"
+        and: "the second burst's detailed count stays within the buckets its own wall-clock span renewed — a concurrent burst may straddle any number of second boundaries under load"
         secondDetailed >= 1
-        secondDetailed <= 2 * maxDetailedPerSecond
+        secondDetailed <= maxDetailedPerSecond * secondBuckets
 
-        and: "both bursts together produced at least 2 detailed lines — proving the cap renewed across the second boundary rather than being permanently consumed"
-        (firstDetailed + secondDetailed) >= 2
-
-        and: "every offered event was tracked: detailed lines plus dropped counter equals the total offers, modulo a small interleaving slack from concurrent stderr writes that may merge or split lines"
-        (reporter.@droppedCount.sum() + firstDetailed + secondDetailed) <= (2L * threads * perBurst)
-        (reporter.@droppedCount.sum() + firstDetailed + secondDetailed) >= (2L * threads * perBurst - threads * 4L)
+        and: "every offered event was tracked: detailed lines plus dropped counter equals the total offers"
+        (reporter.@droppedCount.sum() + firstDetailed + secondDetailed) == (2L * threads * perBurst)
 
         cleanup:
         pool?.shutdownNow()

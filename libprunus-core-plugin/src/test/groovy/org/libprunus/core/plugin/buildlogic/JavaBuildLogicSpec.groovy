@@ -2,11 +2,15 @@ package org.libprunus.core.plugin.buildlogic
 
 import com.diffplug.gradle.spotless.SpotlessExtension
 import com.diffplug.gradle.spotless.SpotlessPlugin
+import info.solidsoft.gradle.pitest.PitestPlugin
+import info.solidsoft.gradle.pitest.PitestPluginExtension
 import java.math.BigDecimal
 import java.nio.file.Files
 import net.ltgt.gradle.errorprone.CheckSeverity
 import net.ltgt.gradle.errorprone.ErrorProneOptions
+import org.gradle.api.GradleException
 import org.gradle.api.Project
+import org.gradle.api.artifacts.ExternalModuleDependency
 import org.gradle.api.internal.project.ProjectInternal
 import org.gradle.api.plugins.ExtensionAware
 import org.gradle.api.plugins.JavaLibraryPlugin
@@ -154,8 +158,8 @@ class JavaBuildLogicSpec extends Specification {
         project = createProject("configure-jacoco-default-limits-${extraVerifications}-${invokeTimes}")
         subject = new JavaBuildLogic(project, project.objects.newInstance(JavaBuildExtension))
         subject.applyNecessaryPlugins()
-        (1..extraVerifications).each { index ->
-            project.tasks.create("extraVerification${index}", JacocoCoverageVerification)
+        extraVerifications.times { index ->
+            project.tasks.register("extraVerification${index}", JacocoCoverageVerification)
         }
 
         when:
@@ -193,8 +197,8 @@ class JavaBuildLogicSpec extends Specification {
         project = createProject("configure-jacoco-check-deps-${extraVerifications}")
         subject = new JavaBuildLogic(project, project.objects.newInstance(JavaBuildExtension))
         subject.applyNecessaryPlugins()
-        (1..extraVerifications).each { index ->
-            project.tasks.create("extraVerification${index}", JacocoCoverageVerification)
+        extraVerifications.times { index ->
+            project.tasks.register("extraVerification${index}", JacocoCoverageVerification)
         }
 
         when:
@@ -219,7 +223,7 @@ class JavaBuildLogicSpec extends Specification {
         javaBuild.branchCoverageThreshold.set(branchThreshold)
         subject = new JavaBuildLogic(project, javaBuild)
         subject.applyNecessaryPlugins()
-        project.tasks.create("verification-${instructionThreshold}-${lineThreshold}-${branchThreshold}", JacocoCoverageVerification)
+        project.tasks.register("verification-${instructionThreshold}-${lineThreshold}-${branchThreshold}", JacocoCoverageVerification)
 
         when:
         subject.configureJacoco()
@@ -263,7 +267,7 @@ class JavaBuildLogicSpec extends Specification {
         project = createProject("add-limit-${counter}-${threshold}-${seedExistingRule}")
         subject = new JavaBuildLogic(project, project.objects.newInstance(JavaBuildExtension))
         subject.applyNecessaryPlugins()
-        def verification = project.tasks.create("verification-${counter}-${threshold}-${seedExistingRule}", JacocoCoverageVerification)
+        def verification = project.tasks.register("verification-${counter}-${threshold}-${seedExistingRule}", JacocoCoverageVerification).get()
         def rule = createRule(verification, seedExistingRule)
 
         when:
@@ -405,6 +409,48 @@ class JavaBuildLogicSpec extends Specification {
         spockEnabled << [true, false]
     }
 
+    def "configureTest pins groovy strictly to the packaged version and leaves spock-core a plain requirement when spockEnabled is true"() {
+        given:
+        project = createProject("configure-test-spock-strict-groovy")
+        def javaBuild = project.objects.newInstance(JavaBuildExtension)
+        javaBuild.spockEnabled.set(true)
+        subject = new JavaBuildLogic(project, javaBuild)
+        subject.applyNecessaryPlugins()
+        def toolVersions = packagedToolVersions()
+
+        when:
+        subject.configureTest()
+        ((ProjectInternal) project).evaluate()
+
+        then:
+        def groovy = testImplementationDependency(project, "org.apache.groovy", "groovy")
+        groovy.versionConstraint.strictVersion == toolVersions.getProperty("groovy")
+        def spock = testImplementationDependency(project, "org.spockframework", "spock-core")
+        spock.versionConstraint.requiredVersion == toolVersions.getProperty("spock")
+        spock.versionConstraint.strictVersion.isEmpty()
+    }
+
+    def "configureTest registers the groovy spotless format only when spockEnabled is true"() {
+        given:
+        project = createProject("configure-test-spotless-groovy-${spockEnabled}")
+        def javaBuild = project.objects.newInstance(JavaBuildExtension)
+        javaBuild.spockEnabled.set(spockEnabled)
+        subject = new JavaBuildLogic(project, javaBuild)
+        subject.applyNecessaryPlugins()
+
+        when:
+        subject.configureTest()
+        ((ProjectInternal) project).evaluate()
+
+        then:
+        project.extensions.getByType(SpotlessExtension).@formats.containsKey("groovy") == spockEnabled
+        (project.tasks.findByName("spotlessGroovy") != null) == spockEnabled
+        (project.tasks.findByName("spotlessGroovyCheck") != null) == spockEnabled
+
+        where:
+        spockEnabled << [true, false]
+    }
+
     def "configureSpotless registers java and kotlin gradle spotless tasks"() {
         given:
         project = createProject("configure-spotless-${invokeTimes}")
@@ -450,6 +496,7 @@ class JavaBuildLogicSpec extends Specification {
         createFile(project, "build.gradle.kts")
         createFile(project, "gradle/conventions.gradle.kts")
         createFile(project, "build/generated/ignored.gradle.kts")
+        createFile(project, "samples/build/generated/ignored.gradle.kts")
         subject = new JavaBuildLogic(project, project.objects.newInstance(JavaBuildExtension))
         subject.applyNecessaryPlugins()
         subject.configureSpotless()
@@ -458,18 +505,38 @@ class JavaBuildLogicSpec extends Specification {
 
         when:
         kotlinGradleFormat.@lazyActions.each { it.execute(kotlinGradleFormat) }
-        def includedFiles = kotlinGradleFormat.@target.files.collect {
+        def includedFiles = kotlinGradleFormat.@target.minus(kotlinGradleFormat.@targetExclude).files.collect {
             project.projectDir.toPath().relativize(it.toPath()).toString().replace('\\', '/')
         }.toSet()
 
         then:
-        includedFiles.contains("build.gradle.kts")
-        includedFiles.contains("gradle/conventions.gradle.kts")
-        !includedFiles.contains("build/generated/ignored.gradle.kts")
-        kotlinGradleFormat.@steps.size() >= 2
+        includedFiles == ["build.gradle.kts", "gradle/conventions.gradle.kts"] as Set
+        kotlinGradleFormat.@steps.size() == 2
     }
 
-    def "configureErrorProne registers jspecify compileOnly dependency and error prone tooling on errorprone configuration"() {
+    def "configureSpotlessGroovy formats only groovy sources under src outside generated output with all five steps"() {
+        given:
+        project = createProject("configure-spotless-groovy-format")
+        createFile(project, "src/test/groovy/sample/SampleSpec.groovy")
+        createFile(project, "src/test/groovy/build/generated/Ignored.groovy")
+        createFile(project, "scripts/Outside.groovy")
+        subject = new JavaBuildLogic(project, project.objects.newInstance(JavaBuildExtension))
+        subject.applyNecessaryPlugins()
+        subject.configureSpotlessGroovy()
+        def groovyFormat = project.extensions.getByType(SpotlessExtension).@formats["groovy"]
+
+        when:
+        groovyFormat.@lazyActions.each { it.execute(groovyFormat) }
+        def includedFiles = groovyFormat.@target.minus(groovyFormat.@targetExclude).files.collect {
+            project.projectDir.toPath().relativize(it.toPath()).toString().replace('\\', '/')
+        }.toSet()
+
+        then:
+        includedFiles == ["src/test/groovy/sample/SampleSpec.groovy"] as Set
+        groovyFormat.@steps.size() == 5
+    }
+
+    def "configureErrorProne registers error prone and nullaway on the errorprone configuration"() {
         given:
         project = createProject("configure-errorprone-deps")
         subject = new JavaBuildLogic(project, project.objects.newInstance(JavaBuildExtension))
@@ -479,24 +546,50 @@ class JavaBuildLogicSpec extends Specification {
         subject.configureErrorProne()
 
         then:
-        dependencyCoordinates(project, "compileOnly").contains("org.jspecify:jspecify")
         def errorproneDeps = dependencyCoordinates(project, "errorprone")
         errorproneDeps.contains("com.google.errorprone:error_prone_core")
         errorproneDeps.contains("com.uber.nullaway:nullaway")
     }
 
-    def "configureErrorProne enables NullAway on all compile tasks and RequireExplicitNullMarking only on main compile"() {
+    def "configureErrorProne declares jspecify on implementation, on api only once java-library is applied, and never compileOnly"() {
+        given:
+        project = createProject("configure-errorprone-jspecify-${javaLibraryTiming}")
+        subject = new JavaBuildLogic(project, project.objects.newInstance(JavaBuildExtension))
+        subject.applyNecessaryPlugins()
+        if (javaLibraryTiming == "before") {
+            project.pluginManager.apply(JavaLibraryPlugin)
+        }
+
+        when:
+        subject.configureErrorProne()
+        if (javaLibraryTiming == "after") {
+            project.pluginManager.apply(JavaLibraryPlugin)
+        }
+
+        then:
+        declaredCoordinates(project, "implementation").contains("org.jspecify:jspecify")
+        declaredCoordinates(project, "api").contains("org.jspecify:jspecify") == (javaLibraryTiming != "none")
+        !dependencyCoordinates(project, "compileOnly").contains("org.jspecify:jspecify")
+
+        where:
+        javaLibraryTiming << ["none", "before", "after"]
+    }
+
+    def "configureErrorProne enables NullAway on all compile tasks and RequireExplicitNullMarking only on the main source set compile"() {
         given:
         project = createProject("configure-errorprone-options")
         subject = new JavaBuildLogic(project, project.objects.newInstance(JavaBuildExtension))
         subject.applyNecessaryPlugins()
+        def sourceSets = project.extensions.getByType(JavaPluginExtension).sourceSets
+        sourceSets.create("testFixtures")
+        sourceSets.create("aot")
 
         when:
         subject.configureErrorProne()
 
         then:
         def compileTasks = project.tasks.withType(JavaCompile)
-        compileTasks*.name.containsAll(["compileJava", "compileTestJava"])
+        compileTasks*.name.containsAll(["compileJava", "compileTestJava", "compileTestFixturesJava", "compileAotJava"])
         compileTasks.every { task ->
             def errorProne = (task.options as ExtensionAware).extensions.getByType(ErrorProneOptions)
             def expectedChecks = task.name == "compileJava"
@@ -508,6 +601,53 @@ class JavaBuildLogicSpec extends Specification {
                     errorProne.checkOptions.get()["NullAway:OnlyNullMarked"] == "true" &&
                     errorProne.checkOptions.get()["NullAway:JSpecifyMode"] == "true"
         }
+    }
+
+    def "configurePitest sets the PIT and JUnit5 plugin versions from the packaged tool versions"() {
+        given:
+        project = createProject("configure-pitest-versions")
+        subject = new JavaBuildLogic(project, project.objects.newInstance(JavaBuildExtension))
+        subject.applyNecessaryPlugins()
+        def toolVersions = packagedToolVersions()
+
+        when:
+        subject.configurePitest()
+        ((ProjectInternal) project).evaluate()
+
+        then:
+        def pitest = project.extensions.getByType(PitestPluginExtension)
+        pitest.pitestVersion.get() == toolVersions.getProperty("pitest")
+        pitest.junit5PluginVersion.get() == toolVersions.getProperty("pitest-junit5")
+        pitest.pitestVersion.get() != PitestPlugin.DEFAULT_PITEST_VERSION
+    }
+
+    def "requiredToolVersion resolves every tool key the build logic reads to a version from the generated resource"() {
+        when:
+        def version = JavaBuildLogic.requiredToolVersion(key)
+
+        then:
+        version ==~ /\d+(\.\d+)*(-\S+)?/
+
+        where:
+        key << ["groovy", "spock", "jspecify", "errorprone-core", "nullaway", "pitest", "pitest-junit5"]
+    }
+
+    def "requiredToolVersion rejects a key absent from the generated resource instead of falling back to a default"() {
+        when:
+        JavaBuildLogic.requiredToolVersion(key)
+
+        then:
+        def ex = thrown(GradleException)
+        ex.message == "libprunus-tool-versions.properties has no version '${key}'"
+
+        where:
+        key << ["pitest-core", "no-such-tool"]
+    }
+
+    private static Properties packagedToolVersions() {
+        def versions = new Properties()
+        JavaBuildLogic.getResourceAsStream("/libprunus-tool-versions.properties").withCloseable { versions.load(it) }
+        versions
     }
 
     private static JacocoViolationRule createRule(JacocoCoverageVerification verification, boolean seedExistingRule) {
@@ -531,6 +671,17 @@ class JavaBuildLogicSpec extends Specification {
         project.configurations.getByName(configurationName).allDependencies.collect {
             "${it.group}:${it.name}".toString()
         }.toSet()
+    }
+
+    private static Set<String> declaredCoordinates(Project project, String configurationName) {
+        (project.configurations.findByName(configurationName)?.dependencies ?: []).collect {
+            "${it.group}:${it.name}".toString()
+        }.toSet()
+    }
+
+    private static ExternalModuleDependency testImplementationDependency(Project project, String group, String name) {
+        project.configurations.getByName("testImplementation").dependencies
+                .find { it.group == group && it.name == name } as ExternalModuleDependency
     }
 
     private static void createFile(Project project, String relativePath) {

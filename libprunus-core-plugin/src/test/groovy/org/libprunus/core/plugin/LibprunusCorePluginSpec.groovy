@@ -2,7 +2,9 @@ package org.libprunus.core.plugin
 
 import info.solidsoft.gradle.pitest.PitestPlugin
 import info.solidsoft.gradle.pitest.PitestPluginExtension
+import java.nio.file.Files
 import net.bytebuddy.build.gradle.AbstractByteBuddyTask
+import org.gradle.api.Project
 import org.gradle.api.Task
 import org.gradle.api.plugins.GroovyPlugin
 import org.gradle.api.plugins.JavaLibraryPlugin
@@ -72,7 +74,7 @@ class LibprunusCorePluginSpec extends Specification {
         pitestTask.mustRunAfter.getDependencies(pitestTask).contains(project.tasks.getByName("test"))
     }
 
-    def "javaBuild skips pitest entirely when pitestEnabled is false"() {
+    def "javaBuild keeps pitest runnable on demand but does not gate check when pitestEnabled is false"() {
         given:
         def project = ProjectBuilder.builder().withName("libprunus-core-plugin-pitest-off").build()
         def plugin = new LibprunusCorePlugin()
@@ -82,19 +84,39 @@ class LibprunusCorePluginSpec extends Specification {
         ((PrunusExtension) project.extensions.getByName("prunus")).javaBuild.pitestEnabled.set(false)
         project.evaluate()
 
-        then: "no pitest plugin, no pitest task"
-        !project.plugins.hasPlugin(PitestPlugin)
-        project.tasks.findByName("pitest") == null
+        then: "the pitest task still exists and nothing skips a manual run"
+        project.plugins.hasPlugin(PitestPlugin)
+        def pitestTask = project.tasks.getByName("pitest")
+        pitestTask.onlyIf.isSatisfiedBy(pitestTask)
 
         and: "check is not gated by pitest"
         project.tasks.getByName("check").taskDependencies
                 .getDependencies(project.tasks.getByName("check")).every { it.name != "pitest" }
     }
 
+    def "javaBuild exposes the pitest extension before evaluation so build-script values win over javaBuild conventions"() {
+        given:
+        def project = ProjectBuilder.builder().withName("libprunus-core-plugin-pitest-script").build()
+        def plugin = new LibprunusCorePlugin()
+
+        when:
+        plugin.apply(project)
+        def pitest = project.extensions.getByType(PitestPluginExtension)
+        pitest.threads.set(4)
+        pitest.mutationThreshold.set(85)
+        project.evaluate()
+
+        then:
+        pitest.threads.get() == 4
+        pitest.mutationThreshold.get() == 85
+        ((PrunusExtension) project.extensions.getByName("prunus")).javaBuild.mutationThreshold.get() == 70
+    }
+
     def "apply wires aotConfigurer side effects (byteBuddy plus three aot tasks) when aot is enabled"() {
         given:
         def project = ProjectBuilder.builder().withName("libprunus-core-plugin-aot").build()
         def plugin = new LibprunusCorePlugin()
+        withJavaSource(project)
 
         when:
         plugin.apply(project)
@@ -184,6 +206,7 @@ class LibprunusCorePluginSpec extends Specification {
         given:
         def project = ProjectBuilder.builder().withName("aot-pipeline-enabled-${mode}").build()
         def plugin = new LibprunusCorePlugin()
+        withJavaSource(project)
 
         when:
         plugin.apply(project)
@@ -201,5 +224,11 @@ class LibprunusCorePluginSpec extends Specification {
         mode                | taskLookup
         AotMode.APPLICATION | { p -> p.tasks.withType(AbstractByteBuddyTask).first() }
         AotMode.LIBRARY     | { p -> p.tasks.getByName(PrunusPluginConstants.GENERATE_LIBRARY_WHITELIST_TASK) as GenerateLibraryWhitelistTask }
+    }
+
+    private static void withJavaSource(Project project) {
+        def source = project.projectDir.toPath().resolve("src/main/java/sample/Sample.java")
+        Files.createDirectories(source.parent)
+        Files.writeString(source, "package sample;\npublic class Sample {}\n")
     }
 }

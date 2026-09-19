@@ -369,7 +369,7 @@ class ResolveLogConfigProviderConflictTaskSpec extends Specification {
 
     private ResolveLogConfigProviderConflictTask newTask(String projectName) {
         def project = ProjectBuilder.builder().withName(projectName).build()
-        project.tasks.create(projectName, ResolveLogConfigProviderConflictTask)
+        project.tasks.register(projectName, ResolveLogConfigProviderConflictTask).get()
     }
 
     private File createDirWithBinding(String dirName, String fqcn) {

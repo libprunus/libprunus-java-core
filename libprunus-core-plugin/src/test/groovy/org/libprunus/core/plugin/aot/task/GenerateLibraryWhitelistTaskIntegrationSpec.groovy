@@ -5,6 +5,7 @@ import java.util.jar.JarOutputStream
 import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
 import org.libprunus.core.plugin.testutil.IntegrationTestRepo
+import org.libprunus.core.plugin.testutil.SampleDependencyVersions
 import spock.lang.Specification
 import spock.lang.TempDir
 
@@ -77,7 +78,7 @@ tasks.withType(JavaCompile).configureEach {
 dependencies {
     implementation 'org.libprunus:libprunus-core:${IntegrationTestRepo.CORE_VERSION}'
     implementation files('libs/unrelated-dependency.jar')
-    runtimeOnly 'ch.qos.logback:logback-classic:1.5.16'
+    runtimeOnly 'ch.qos.logback:logback-classic:${SampleDependencyVersions.LOGBACK}'
 }
 
 def whitelistTaskType = Class.forName('org.libprunus.core.plugin.aot.task.GenerateLibraryWhitelistTask')

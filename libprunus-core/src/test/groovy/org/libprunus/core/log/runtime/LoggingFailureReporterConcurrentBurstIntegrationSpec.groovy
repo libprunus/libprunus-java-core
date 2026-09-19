@@ -19,6 +19,7 @@ class LoggingFailureReporterConcurrentBurstIntegrationSpec extends Specification
         and: "a concurrent burst setup"
         int threads = 16
         int perThread = 20
+        int maxDetailedPerSecond = LoggingFailureReporter.MAX_DETAILED_PER_SECOND
         def start = new CountDownLatch(1)
         def done = new CountDownLatch(threads)
         def pool = Executors.newFixedThreadPool(threads)
@@ -33,16 +34,19 @@ class LoggingFailureReporterConcurrentBurstIntegrationSpec extends Specification
                 done.countDown()
             }
         }
+        long beginSecond = TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - reporter.@startNanos)
         start.countDown()
-        done.await(5, TimeUnit.SECONDS)
+        boolean allWorkersFinished = done.await(5, TimeUnit.SECONDS)
+        long endSecond = TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - reporter.@startNanos)
 
         then:
+        allWorkersFinished
         def output = captured.toString()
         def detailedCount = output.count("libprunus logging failure at")
         def droppedSum = reporter.@droppedCount.sum()
+        int admittable = maxDetailedPerSecond * ((endSecond - beginSecond) + 1)
         detailedCount >= 1
-        detailedCount <= 10
-        droppedSum >= (threads * perThread - 10)
+        detailedCount <= admittable
         detailedCount + droppedSum == threads * perThread
 
         cleanup:

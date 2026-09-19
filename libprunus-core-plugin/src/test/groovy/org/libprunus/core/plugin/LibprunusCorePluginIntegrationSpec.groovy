@@ -5,6 +5,7 @@ import java.util.jar.JarOutputStream
 import org.gradle.testkit.runner.GradleRunner
 import org.libprunus.core.plugin.aot.PrunusPluginConstants
 import org.libprunus.core.plugin.testutil.IntegrationTestRepo
+import org.libprunus.core.plugin.testutil.SampleDependencyVersions
 import spock.lang.Specification
 import spock.lang.TempDir
 
@@ -437,7 +438,7 @@ tasks.register('verifyAotRuntimeCallsiteDiscovery') {
         assert globalBinding.getClass().name.endsWith('.LogConfigBindingImpl'), 'LogRuntime binding must be generated LogConfigBindingImpl after callsite discovery'
     }
 }
-''').replace('mavenCentral()', "maven { url '${escapedRepo}'; metadataSources { artifact() } }\n    mavenCentral()").replace('0.0.1-SNAPSHOT', coreVersion)
+''').replace('mavenCentral()', "maven { url '${escapedRepo}'; metadataSources { artifact() } }\n    mavenCentral()").replace('0.0.1-SNAPSHOT', coreVersion).replace('logback-classic:1.5.16', "logback-classic:${SampleDependencyVersions.LOGBACK}")
         def sourceDir = new File(projectDir, 'src/main/java/sample')
         sourceDir.mkdirs()
         new File(sourceDir, 'SampleService.java').text = '''

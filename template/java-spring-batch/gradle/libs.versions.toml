@@ -1,7 +1,7 @@
 [versions]
-springBoot = "4.1.0"
-dependencyAnalysis = "3.18.0"
-libprunus = "0.2.1-SNAPSHOT"
+springBoot = "4.1.1"
+dependencyAnalysis = "3.19.1"
+libprunus = "0.2.2-SNAPSHOT"
 
 [libraries]
 spring-boot-dependencies = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "springBoot" }

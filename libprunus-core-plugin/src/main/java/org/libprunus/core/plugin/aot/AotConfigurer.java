@@ -6,14 +6,17 @@ import java.util.List;
 import net.bytebuddy.build.gradle.AbstractByteBuddyTask;
 import net.bytebuddy.build.gradle.AbstractByteBuddyTaskExtension;
 import net.bytebuddy.build.gradle.Adjustment;
+import org.gradle.api.GradleException;
 import org.gradle.api.Project;
 import org.gradle.api.Task;
+import org.gradle.api.file.ConfigurableFileCollection;
 import org.gradle.api.file.FileCollection;
 import org.gradle.api.plugins.JavaPluginExtension;
 import org.gradle.api.provider.Provider;
 import org.gradle.api.specs.Spec;
 import org.gradle.api.tasks.PathSensitivity;
 import org.gradle.api.tasks.SourceSet;
+import org.gradle.api.tasks.TaskCollection;
 import org.gradle.api.tasks.TaskProvider;
 import org.gradle.api.tasks.bundling.AbstractArchiveTask;
 import org.jspecify.annotations.Nullable;
@@ -118,7 +121,16 @@ public final class AotConfigurer {
     private void registerByteBuddyForMain(SourceSet mainSourceSet) {
         project.getTasks()
                 .named(mainSourceSet.getClassesTaskName())
-                .configure(classesTask -> classesTask.dependsOn(MAIN_BYTE_BUDDY_TASK_NAME));
+                .configure(classesTask -> classesTask.dependsOn(mainByteBuddyTask()));
+
+        // JavaBasePlugin declares classesDirs as built by compileJava, but byte-buddy rewrites that directory:
+        // tasks reading classesDirs without going through classes (dependency-analysis) would fail validation.
+        if (mainSourceSet.getOutput().getClassesDirs() instanceof ConfigurableFileCollection classesDirs) {
+            classesDirs.builtBy(mainByteBuddyTask());
+        } else {
+            throw new GradleException(
+                    "Cannot declare the byteBuddy task as producer of " + mainSourceSet.getName() + " classesDirs");
+        }
 
         Object bbExt = project.getExtensions().findByName(MAIN_BYTE_BUDDY_TASK_NAME);
         if (bbExt instanceof AbstractByteBuddyTaskExtension<?> typedExt) {
@@ -138,10 +150,15 @@ public final class AotConfigurer {
     }
 
     private void bindByteBuddyTaskDependencies(SourceSet mainSourceSet) {
-        project.getTasks()
+        mainByteBuddyTask().configureEach(task -> bindSingleByteBuddyTask(task, mainSourceSet));
+    }
+
+    // byte-buddy 1.18.12+ creates no task for a source set without Java sources: every reference goes through
+    // this collection, since a by-name dependsOn fails the build while an empty collection contributes nothing.
+    private TaskCollection<AbstractByteBuddyTask> mainByteBuddyTask() {
+        return project.getTasks()
                 .withType(AbstractByteBuddyTask.class)
-                .matching(task -> MAIN_BYTE_BUDDY_TASK_NAME.equals(task.getName()))
-                .configureEach(task -> bindSingleByteBuddyTask(task, mainSourceSet));
+                .matching(task -> MAIN_BYTE_BUDDY_TASK_NAME.equals(task.getName()));
     }
 
     private void bindSingleByteBuddyTask(AbstractByteBuddyTask task, SourceSet sourceSet) {
@@ -197,7 +214,7 @@ public final class AotConfigurer {
                         GenerateLibraryWhitelistTask.class,
                         task -> {
                             bindCommonAotProperties(task);
-                            task.dependsOn(MAIN_BYTE_BUDDY_TASK_NAME);
+                            task.dependsOn(mainByteBuddyTask());
                             task.getRuntimeClasspath().from(safeClasspath);
                             task.getMainClassesDirs()
                                     .from(mainSourceSet.getOutput().getClassesDirs());
@@ -219,7 +236,7 @@ public final class AotConfigurer {
         var generateAotBindingTask = project.getTasks()
                 .register(PrunusPluginConstants.GENERATE_AOT_BINDING_TASK, GenerateAotBindingTask.class, task -> {
                     bindCommonAotProperties(task);
-                    task.dependsOn(MAIN_BYTE_BUDDY_TASK_NAME);
+                    task.dependsOn(mainByteBuddyTask());
                     task.getRuntimeClasspath().from(safeClasspath);
                     task.getMainClassesDirs().from(mainSourceSet.getOutput().getClassesDirs());
                     task.getBindingId().set(mainBindingIdProvider);

@@ -11,6 +11,7 @@ An opinionated convention framework for Java modules. Current conventions:
 | ----------------------- | --------------------------------------------------------------- |
 | `libprunus-core`        | The core Java library — annotations and runtime support.        |
 | `libprunus-core-plugin` | Gradle build-time plugin serving `libprunus-core`.              |
+| `libprunus-flyway`      | One-shot Flyway migration runner — [docs](docs/usage/flyway.md). |
 | `libprunus-spring`      | Spring Boot integration for `libprunus-core`.                   |
 | `libprunus-bom`         | Maven BOM aligning module versions.                             |
 
@@ -79,11 +80,13 @@ prunus {
 }
 ```
 
-`targetJavaVersion` selects the toolchain Gradle will provision (auto-download per your Gradle settings) and also sets the `--release` flag on every `JavaCompile` task. The three coverage thresholds wire into `JacocoCoverageVerification` and run as part of `check`. `spockEnabled` (default `false`) applies the Groovy plugin and adds Spock to `testImplementation`; tests stay JUnit-only otherwise.
+`targetJavaVersion` selects the toolchain Gradle will provision (auto-download per your Gradle settings) and also sets the `--release` flag on every `JavaCompile` task. The three coverage thresholds wire into `JacocoCoverageVerification` and run as part of `check`. `spockEnabled` (default `false`) applies the Groovy plugin, adds Spock to `testImplementation` with Groovy pinned strictly to the version Spock supports, and formats `src/**/*.groovy` with Spotless; tests stay JUnit-only otherwise.
 
-`pitestEnabled` (default `true`) wires PIT mutation testing into `check`, running after `test`; the build fails below `mutationThreshold` (default `70`% kill rate). PIT targets `${project.group}.*`, so the consuming module must set a `group`; modules with no mutable production code pass (no-mutations is lenient, not a failure). Opt out with `pitestEnabled = false`.
+The strict Groovy pin lives on the plugin's own test dependency, not in `libprunus-bom`: the Spring Boot BOM manages Groovy 5, which Spock 2.4 rejects, and only a strict version on a declared dependency can downgrade it. A module that imports the BOM and uses Spock without this plugin must declare that pin itself, e.g. `testImplementation("org.apache.groovy:groovy:<version>!!")`.
 
-See [docs/usage/](docs/usage/) for AOT method logging, POJO rendering, and Spring Boot autoconfiguration.
+`pitestEnabled` (default `true`) wires PIT mutation testing into `check`, running after `test`; the build fails below `mutationThreshold` (default `70`% kill rate). PIT targets `${project.group}.*`, so the consuming module must set a `group`; modules with no mutable production code pass (no-mutations is lenient, not a failure). Opt out with `pitestEnabled = false`, which only removes PIT from `check` — `./gradlew pitest` still runs on demand. The `pitest { }` extension is always available for further tuning (`threads`, `excludedClasses`, …); values set there take precedence over `javaBuild`.
+
+See [docs/usage/](docs/usage/) for AOT method logging, POJO rendering, Spring Boot autoconfiguration, and [database migrations](docs/usage/flyway.md).
 
 ## Build conventions
 
@@ -103,9 +106,9 @@ Applying `org.libprunus.libprunus-core-plugin` is the single entry point. Downst
 ### Conventions set on every module
 
 - **Java compile** — UTF-8, `-parameters`, `-Werror`, `--release <targetJavaVersion>`.
-- **Test** — JUnit Platform with `org.junit.jupiter:junit-jupiter`, finalized by the JaCoCo report.
+- **Test** — JUnit Platform, finalized by the JaCoCo report. Adds `org.junit.platform:junit-platform-launcher` without a version, so the module must import a platform that manages it (e.g. the Spring Boot BOM).
 - **Coverage gates** — `JacocoCoverageVerification` runs as part of `check`.
-- **Format** — Palantir Java format on `src/**/*.java`, enforced by Spotless.
+- **Format** — Palantir Java format on `src/**/*.java`, enforced by Spotless; with `spockEnabled`, `src/**/*.groovy` is formatted too.
 - **Null-safety** — NullAway (Error Prone, JSpecify mode): every production package must be `@NullMarked` (else the build fails), and `@NullMarked` code is null-checked at `error` severity.
 - **Mutation testing** — PIT runs as part of `check` (after `test`); the build fails below `mutationThreshold` (default 70%). Requires the module's `group`. Opt out with `pitestEnabled = false`.
 
@@ -117,7 +120,7 @@ These versions are pinned in `gradle/libs.versions.toml` (single source), bundle
 | --- | --- |
 | `com.google.errorprone:error_prone_core` | Error Prone compiler hosting NullAway |
 | `com.uber.nullaway:nullaway` | Null-safety checks + `RequireExplicitNullMarking` enforcement |
-| `org.jspecify:jspecify` | `@NullMarked` / `@Nullable` annotations (`api`) |
+| `org.jspecify:jspecify` | `@NullMarked` / `@Nullable` annotations (`implementation`; also `api` when `java-library` is applied) |
 | `org.spockframework:spock-core` | Spock tests (opt-in via `spockEnabled`) |
 | `org.apache.groovy:groovy` | Groovy for Spock (opt-in) |
 | `info.solidsoft.gradle.pitest:gradle-pitest-plugin` | Gradle plugin driving PIT |

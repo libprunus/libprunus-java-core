@@ -1,8 +1,12 @@
 package org.libprunus.core.plugin.aot
 
+import java.nio.file.Files
 import net.bytebuddy.build.gradle.AbstractByteBuddyTask
+import net.bytebuddy.build.gradle.ByteBuddyTask
 import net.bytebuddy.build.gradle.ByteBuddyTaskExtension
+import org.gradle.api.Project
 import org.gradle.api.plugins.JavaLibraryPlugin
+import org.gradle.api.plugins.JavaPluginExtension
 import org.gradle.testfixtures.ProjectBuilder
 import org.libprunus.core.plugin.buildlogic.JavaBuildExtension
 import spock.lang.Specification
@@ -17,6 +21,7 @@ class AotConfigurerByteBuddyIntegrationSpec extends Specification {
         given:
         def project = ProjectBuilder.builder().withName("cb-no-test-bytebuddy").build()
         project.pluginManager.apply(JavaLibraryPlugin)
+        withJavaSource(project)
         def aot = project.objects.newInstance(AotExtension)
         aot.enabled.set(true)
         aot.logRegistryClass.set("sample.Registry")
@@ -33,10 +38,67 @@ class AotConfigurerByteBuddyIntegrationSpec extends Specification {
         project.tasks.findByName("testByteBuddy") == null
     }
 
+    def "tasks consuming woven classes depend on the main byteBuddy task only when byte-buddy created it and never on other byte-buddy tasks"() {
+        given:
+        def project = ProjectBuilder.builder().withName("cb-woven-consumer-${consumerTaskName}-${withJavaSources}").build()
+        project.pluginManager.apply(JavaLibraryPlugin)
+        project.tasks.register("integrationTestByteBuddy", ByteBuddyTask)
+        if (withJavaSources) {
+            withJavaSource(project)
+        }
+        def aot = project.objects.newInstance(AotExtension)
+        aot.enabled.set(true)
+        aot.logRegistryClass.set("sample.Registry")
+        def javaBuild = project.objects.newInstance(JavaBuildExtension)
+
+        when:
+        new AotConfigurer(project, aot, javaBuild).apply()
+        project.evaluate()
+        def consumerTask = project.tasks.getByName(consumerTaskName)
+        def dependencyNames = consumerTask.taskDependencies.getDependencies(consumerTask)*.name
+
+        then:
+        dependencyNames.contains("byteBuddy") == withJavaSources
+        !dependencyNames.contains("integrationTestByteBuddy")
+
+        where:
+        [consumerTaskName, withJavaSources] << [
+                ["classes", PrunusPluginConstants.GENERATE_AOT_BINDING_TASK, PrunusPluginConstants.GENERATE_LIBRARY_WHITELIST_TASK],
+                [true, false]
+        ].combinations()
+    }
+
+    def "main classesDirs name the byteBuddy task as producer so tasks reading them directly need no explicit dependency"() {
+        given:
+        def project = ProjectBuilder.builder().withName("cb-classes-dirs-producer-${withJavaSources}").build()
+        project.pluginManager.apply(JavaLibraryPlugin)
+        if (withJavaSources) {
+            withJavaSource(project)
+        }
+        def aot = project.objects.newInstance(AotExtension)
+        aot.enabled.set(true)
+        aot.logRegistryClass.set("sample.Registry")
+        def javaBuild = project.objects.newInstance(JavaBuildExtension)
+
+        when:
+        new AotConfigurer(project, aot, javaBuild).apply()
+        project.evaluate()
+        def classesDirs = project.extensions.getByType(JavaPluginExtension).sourceSets.main.output.classesDirs
+        def producerNames = classesDirs.buildDependencies.getDependencies(null)*.name
+
+        then:
+        producerNames.contains("byteBuddy") == withJavaSources
+        producerNames.contains("compileJava")
+
+        where:
+        withJavaSources << [true, false]
+    }
+
     def "byteBuddy task onlyIf evaluates to false when aot enabled is not explicitly set"() {
         given:
         def project = ProjectBuilder.builder().withName("cb-onlyif-default").build()
         project.pluginManager.apply(JavaLibraryPlugin)
+        withJavaSource(project)
         def aot = project.objects.newInstance(AotExtension)
         def javaBuild = project.objects.newInstance(JavaBuildExtension)
         def configurer = new AotConfigurer(project, aot, javaBuild)
@@ -54,6 +116,7 @@ class AotConfigurerByteBuddyIntegrationSpec extends Specification {
         given:
         def project = ProjectBuilder.builder().withName("cb-cp-${mode}").build()
         project.pluginManager.apply(JavaLibraryPlugin)
+        withJavaSource(project)
         def dummyJar = new File(tempDir, "dep-${mode}.jar")
         dummyJar.createNewFile()
         project.dependencies.add("runtimeOnly", project.files(dummyJar))
@@ -83,6 +146,7 @@ class AotConfigurerByteBuddyIntegrationSpec extends Specification {
         given:
         def project = ProjectBuilder.builder().withName("cb-lazy-classpath-mode").build()
         project.pluginManager.apply(JavaLibraryPlugin)
+        withJavaSource(project)
         def dummyJar = new File(tempDir, "lazy-dep.jar")
         dummyJar.createNewFile()
         project.dependencies.add("runtimeOnly", project.files(dummyJar))
@@ -108,6 +172,7 @@ class AotConfigurerByteBuddyIntegrationSpec extends Specification {
         given:
         def project = ProjectBuilder.builder().withName("cb-input-property-${propertyKey}").build()
         project.pluginManager.apply(JavaLibraryPlugin)
+        withJavaSource(project)
         def aot = project.objects.newInstance(AotExtension)
         aot.enabled.set(true)
         aot.logRegistryClass.set("sample.Registry")
@@ -188,5 +253,11 @@ class AotConfigurerByteBuddyIntegrationSpec extends Specification {
         then:
         transformationArguments.size() == 1
         transformationArguments[0].value == "com.example.LateRegistry"
+    }
+
+    private static void withJavaSource(Project project) {
+        def source = project.projectDir.toPath().resolve("src/main/java/sample/Sample.java")
+        Files.createDirectories(source.parent)
+        Files.writeString(source, "package sample;\npublic class Sample {}\n")
     }
 }
