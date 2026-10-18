@@ -152,8 +152,37 @@ public class ApiErrorHandler extends ResponseEntityExceptionHandler {
         return defaultMessage != null ? defaultMessage : "";
     }
 
+    // Spring separates properties with '.' and wraps an index or map key in '[' ']'. Everything between
+    // the brackets is taken literally, so a key may hold '.', '/' or '~' - but not ']', which closes it.
     private static String pointer(String field) {
-        return "#/" + field.replace("[", "/").replace("]", "").replace(".", "/");
+        StringBuilder pointer = new StringBuilder();
+        StringBuilder token = new StringBuilder();
+        boolean insideKey = false;
+        for (int position = 0; position < field.length(); position++) {
+            char character = field.charAt(position);
+            if (insideKey && character == ']') {
+                insideKey = false;
+                // Unguarded unlike the branch below: attrs[] is the member named "", a legal empty token.
+                flushToken(pointer, token);
+            } else if (!insideKey && (character == '.' || character == '[')) {
+                insideKey = character == '[';
+                if (!token.isEmpty()) {
+                    flushToken(pointer, token);
+                }
+            } else {
+                token.append(character);
+            }
+        }
+        if (!token.isEmpty()) {
+            flushToken(pointer, token);
+        }
+        return pointer.toString();
+    }
+
+    // Empties the token. RFC 6901 section 3 escapes in this order: '/' first would re-escape its own '~'.
+    private static void flushToken(StringBuilder pointer, StringBuilder token) {
+        pointer.append('/').append(token.toString().replace("~", "~0").replace("/", "~1"));
+        token.setLength(0);
     }
 
     private static String bindingName(MethodParameter parameter) {

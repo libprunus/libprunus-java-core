@@ -219,16 +219,24 @@ class ApiErrorHandlerSpec extends Specification {
         handler.resolveMessage(resolvable) == ""
     }
 
-    def "pointer converts a bean-validation field path into an RFC 6901 JSON Pointer"() {
+    def "pointer converts a bean-validation field path into a bare RFC 6901 JSON Pointer, taking a bracketed map key whole and escaping only the two characters the syntax reserves"() {
         expect:
         ApiErrorHandler.pointer(field) == pointer
 
         where:
-        field          || pointer
-        "name"         || "#/name"
-        "address.city" || "#/address/city"
-        "items[0]"     || "#/items/0"
-        "items[0].sku" || "#/items/0/sku"
+        field            || pointer
+        "name"           || "/name"
+        "address.city"   || "/address/city"
+        "items[0]"       || "/items/0"
+        "items[0].sku"   || "/items/0/sku"
+        "attrs[a.b]"     || "/attrs/a.b"
+        "attrs[a/b]"     || "/attrs/a~1b"
+        "attrs[a~b]"     || "/attrs/a~0b"
+        "attrs[a/b~c]"   || "/attrs/a~1b~0c"
+        "attrs[a[b]"     || "/attrs/a[b"
+        "attrs[]"        || "/attrs/"
+        "attrs[100% up]" || "/attrs/100% up"
+        "attrs[k].leaf"  || "/attrs/k/leaf"
     }
 
     def "error maps a field error to a detail with a JSON Pointer source"() {
@@ -236,7 +244,7 @@ class ApiErrorHandlerSpec extends Specification {
         def fieldError = new FieldError("orderForm", "name", "must not be blank")
 
         expect:
-        handler.error(fieldError) == [detail: "must not be blank", source: [pointer: "#/name"]]
+        handler.error(fieldError) == [detail: "must not be blank", source: [pointer: "/name"]]
     }
 
     def "error maps a global object error to a sourceless detail entry"() {

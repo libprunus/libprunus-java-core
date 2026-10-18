@@ -3,6 +3,7 @@ package org.libprunus.spring.error.fixture;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
+import java.util.Map;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -74,9 +75,19 @@ public final class ValidationFixture {
         String mixed(@RequestParam @Min(1) int page, @Valid Form pojo) {
             return "ok";
         }
+
+        @PostMapping("/validate/attributes")
+        String attributes(@Valid @RequestBody Attributes attributes) {
+            return "ok";
+        }
     }
 
     public record Form(
             @Size(max = 3, message = "name must be 3 characters or fewer")
             String name) {}
+
+    // The constraint sits on the map's value type, so the violation path carries the runtime key rather
+    // than a compile-time property name - the only way a JSON Pointer reserved character reaches it.
+    public record Attributes(
+            Map<String, @Size(max = 3, message = "value must be 3 characters or fewer") String> attrs) {}
 }

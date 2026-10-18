@@ -1,14 +1,18 @@
 # Connection comes only from the environment: SPRING_DATASOURCE_URL / _USERNAME / _PASSWORD.
 # So does the operation: PRUNUS_FLYWAY_COMMAND = migrate | validate | info | repair | baseline.
+# And the environment: SPRING_PROFILES_ACTIVE=dev adds db/migration/dev (application-dev.yaml).
 # DB-SPECIFIC: URL scheme and default port differ per database (jdbc:postgresql://<host>:5432/<db>).
 spring:
   application:
     name: migration
   flyway:
     validate-migration-naming: true
-    # Create src/main/resources/db/migration; an absent location fails the run instead of
+    # Create src/main/resources/db/migration/common; an absent location fails the run instead of
     # quietly reporting zero migrations.
     fail-on-missing-locations: true
+    # common is dev's sibling, not its parent: locations are scanned recursively.
+    locations:
+      - classpath:db/migration/common
     # Bounds only the wait for a lock — while DDL waits, every query on that table queues behind it.
     # DB-SPECIFIC: PostgreSQL syntax; other databases reject it on connect — replace or remove.
     init-sqls:

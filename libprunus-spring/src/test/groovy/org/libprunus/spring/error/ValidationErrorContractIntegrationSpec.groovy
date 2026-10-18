@@ -38,7 +38,7 @@ class ValidationErrorContractIntegrationSpec extends Specification {
         failure.statusCode.value() == 400
         def errors = failure.getResponseBodyAs(ProblemDetail).properties.get("errors") as List
         errors.size() == 1
-        errors.first().source == [pointer: "#/name"]
+        errors.first().source == [pointer: "/name"]
 
         and: "the detail is the constraint message resolved end-to-end through the message source"
         errors.first().detail == "name must be 3 characters or fewer"
@@ -46,6 +46,33 @@ class ValidationErrorContractIntegrationSpec extends Specification {
         and: "the entry stays closed to detail and source, never echoing the rejected value"
         errors.first().keySet() == ["detail", "source"] as Set
         !(errors.first().detail as String).contains("TOOLONG")
+    }
+
+    def "a violated map entry escapes a reserved character in its key instead of splitting it into extra path segments"() {
+        given:
+        RestClientResponseException failure = null
+
+        when:
+        try {
+            client.post()
+                    .uri("http://localhost:${port}/validate/attributes")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .accept(MediaType.APPLICATION_JSON)
+                    .body('{"attrs":{"cost/center":"TOOLONG"}}')
+                    .retrieve()
+                    .body(String)
+        } catch (RestClientResponseException ex) {
+            failure = ex
+        }
+
+        then:
+        failure.statusCode.value() == 400
+        def errors = failure.getResponseBodyAs(ProblemDetail).properties.get("errors") as List
+        errors.size() == 1
+        errors.first().source == [pointer: "/attrs/cost~1center"]
+
+        and: "the pointer a nested object would have produced is never emitted for a keyed one"
+        errors.first().source != [pointer: "/attrs/cost/center"]
     }
 
     def "a rejected method-level argument reports parameter or header as its source and never echoes the value"() {
@@ -104,7 +131,7 @@ class ValidationErrorContractIntegrationSpec extends Specification {
         errors.any { it.source == [parameter: "page"] }
 
         and: "the nested @Valid object violation surfaces under source.pointer"
-        errors.any { it.source == [pointer: "#/name"] }
+        errors.any { it.source == [pointer: "/name"] }
 
         and: "no entry echoes the rejected value"
         errors.every { !(it.detail as String).contains("TOOLONG") }

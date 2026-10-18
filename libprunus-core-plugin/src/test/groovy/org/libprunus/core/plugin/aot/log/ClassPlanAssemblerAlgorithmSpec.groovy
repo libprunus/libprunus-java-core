@@ -87,8 +87,10 @@ class ClassPlanAssemblerAlgorithmSpec extends Specification {
 
         where:
         paramCount | suppressIndices | maskIndices || expectedSegments
+        63         | [0, 62]         | [1, 61]     || 1
         64         | [0, 63]         | [1, 62]     || 1
         65         | [0, 64]         | [1, 63]     || 2
+        127        | [0, 126]        | [64, 125]   || 2
         128        | [0, 64, 127]    | [63, 65]    || 2
         129        | [0, 128]        | [64, 127]   || 3
     }

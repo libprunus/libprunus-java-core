@@ -18,7 +18,7 @@ final class ClassPlanAssembler {
             LogLevel effectiveExitLevel) {
         List<Family> parameterFamilies = methodNode.parameterFamilies();
         int paramCount = parameterFamilies.size();
-        int bitsetLength = (paramCount + Long.SIZE - 1) >>> 6;
+        int bitsetLength = Math.ceilDiv(paramCount, Long.SIZE);
         long[] ignoredParamMask = new long[bitsetLength];
         long[] maskedParamMask = new long[bitsetLength];
         for (int i = 0; i < paramCount; i++) {

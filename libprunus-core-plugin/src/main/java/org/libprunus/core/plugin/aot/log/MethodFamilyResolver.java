@@ -64,6 +64,9 @@ final class MethodFamilyResolver {
                     currentLayer.add(m1);
                 }
             }
+            if (currentLayer.isEmpty()) {
+                throw new IllegalStateException("Unable to resolve override hierarchy for " + describe(method));
+            }
             layers.add(List.copyOf(currentLayer));
             allMatches.removeAll(currentLayer);
         }

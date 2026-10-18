@@ -65,6 +65,7 @@ class LibprunusCorePluginSpec extends Specification {
         project.plugins.hasPlugin(PitestPlugin)
         def pitest = project.extensions.getByType(PitestPluginExtension)
         pitest.mutationThreshold.get() == 70
+        pitest.threads.get() == project.tasks.getByName("test").maxParallelForks
         !pitest.failWhenNoMutations.get()
 
         and: "check depends on the pitest task, which is sequenced after test"

@@ -285,12 +285,14 @@ public final class AotConfigurer {
 
     private void bindProviderConflictTaskLifecycle(TaskProvider<ResolveLogConfigProviderConflictTask> taskProvider) {
         project.getTasks().named("check").configure(task -> task.dependsOn(taskProvider));
-        project.getPluginManager().withPlugin("application", plugin -> project.getTasks()
-                .named("run")
-                .configure(task -> task.dependsOn(taskProvider)));
-        project.getPluginManager().withPlugin("org.springframework.boot", plugin -> project.getTasks()
-                .named("bootRun")
-                .configure(task -> task.dependsOn(taskProvider)));
+        project.getPluginManager()
+                .withPlugin(
+                        "application",
+                        plugin -> project.getTasks().named("run").configure(task -> task.dependsOn(taskProvider)));
+        project.getPluginManager()
+                .withPlugin(
+                        "org.springframework.boot",
+                        plugin -> project.getTasks().named("bootRun").configure(task -> task.dependsOn(taskProvider)));
     }
 
     private void bindPackagingTaskLifecycle(

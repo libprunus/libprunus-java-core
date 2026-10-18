@@ -274,6 +274,7 @@ final class JavaBuildLogic {
         var pitest = project.getExtensions().getByType(PitestPluginExtension.class);
         pitest.getPitestVersion().set(requiredVersion("pitest-core"));
         pitest.getJunit5PluginVersion().set(requiredVersion("pitest-junit5"));
+        pitest.getThreads().convention(maxParallelForks());
         pitest.getMutationThreshold().set(MUTATION_THRESHOLD);
         pitest.getOutputFormats().set(List.of("XML", "HTML"));
         pitest.getFailWhenNoMutations().set(false);
