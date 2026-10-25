@@ -43,7 +43,7 @@ prunus {
 node {
     // Pin Node/npm so the Prettier static check is reproducible regardless of
     // what's on the developer/CI PATH.
-    version = "22.12.0"
+    version = "22.23.4"
     download = true
     npmInstallCommand = "ci"
     // Node distribution repo is declared centrally in settings.gradle.kts
