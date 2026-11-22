@@ -11,6 +11,10 @@ An opinionated convention framework for Java modules. Current conventions:
 | ----------------------- | --------------------------------------------------------------- |
 | `libprunus-core`        | The core Java library — annotations and runtime support.        |
 | `libprunus-core-plugin` | Gradle build-time plugin serving `libprunus-core`.              |
+| `libprunus-crypto`      | Zeroable secrets and generated passwords — [docs](docs/usage/crypto.md). |
+| `libprunus-crypto-zip`  | Streams password-protected zip archives (AES-256 or ZipCrypto) — [docs](docs/usage/crypto.md#encryptedzipwriter). |
+| `libprunus-document`    | Text and Word templates, and Markdown to Word — [docs](docs/usage/document.md). |
+| `libprunus-file`        | Checks that a file's content matches its declared type, under a budget — [docs](docs/usage/file.md). |
 | `libprunus-flyway`      | One-shot Flyway migration runner — [docs](docs/usage/flyway.md). |
 | `libprunus-spring`      | Spring Boot integration for `libprunus-core`.                   |
 | `libprunus-bom`         | Maven BOM aligning module versions.                             |
@@ -83,7 +87,7 @@ prunus {
 
 `targetJavaVersion` selects the toolchain Gradle will provision (auto-download per your Gradle settings) and also sets the `--release` flag on every `JavaCompile` task. The three coverage thresholds wire into `JacocoCoverageVerification` and run as part of `check`. `spockEnabled` (default `false`) applies the Groovy plugin, adds Spock to `testImplementation` with Groovy pinned strictly to the version Spock supports, and formats `src/**/*.groovy` with Spotless; tests stay JUnit-only otherwise.
 
-The strict Groovy pin lives on the plugin's own test dependency, not in `libprunus-bom`: the Spring Boot BOM manages Groovy 5, which Spock 2.4 rejects, and only a strict version on a declared dependency can downgrade it. A module that imports the BOM and uses Spock without this plugin must declare that pin itself, e.g. `testImplementation("org.apache.groovy:groovy:<version>!!")`.
+The strict Groovy pin lives on the plugin's own test dependency, not in `libprunus-bom`: the Spring Boot BOM manages Groovy 5, which the Groovy 4 build of Spock rejects, and only a strict version on a declared dependency can downgrade it. A module that imports the BOM and uses Spock without this plugin must declare that pin itself, e.g. `testImplementation("org.apache.groovy:groovy:<version>!!")`.
 
 `pitestEnabled` (default `true`) wires PIT mutation testing into `check`, running after `test`; the build fails below `mutationThreshold` (default `70`% kill rate). PIT targets `${project.group}.*`, so the consuming module must set a `group`; modules with no mutable production code pass (no-mutations is lenient, not a failure). Opt out with `pitestEnabled = false`, which only removes PIT from `check` — `./gradlew pitest` still runs on demand. PIT defaults to the same worker count as `Test.maxParallelForks` (half the available processors, at least one); `-Pprunus.test.maxParallelForks=<n>` controls both. The `pitest { }` extension is always available for independent tuning (`threads`, `excludedClasses`, …); values set there take precedence over the convention.
 

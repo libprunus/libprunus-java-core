@@ -45,7 +45,7 @@ class BindingIdGeneratorAlgorithmSpec extends Specification {
         null      | null      | null
         ""        | ""        | ""
         "  "      | "  "      | "  "
-        "　"  | "　"  | "　"
+        "\u3000"  | "\u3000"  | "\u3000"
     }
 
     def "generate strips leading and trailing whitespace from each coordinate before hashing"() {
@@ -61,7 +61,7 @@ class BindingIdGeneratorAlgorithmSpec extends Specification {
         "  org  "    | "app"      | "1.0"      | ":service"       | "main"
         "org"        | "  app  "  | "1.0"      | ":service"       | "main"
         "org"        | "app"      | "  1.0  "  | ":service"       | "main"
-        "org"        | "app"      | "1.0"      | "　:service　" | "main"
+        "org"        | "app"      | "1.0"      | "\u3000:service\u3000" | "main"
         "org"        | "app"      | "1.0"      | ":service"       | " main "
     }
 

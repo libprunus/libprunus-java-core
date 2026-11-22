@@ -3,15 +3,18 @@ package org.libprunus.core.plugin.aot.log
 import java.util.Collections
 import java.util.Optional
 import net.bytebuddy.description.annotation.AnnotationList
+import net.bytebuddy.description.field.FieldList
 import net.bytebuddy.description.method.MethodDescription
 import net.bytebuddy.description.method.MethodList
 import net.bytebuddy.description.method.ParameterList
 import net.bytebuddy.description.type.TypeDescription
 import net.bytebuddy.description.type.TypeList
+import net.bytebuddy.implementation.Implementation
 import net.bytebuddy.jar.asm.ClassVisitor
 import net.bytebuddy.jar.asm.ClassWriter
 import net.bytebuddy.jar.asm.MethodVisitor
 import net.bytebuddy.jar.asm.Opcodes
+import net.bytebuddy.pool.TypePool
 import org.libprunus.core.log.runtime.LogLevel
 import spock.lang.Specification
 
@@ -63,12 +66,12 @@ class AotMethodLoggingTransformerSpec extends Specification {
 
         where:
         text                        || expected
-        "ab"                  || "a?b"
-        "ab"                  || "a?b"
-        "abc"           || "a?b?c"
-        "leading"             || "?leading"
-        "trailing"            || "trailing?"
-        "ab"                  || "a?b"
+        "a\u0007b"                  || "a?b"
+        "a\u0008b"                  || "a?b"
+        "a\u0007b\u0008c"           || "a?b?c"
+        "\u0007leading"             || "?leading"
+        "trailing\u0007"            || "trailing?"
+        "a\u001Fb"                  || "a?b"
         "EndCtrl\n"                 || "EndCtrl?"
         "\t\r\n"                    || "???"
     }
@@ -90,18 +93,13 @@ class AotMethodLoggingTransformerSpec extends Specification {
         def transformer = new AotMethodLoggingTransformer(graph)
         def methodDescStub = nonBridgeMethodDescStub("doWork", "()V")
         def methods = Stub(MethodList) { iterator() >> { [methodDescStub].iterator() } }
-        def cv = transformer.wrap(
-                typeDescriptionStub(),
-                recordingClassVisitor([]),
-                null, null, null,
-                methods,
-                0, 0)
+        def classVisitor = wrapWithoutBuildContext(transformer, recordingClassVisitor([]), methods)
 
         when:
-        cv.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, "com/example/Foo", null, "java/lang/Object", null)
+        classVisitor.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, "com/example/Foo", null, "java/lang/Object", null)
 
         then:
-        cv.classInternalName == "com/example/Foo"
+        classVisitor.classInternalName == "com/example/Foo"
     }
 
     def "visitMethod returns null for a pre-existing synthetic enter method"() {
@@ -109,16 +107,11 @@ class AotMethodLoggingTransformerSpec extends Specification {
         def graph = realGraph([])
         def transformer = new AotMethodLoggingTransformer(graph)
         def recordedNames = []
-        def cv = transformer.wrap(
-                typeDescriptionStub(),
-                recordingClassVisitor(recordedNames),
-                null, null, null,
-                Stub(MethodList) { iterator() >> [].iterator() },
-                0, 0)
+        def classVisitor = wrapWithoutBuildContext(transformer, recordingClassVisitor(recordedNames), emptyMethodList())
         def syntheticName = WeavingInternalNames.SYNTHETIC_ENTER_PREFIX + "doWork\$void"
 
         when:
-        def result = cv.visitMethod(
+        def result = classVisitor.visitMethod(
                 Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC | Opcodes.ACC_SYNTHETIC,
                 syntheticName, "()V", null, null)
 
@@ -132,16 +125,11 @@ class AotMethodLoggingTransformerSpec extends Specification {
         def graph = realGraph([])
         def transformer = new AotMethodLoggingTransformer(graph)
         def recordedNames = []
-        def cv = transformer.wrap(
-                typeDescriptionStub(),
-                recordingClassVisitor(recordedNames),
-                null, null, null,
-                Stub(MethodList) { iterator() >> [].iterator() },
-                0, 0)
+        def classVisitor = wrapWithoutBuildContext(transformer, recordingClassVisitor(recordedNames), emptyMethodList())
         def syntheticName = WeavingInternalNames.SYNTHETIC_EXIT_PREFIX + "doWork\$void"
 
         when:
-        def result = cv.visitMethod(
+        def result = classVisitor.visitMethod(
                 Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC | Opcodes.ACC_SYNTHETIC,
                 syntheticName, "()V", null, null)
 
@@ -155,15 +143,10 @@ class AotMethodLoggingTransformerSpec extends Specification {
         def graph = realGraph([])
         def transformer = new AotMethodLoggingTransformer(graph)
         def recordedNames = []
-        def cv = transformer.wrap(
-                typeDescriptionStub(),
-                recordingClassVisitor(recordedNames),
-                null, null, null,
-                Stub(MethodList) { iterator() >> [].iterator() },
-                0, 0)
+        def classVisitor = wrapWithoutBuildContext(transformer, recordingClassVisitor(recordedNames), emptyMethodList())
 
         when:
-        def result = cv.visitMethod(Opcodes.ACC_PUBLIC, "doWork", "()V", null, null)
+        def result = classVisitor.visitMethod(Opcodes.ACC_PUBLIC, "doWork", "()V", null, null)
 
         then:
         result instanceof MethodVisitor
@@ -175,17 +158,12 @@ class AotMethodLoggingTransformerSpec extends Specification {
         def methodNode = realMethodNode("doWork", "()V")
         def graph = realGraph([methodNode])
         def transformer = new AotMethodLoggingTransformer(graph)
-        def (sentinel, wrappedCv) = sentinelAndDelegate()
+        def (sentinel, wrappedClassVisitor) = sentinelAndDelegate()
         def methods = Stub(MethodList) { iterator() >> { [].iterator() } }
-        def cv = transformer.wrap(
-                typeDescriptionStub(),
-                wrappedCv,
-                null, null, null,
-                methods,
-                0, 0)
+        def classVisitor = wrapWithoutBuildContext(transformer, wrappedClassVisitor, methods)
 
         expect:
-        cv.visitMethod(Opcodes.ACC_PUBLIC, "doWork", "()V", null, null).is(sentinel)
+        classVisitor.visitMethod(Opcodes.ACC_PUBLIC, "doWork", "()V", null, null).is(sentinel)
     }
 
     def "visitMethod returns the underlying delegate when the method node marks the shape ineligible for enter exit emission"() {
@@ -193,18 +171,13 @@ class AotMethodLoggingTransformerSpec extends Specification {
         def methodNode = realMethodNode("doWork", "()V", false)
         def graph = realGraph([methodNode])
         def transformer = new AotMethodLoggingTransformer(graph)
-        def (sentinel, wrappedCv) = sentinelAndDelegate()
+        def (sentinel, wrappedClassVisitor) = sentinelAndDelegate()
         def methodDescStub = nonBridgeMethodDescStub("doWork", "()V")
         def methods = Stub(MethodList) { iterator() >> { [methodDescStub].iterator() } }
-        def cv = transformer.wrap(
-                typeDescriptionStub(),
-                wrappedCv,
-                null, null, null,
-                methods,
-                0, 0)
+        def classVisitor = wrapWithoutBuildContext(transformer, wrappedClassVisitor, methods)
 
         expect:
-        cv.visitMethod(Opcodes.ACC_PUBLIC, "doWork", "()V", null, null).is(sentinel)
+        classVisitor.visitMethod(Opcodes.ACC_PUBLIC, "doWork", "()V", null, null).is(sentinel)
     }
 
     def "visitMethod wraps an eligible ordinary method with a LightweightInjectionVisitor"() {
@@ -212,18 +185,13 @@ class AotMethodLoggingTransformerSpec extends Specification {
         def methodNode = realMethodNode("doWork", "()V")
         def graph = realGraph([methodNode])
         def transformer = new AotMethodLoggingTransformer(graph)
-        def (sentinel, wrappedCv) = sentinelAndDelegate()
+        def (sentinel, wrappedClassVisitor) = sentinelAndDelegate()
         def methodDescStub = nonBridgeMethodDescStub("doWork", "()V")
         def methods = Stub(MethodList) { iterator() >> { [methodDescStub].iterator() } }
-        def cv = transformer.wrap(
-                typeDescriptionStub(),
-                wrappedCv,
-                null, null, null,
-                methods,
-                0, 0)
+        def classVisitor = wrapWithoutBuildContext(transformer, wrappedClassVisitor, methods)
 
         when:
-        def result = cv.visitMethod(Opcodes.ACC_PUBLIC, "doWork", "()V", null, null)
+        def result = classVisitor.visitMethod(Opcodes.ACC_PUBLIC, "doWork", "()V", null, null)
 
         then:
         result instanceof LightweightInjectionVisitor
@@ -232,28 +200,23 @@ class AotMethodLoggingTransformerSpec extends Specification {
     def "visitMethod routes className and methodName through sanitizeForRecipe when building MethodLogContext"() {
         given:
         def graph = realGraphWithDeclaringSimpleName(
-                [realMethodNode("doWork", "()V")], "AppCtrl")
+                [realMethodNode("do\u0008Work", "()V")], "App\u0007Ctrl")
         def transformer = new AotMethodLoggingTransformer(graph)
-        def methodDescStub = nonBridgeMethodDescStub("doWork", "()V")
+        def methodDescStub = nonBridgeMethodDescStub("do\u0008Work", "()V")
         def methods = Stub(MethodList) { iterator() >> { [methodDescStub].iterator() } }
-        def cv = transformer.wrap(
-                typeDescriptionStub(),
-                recordingClassVisitor([]),
-                null, null, null,
-                methods,
-                0, 0)
+        def classVisitor = wrapWithoutBuildContext(transformer, recordingClassVisitor([]), methods)
 
         when:
-        cv.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, "com/example/App", null, "java/lang/Object", null)
-        cv.visitMethod(Opcodes.ACC_PUBLIC, "doWork", "()V", null, null)
+        classVisitor.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, "com/example/App", null, "java/lang/Object", null)
+        classVisitor.visitMethod(Opcodes.ACC_PUBLIC, "do\u0008Work", "()V", null, null)
 
         then:
-        cv.syntheticRequests.size() == 1
-        def context = cv.syntheticRequests[0].context()
+        classVisitor.syntheticRequests.size() == 1
+        def context = classVisitor.syntheticRequests[0].context()
         context.renderedClassName() == "App?Ctrl"
         context.renderedMethodName() == "do?Work"
-        !context.renderedClassName().contains("")
-        !context.renderedMethodName().contains("")
+        !context.renderedClassName().contains("\u0007")
+        !context.renderedMethodName().contains("\u0008")
     }
 
     def "visitMethod emits synthetic name without overload suffix when the method has no eligible overload"() {
@@ -261,20 +224,15 @@ class AotMethodLoggingTransformerSpec extends Specification {
         def graph = realGraph([realMethodNode("doWork", "()V")])
         def transformer = new AotMethodLoggingTransformer(graph)
         def recordedNames = []
-        def recordingCv = recordingClassVisitor(recordedNames)
+        def recordingVisitor = recordingClassVisitor(recordedNames)
         def methodDescStub = nonBridgeMethodDescStub("doWork", "()V")
         def methods = Stub(MethodList) { iterator() >> { [methodDescStub].iterator() } }
-        def cv = transformer.wrap(
-                typeDescriptionStub(),
-                recordingCv,
-                null, null, null,
-                methods,
-                0, 0)
+        def classVisitor = wrapWithoutBuildContext(transformer, recordingVisitor, methods)
 
         when:
-        cv.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, "com/example/App", null, "java/lang/Object", null)
-        cv.visitMethod(Opcodes.ACC_PUBLIC, "doWork", "()V", null, null)
-        cv.visitEnd()
+        classVisitor.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, "com/example/App", null, "java/lang/Object", null)
+        classVisitor.visitMethod(Opcodes.ACC_PUBLIC, "doWork", "()V", null, null)
+        classVisitor.visitEnd()
 
         then:
         recordedNames.contains(WeavingInternalNames.SYNTHETIC_ENTER_PREFIX + "doWork")
@@ -288,20 +246,15 @@ class AotMethodLoggingTransformerSpec extends Specification {
         def graph = realGraph([realMethodNode("doWork", "()V")], enterLevel, exitLevel, fieldExtractors)
         def transformer = new AotMethodLoggingTransformer(graph)
         def recordedNames = []
-        def recordingCv = recordingClassVisitor(recordedNames)
+        def recordingVisitor = recordingClassVisitor(recordedNames)
         def methodDescStub = nonBridgeMethodDescStub("doWork", "()V")
         def methods = Stub(MethodList) { iterator() >> { [methodDescStub].iterator() } }
-        def cv = transformer.wrap(
-                typeDescriptionStub(),
-                recordingCv,
-                null, null, null,
-                methods,
-                0, 0)
+        def classVisitor = wrapWithoutBuildContext(transformer, recordingVisitor, methods)
 
         when:
-        cv.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, "com/example/App", null, "java/lang/Object", null)
-        cv.visitMethod(Opcodes.ACC_PUBLIC, "doWork", "()V", null, null)
-        cv.visitEnd()
+        classVisitor.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, "com/example/App", null, "java/lang/Object", null)
+        classVisitor.visitMethod(Opcodes.ACC_PUBLIC, "doWork", "()V", null, null)
+        classVisitor.visitEnd()
 
         then:
         recordedNames.contains(WeavingInternalNames.SYNTHETIC_ENRICH_METHOD) == enrichEmitted
@@ -324,22 +277,17 @@ class AotMethodLoggingTransformerSpec extends Specification {
         def graph = realGraph([methodNodeVoid, methodNodeInt])
         def transformer = new AotMethodLoggingTransformer(graph)
         def recordedNames = []
-        def recordingCv = recordingClassVisitor(recordedNames)
+        def recordingVisitor = recordingClassVisitor(recordedNames)
         def methodDescVoid = nonBridgeMethodDescStub("doWork", "()V", void.class)
         def methodDescInt = nonBridgeMethodDescStub("doWork", "()I", int.class)
         def methods = Stub(MethodList) { iterator() >> { [methodDescVoid, methodDescInt].iterator() } }
-        def cv = transformer.wrap(
-                typeDescriptionStub(),
-                recordingCv,
-                null, null, null,
-                methods,
-                0, 0)
+        def classVisitor = wrapWithoutBuildContext(transformer, recordingVisitor, methods)
 
         when:
-        cv.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, "com/example/App", null, "java/lang/Object", null)
-        cv.visitMethod(Opcodes.ACC_PUBLIC, "doWork", "()V", null, null)
-        cv.visitMethod(Opcodes.ACC_PUBLIC, "doWork", "()I", null, null)
-        cv.visitEnd()
+        classVisitor.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, "com/example/App", null, "java/lang/Object", null)
+        classVisitor.visitMethod(Opcodes.ACC_PUBLIC, "doWork", "()V", null, null)
+        classVisitor.visitMethod(Opcodes.ACC_PUBLIC, "doWork", "()I", null, null)
+        classVisitor.visitEnd()
 
         then:
         recordedNames.contains(WeavingInternalNames.SYNTHETIC_ENTER_PREFIX + "doWork\$void\$void")
@@ -357,20 +305,15 @@ class AotMethodLoggingTransformerSpec extends Specification {
         def graph = realGraph([ineligibleMethodNode], LogLevel.DEBUG, LogLevel.DEBUG, [extractor])
         def transformer = new AotMethodLoggingTransformer(graph)
         def recordedNames = []
-        def recordingCv = recordingClassVisitor(recordedNames)
+        def recordingVisitor = recordingClassVisitor(recordedNames)
         def methodDescStub = nonBridgeMethodDescStub("doWork", "()V")
         def methods = Stub(MethodList) { iterator() >> { [methodDescStub].iterator() } }
-        def cv = transformer.wrap(
-                typeDescriptionStub(),
-                recordingCv,
-                null, null, null,
-                methods,
-                0, 0)
+        def classVisitor = wrapWithoutBuildContext(transformer, recordingVisitor, methods)
 
         when:
-        cv.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, "com/example/App", null, "java/lang/Object", null)
-        cv.visitMethod(Opcodes.ACC_PUBLIC, "doWork", "()V", null, null)
-        cv.visitEnd()
+        classVisitor.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, "com/example/App", null, "java/lang/Object", null)
+        classVisitor.visitMethod(Opcodes.ACC_PUBLIC, "doWork", "()V", null, null)
+        classVisitor.visitEnd()
 
         then:
         recordedNames.contains(WeavingInternalNames.SYNTHETIC_ENRICH_METHOD)
@@ -384,24 +327,19 @@ class AotMethodLoggingTransformerSpec extends Specification {
         def graph = realGraph([realMethodNode("doWork", "()V")], LogLevel.DEBUG, LogLevel.DEBUG, [extractor])
         def transformer = new AotMethodLoggingTransformer(graph)
         def recordedNames = []
-        def recordingCv = recordingClassVisitor(recordedNames)
+        def recordingVisitor = recordingClassVisitor(recordedNames)
         def normalMethodDesc = nonBridgeMethodDescStub("doWork", "()V")
         def methods = Stub(MethodList) { iterator() >> { [normalMethodDesc].iterator() } }
-        def cv = transformer.wrap(
-                typeDescriptionStub(),
-                recordingCv,
-                null, null, null,
-                methods,
-                0, 0)
+        def classVisitor = wrapWithoutBuildContext(transformer, recordingVisitor, methods)
 
         when:
-        cv.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, "com/example/App", null, "java/lang/Object", null)
-        cv.visitMethod(Opcodes.ACC_PUBLIC, "doWork", "()V", null, null)
-        def revisited = cv.visitMethod(
+        classVisitor.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, "com/example/App", null, "java/lang/Object", null)
+        classVisitor.visitMethod(Opcodes.ACC_PUBLIC, "doWork", "()V", null, null)
+        def revisited = classVisitor.visitMethod(
                 Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC | Opcodes.ACC_SYNTHETIC,
                 WeavingInternalNames.SYNTHETIC_ENRICH_METHOD,
                 "(Lnet/bytebuddy/asm/Advice\$This;)V", null, null)
-        cv.visitEnd()
+        classVisitor.visitEnd()
 
         then:
         revisited == null
@@ -474,6 +412,28 @@ class AotMethodLoggingTransformerSpec extends Specification {
         }
     }
 
+    private ClassVisitor wrapWithoutBuildContext(
+            AotMethodLoggingTransformer transformer, ClassVisitor classVisitor, MethodList methods) {
+        Implementation.Context ignoredImplementationContext = null
+        TypePool ignoredTypePool = null
+        FieldList ignoredFields = null
+        int writerFlags = 0
+        int readerFlags = 0
+        transformer.wrap(
+                typeDescriptionStub(),
+                classVisitor,
+                ignoredImplementationContext,
+                ignoredTypePool,
+                ignoredFields,
+                methods,
+                writerFlags,
+                readerFlags)
+    }
+
+    private MethodList emptyMethodList() {
+        Stub(MethodList) { iterator() >> [].iterator() }
+    }
+
     private MethodDescription nonBridgeMethodDescStub(String name, String descriptor, Class<?> returnType = void.class) {
         def returnTypeDesc = TypeDescription.ForLoadedType.of(returnType)
         def declaringType = typeDescriptionStub()
@@ -485,8 +445,6 @@ class AotMethodLoggingTransformerSpec extends Specification {
             isStatic() >> false
             getModifiers() >> Opcodes.ACC_PUBLIC
             getParameters() >> new ParameterList.Empty<>()
-            // AnnotationList is consumed by downstream ClassPlanAssembler when building the method plan;
-            // an empty stub is enough because this spec exercises only transformer-level dispatch.
             getDeclaredAnnotations() >> Stub(AnnotationList) {
                 isAnnotationPresent(_) >> false
                 ofType(_) >> null
@@ -506,11 +464,13 @@ class AotMethodLoggingTransformerSpec extends Specification {
 
     private List sentinelAndDelegate() {
         def sentinel = new MethodVisitor(Opcodes.ASM9) {}
-        def wrappedCv = new ClassVisitor(Opcodes.ASM9) {
+        def wrappedClassVisitor = new ClassVisitor(Opcodes.ASM9) {
             @Override
-            MethodVisitor visitMethod(int a, String n, String d, String s, String[] e) { sentinel }
+            MethodVisitor visitMethod(int access, String name, String descriptor, String signature, String[] exceptions) {
+                sentinel
+            }
         }
-        [sentinel, wrappedCv]
+        [sentinel, wrappedClassVisitor]
     }
 
     private ClassVisitor recordingClassVisitor(List<String> recordedNames) {

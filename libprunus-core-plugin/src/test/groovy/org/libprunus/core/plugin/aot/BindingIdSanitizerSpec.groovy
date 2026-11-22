@@ -74,7 +74,7 @@ class BindingIdSanitizerSpec extends Specification {
         ex.message == "bindingId must not be blank"
 
         where:
-        value << ["", "   ", "\t", "\n", "　"]
+        value << ["", "   ", "\t", "\n", "\u3000"]
     }
 
     def "sanitizeForPackageSegment null input fails fast through the project-declared requireNonNull guard"() {

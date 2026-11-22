@@ -49,13 +49,13 @@ class FinalRegistryAggregatorSpec extends Specification {
 
     def "aggregate returns whitelist in ascending lexical order"() {
         given:
-        def cpDir = new File(tempDir, "cp")
-        def whitelistPath = new File(cpDir, PrunusPluginConstants.WHITELIST_RESOURCE_PATH)
+        def classpathDirectory = new File(tempDir, "cp")
+        def whitelistPath = new File(classpathDirectory, PrunusPluginConstants.WHITELIST_RESOURCE_PATH)
         whitelistPath.parentFile.mkdirs()
         whitelistPath.text = "java.util.Map\njava.util.List\njava.util.Collection\n"
 
         when:
-        def result = aggregateFor(DefaultRegistry, [cpDir])
+        def result = aggregateFor(DefaultRegistry, [classpathDirectory])
 
         then:
         result.mergedWhitelist() == result.mergedWhitelist().toSorted()
@@ -63,13 +63,13 @@ class FinalRegistryAggregatorSpec extends Specification {
 
     def "aggregate propagates WhitelistClassNameValidator rejection unwrapped"() {
         given:
-        def cpDir = new File(tempDir, "cp-invalid")
-        def whitelistPath = new File(cpDir, PrunusPluginConstants.WHITELIST_RESOURCE_PATH)
+        def classpathDirectory = new File(tempDir, "cp-invalid")
+        def whitelistPath = new File(classpathDirectory, PrunusPluginConstants.WHITELIST_RESOURCE_PATH)
         whitelistPath.parentFile.mkdirs()
         whitelistPath.text = "int\n"
 
         when:
-        aggregateFor(DefaultRegistry, [cpDir])
+        aggregateFor(DefaultRegistry, [classpathDirectory])
 
         then:
         def ex = thrown(IllegalStateException)
@@ -79,13 +79,13 @@ class FinalRegistryAggregatorSpec extends Specification {
 
     def "aggregate propagates cannot-be-resolved rejection when whitelist class is absent from classpath"() {
         given:
-        def cpDir = new File(tempDir, "cp-missing")
-        def whitelistPath = new File(cpDir, PrunusPluginConstants.WHITELIST_RESOURCE_PATH)
+        def classpathDirectory = new File(tempDir, "cp-missing")
+        def whitelistPath = new File(classpathDirectory, PrunusPluginConstants.WHITELIST_RESOURCE_PATH)
         whitelistPath.parentFile.mkdirs()
         whitelistPath.text = "com.nonexistent.totally.missing.Fantasia\n"
 
         when:
-        aggregateFor(DefaultRegistry, [cpDir])
+        aggregateFor(DefaultRegistry, [classpathDirectory])
 
         then:
         def ex = thrown(IllegalStateException)
@@ -123,12 +123,12 @@ class FinalRegistryAggregatorSpec extends Specification {
     def "aggregate reads whitelist from a JAR on the classpath"() {
         given:
         def jarFile = new File(tempDir, "lib.jar")
-        jarFile.withOutputStream { os ->
-            def jos = new java.util.jar.JarOutputStream(os)
-            jos.putNextEntry(new java.util.jar.JarEntry(PrunusPluginConstants.WHITELIST_RESOURCE_PATH))
-            jos.write("java.lang.String\n".bytes)
-            jos.closeEntry()
-            jos.close()
+        jarFile.withOutputStream { outputStream ->
+            def jarOutputStream = new java.util.jar.JarOutputStream(outputStream)
+            jarOutputStream.putNextEntry(new java.util.jar.JarEntry(PrunusPluginConstants.WHITELIST_RESOURCE_PATH))
+            jarOutputStream.write("java.lang.String\n".bytes)
+            jarOutputStream.closeEntry()
+            jarOutputStream.close()
         }
 
         when:
@@ -142,12 +142,12 @@ class FinalRegistryAggregatorSpec extends Specification {
     def "aggregate strips UTF-8 BOM from first line of JAR whitelist resource"() {
         given:
         def jarFile = new File(tempDir, "bom-whitelist.jar")
-        jarFile.withOutputStream { os ->
-            def jos = new java.util.jar.JarOutputStream(os)
-            jos.putNextEntry(new java.util.jar.JarEntry(PrunusPluginConstants.WHITELIST_RESOURCE_PATH))
-            jos.write("﻿java.lang.String\n".getBytes("UTF-8"))
-            jos.closeEntry()
-            jos.close()
+        jarFile.withOutputStream { outputStream ->
+            def jarOutputStream = new java.util.jar.JarOutputStream(outputStream)
+            jarOutputStream.putNextEntry(new java.util.jar.JarEntry(PrunusPluginConstants.WHITELIST_RESOURCE_PATH))
+            jarOutputStream.write("\uFEFFjava.lang.String\n".getBytes("UTF-8"))
+            jarOutputStream.closeEntry()
+            jarOutputStream.close()
         }
 
         when:
@@ -176,15 +176,15 @@ class FinalRegistryAggregatorSpec extends Specification {
 
     def "aggregate rejects whitelist file on directory classpath whose size exceeds MAX_WHITELIST_RESOURCE_BYTES"() {
         given:
-        def cpDir = new File(tempDir, "oversize-dir")
-        def whitelistPath = new File(cpDir, PrunusPluginConstants.WHITELIST_RESOURCE_PATH)
+        def classpathDirectory = new File(tempDir, "oversize-dir")
+        def whitelistPath = new File(classpathDirectory, PrunusPluginConstants.WHITELIST_RESOURCE_PATH)
         whitelistPath.parentFile.mkdirs()
         def content = new byte[1024 * 1024 + 1]
         Arrays.fill(content, (byte) '\n')
         whitelistPath.bytes = content
 
         when:
-        aggregateFor(DefaultRegistry, [cpDir])
+        aggregateFor(DefaultRegistry, [classpathDirectory])
 
         then:
         def ex = thrown(IllegalStateException)
@@ -196,12 +196,12 @@ class FinalRegistryAggregatorSpec extends Specification {
     def "aggregate rejects oversized whitelist entry from JAR via pre-check and reports declared entry size"() {
         given:
         def jarFile = new File(tempDir, "oversize-whitelist.jar")
-        jarFile.withOutputStream { os ->
-            def jos = new java.util.jar.JarOutputStream(os)
-            jos.putNextEntry(new java.util.jar.JarEntry(PrunusPluginConstants.WHITELIST_RESOURCE_PATH))
-            jos.write(("x" * (1024 * 1024 + 128)).bytes)
-            jos.closeEntry()
-            jos.close()
+        jarFile.withOutputStream { outputStream ->
+            def jarOutputStream = new java.util.jar.JarOutputStream(outputStream)
+            jarOutputStream.putNextEntry(new java.util.jar.JarEntry(PrunusPluginConstants.WHITELIST_RESOURCE_PATH))
+            jarOutputStream.write(("x" * (1024 * 1024 + 128)).bytes)
+            jarOutputStream.closeEntry()
+            jarOutputStream.close()
         }
 
         when:
@@ -218,12 +218,12 @@ class FinalRegistryAggregatorSpec extends Specification {
     def "aggregate handles JAR without whitelist resource gracefully"() {
         given:
         def jarFile = new File(tempDir, "empty.jar")
-        jarFile.withOutputStream { os ->
-            def jos = new java.util.jar.JarOutputStream(os)
-            jos.putNextEntry(new java.util.jar.JarEntry("META-INF/MANIFEST.MF"))
-            jos.write("Manifest-Version: 1.0\n".bytes)
-            jos.closeEntry()
-            jos.close()
+        jarFile.withOutputStream { outputStream ->
+            def jarOutputStream = new java.util.jar.JarOutputStream(outputStream)
+            jarOutputStream.putNextEntry(new java.util.jar.JarEntry("META-INF/MANIFEST.MF"))
+            jarOutputStream.write("Manifest-Version: 1.0\n".bytes)
+            jarOutputStream.closeEntry()
+            jarOutputStream.close()
         }
 
         when:
@@ -251,12 +251,12 @@ class FinalRegistryAggregatorSpec extends Specification {
         given:
         def dirA = new File(tempDir, "cpA")
         def dirB = new File(tempDir, "cpB")
-        def wlA = new File(dirA, PrunusPluginConstants.WHITELIST_RESOURCE_PATH)
-        def wlB = new File(dirB, PrunusPluginConstants.WHITELIST_RESOURCE_PATH)
-        wlA.parentFile.mkdirs()
-        wlB.parentFile.mkdirs()
-        wlA.text = "java.util.Set\njava.util.Map\n"
-        wlB.text = "java.util.Map\njava.util.Set\n"
+        def whitelistPathA = new File(dirA, PrunusPluginConstants.WHITELIST_RESOURCE_PATH)
+        def whitelistPathB = new File(dirB, PrunusPluginConstants.WHITELIST_RESOURCE_PATH)
+        whitelistPathA.parentFile.mkdirs()
+        whitelistPathB.parentFile.mkdirs()
+        whitelistPathA.text = "java.util.Set\njava.util.Map\n"
+        whitelistPathB.text = "java.util.Map\njava.util.Set\n"
 
         when:
         def resultAB = aggregateFor(ListWhitelistRegistry, [dirA, dirB])
@@ -268,11 +268,11 @@ class FinalRegistryAggregatorSpec extends Specification {
 
     def "aggregate accepts pure Iterable runtime classpath that is not a Collection"() {
         given:
-        def cpDir = new File(tempDir, "iterable-only")
-        def whitelistPath = new File(cpDir, PrunusPluginConstants.WHITELIST_RESOURCE_PATH)
+        def classpathDirectory = new File(tempDir, "iterable-only")
+        def whitelistPath = new File(classpathDirectory, PrunusPluginConstants.WHITELIST_RESOURCE_PATH)
         whitelistPath.parentFile.mkdirs()
         whitelistPath.text = "java.util.List\n"
-        Iterable<File> nonCollectionClasspath = { -> [cpDir].iterator() } as Iterable<File>
+        Iterable<File> nonCollectionClasspath = { -> [classpathDirectory].iterator() } as Iterable<File>
 
         when:
         def result = aggregateFor(DefaultRegistry, nonCollectionClasspath)
@@ -287,12 +287,12 @@ class FinalRegistryAggregatorSpec extends Specification {
         given:
         def dirA = new File(tempDir, "moduleA-dup")
         def dirB = new File(tempDir, "moduleB-dup")
-        def wlA = new File(dirA, PrunusPluginConstants.WHITELIST_RESOURCE_PATH)
-        def wlB = new File(dirB, PrunusPluginConstants.WHITELIST_RESOURCE_PATH)
-        wlA.parentFile.mkdirs()
-        wlB.parentFile.mkdirs()
-        wlA.text = "java.util.UUID\njava.util.UUID\njava.util.Map\n"
-        wlB.text = "java.util.UUID\njava.util.Set\njava.util.Map\n"
+        def whitelistPathA = new File(dirA, PrunusPluginConstants.WHITELIST_RESOURCE_PATH)
+        def whitelistPathB = new File(dirB, PrunusPluginConstants.WHITELIST_RESOURCE_PATH)
+        whitelistPathA.parentFile.mkdirs()
+        whitelistPathB.parentFile.mkdirs()
+        whitelistPathA.text = "java.util.UUID\njava.util.UUID\njava.util.Map\n"
+        whitelistPathB.text = "java.util.UUID\njava.util.Set\njava.util.Map\n"
 
         when:
         def merged = aggregateFor(DefaultRegistry, [dirA, dirB]).mergedWhitelist()
@@ -322,13 +322,13 @@ class FinalRegistryAggregatorSpec extends Specification {
         def counter = new AtomicInteger()
         def realLocator = ClassFileLocator.ForClassLoader.of(DefaultRegistry.classLoader)
         def spyLocator = new CloseCountingClassFileLocator(realLocator, counter)
-        def cpDir = new File(tempDir, "happy-close")
-        def whitelistPath = new File(cpDir, PrunusPluginConstants.WHITELIST_RESOURCE_PATH)
+        def classpathDirectory = new File(tempDir, "happy-close")
+        def whitelistPath = new File(classpathDirectory, PrunusPluginConstants.WHITELIST_RESOURCE_PATH)
         whitelistPath.parentFile.mkdirs()
         whitelistPath.text = "java.lang.String\n"
 
         when:
-        def result = new FinalRegistryAggregator().aggregate(DefaultRegistry.name, spyLocator, [cpDir])
+        def result = new FinalRegistryAggregator().aggregate(DefaultRegistry.name, spyLocator, [classpathDirectory])
 
         then:
         counter.get() == 1
@@ -341,13 +341,13 @@ class FinalRegistryAggregatorSpec extends Specification {
         def counter = new AtomicInteger()
         def realLocator = ClassFileLocator.ForClassLoader.of(DefaultRegistry.classLoader)
         def spyLocator = new CloseCountingClassFileLocator(realLocator, counter)
-        def cpDir = new File(tempDir, "exceptional-close")
-        def whitelistPath = new File(cpDir, PrunusPluginConstants.WHITELIST_RESOURCE_PATH)
+        def classpathDirectory = new File(tempDir, "exceptional-close")
+        def whitelistPath = new File(classpathDirectory, PrunusPluginConstants.WHITELIST_RESOURCE_PATH)
         whitelistPath.parentFile.mkdirs()
         whitelistPath.text = "int\n"
 
         when:
-        new FinalRegistryAggregator().aggregate(DefaultRegistry.name, spyLocator, [cpDir])
+        new FinalRegistryAggregator().aggregate(DefaultRegistry.name, spyLocator, [classpathDirectory])
 
         then:
         thrown(IllegalStateException)

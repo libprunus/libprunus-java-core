@@ -50,9 +50,9 @@ class BindingIdGeneratorSpec extends Specification {
         ":m"       | null     || NullPointerException     | "variant"
         ""         | "main"   || IllegalArgumentException | "modulePath must not be blank"
         " "        | "main"   || IllegalArgumentException | "modulePath must not be blank"
-        "　"   | "main"   || IllegalArgumentException | "modulePath must not be blank"
+        "\u3000"   | "main"   || IllegalArgumentException | "modulePath must not be blank"
         ":m"       | ""       || IllegalArgumentException | "variant must not be blank"
         ":m"       | " "      || IllegalArgumentException | "variant must not be blank"
-        ":m"       | "　" || IllegalArgumentException | "variant must not be blank"
+        ":m"       | "\u3000" || IllegalArgumentException | "variant must not be blank"
     }
 }

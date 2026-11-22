@@ -27,7 +27,7 @@ class AotConfigurerBindingIdResolutionIntegrationSpec extends Specification {
 
     def "generateAotBinding normalizes unicode-surrounded provider coordinates before hashing"() {
         given:
-        writeSampleProjectWithProviderCoordinates(testProjectDir, " org.provider ", " 2.0.0 ", true, null)
+        writeSampleProjectWithProviderCoordinates(testProjectDir, "\u2003org.provider\u2003", "\u20032.0.0\u2003", true, null)
 
         when:
         def result = GradleRunner.create()

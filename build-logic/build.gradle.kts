@@ -16,5 +16,17 @@ gradlePlugin {
             id = "org.libprunus.build-logic"
             implementationClass = "org.libprunus.buildlogic.BuildLogicPlugin"
         }
+        create("mavenJavaPublish") {
+            id = "org.libprunus.maven-java-publish"
+            implementationClass = "org.libprunus.buildlogic.MavenJavaPublishPlugin"
+        }
+        create("pythonTestEnvironment") {
+            id = "org.libprunus.python-test-environment"
+            implementationClass = "org.libprunus.buildlogic.PythonTestEnvironmentPlugin"
+        }
+        create("pythonTest") {
+            id = "org.libprunus.python-test"
+            implementationClass = "org.libprunus.buildlogic.PythonTestPlugin"
+        }
     }
 }

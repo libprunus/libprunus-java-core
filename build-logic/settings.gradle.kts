@@ -1,6 +1,5 @@
 dependencyResolutionManagement {
     repositories {
-        mavenLocal()
         gradlePluginPortal()
         mavenCentral()
     }

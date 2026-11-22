@@ -9,7 +9,7 @@ class PrunusStringUtilsSpec extends Specification {
         PrunusStringUtils.normalize(input) == null
 
         where:
-        input << [null, "", " ", "  ", "\t", "\n", "\r\n", " \t \n ", "　", "　　"]
+        input << [null, "", " ", "  ", "\t", "\n", "\r\n", " \t \n ", "\u3000", "\u3000\u3000"]
     }
 
     def "normalize strips leading and trailing whitespace and returns inner payload"() {
@@ -19,9 +19,9 @@ class PrunusStringUtilsSpec extends Specification {
         where:
         input                       || expected
         "  org.example.Binding  "   || "org.example.Binding"
-        "result　"                  || "result"
-        "　result"                  || "result"
-        "　org.example.Binding　"   || "org.example.Binding"
+        "result\u3000"                  || "result"
+        "\u3000result"                  || "result"
+        "\u3000org.example.Binding\u3000"   || "org.example.Binding"
     }
 
     def "normalize preserves internal whitespace within non-blank payload"() {

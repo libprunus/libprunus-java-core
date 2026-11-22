@@ -1,17 +1,9 @@
 plugins {
     id("org.libprunus.build-logic")
-    `maven-publish`
+    id("org.libprunus.maven-java-publish")
 }
 
 dependencies {
     api(libs.slf4j.api)
     testRuntimeOnly(libs.logback.classic)
-}
-
-publishing {
-    publications {
-        create<MavenPublication>("mavenJava") {
-            from(components["java"])
-        }
-    }
 }
