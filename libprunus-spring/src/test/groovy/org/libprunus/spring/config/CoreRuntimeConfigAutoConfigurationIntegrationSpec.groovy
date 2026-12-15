@@ -1,6 +1,5 @@
 package org.libprunus.spring.config
 
-import java.util.concurrent.atomic.AtomicReference
 import org.libprunus.core.config.ConfigurationRepository
 import org.libprunus.core.config.CoreRuntimeConfig
 import org.libprunus.core.log.runtime.LogRuntime
@@ -18,10 +17,8 @@ class CoreRuntimeConfigAutoConfigurationIntegrationSpec extends Specification {
             new ApplicationContextRunner().withConfiguration(AutoConfigurations.of(CoreRuntimeConfigAutoConfiguration))
 
     def cleanup() {
-        // Tests in this spec construct ConfigurationRepository, which mutates LogRuntime's
-        // global ACTIVE_CONFIG_REF. Restore a fresh enabled-by-default reference so
-        // unrelated specs reading LogRuntime.isEnabled() remain isolated.
-        LogRuntime.linkToDataPlane(new AtomicReference<CoreRuntimeConfig>(DEFAULT_LOG_ENABLED_CONFIG))
+        // ConfigurationRepository mutates the global active config supplier; restore it for other specs.
+        LogRuntime.linkToDataPlane({ DEFAULT_LOG_ENABLED_CONFIG.log() })
     }
 
     def "registers default beans when user does not provide overrides"() {
@@ -48,13 +45,13 @@ class CoreRuntimeConfigAutoConfigurationIntegrationSpec extends Specification {
         repository.getGlobalSnapshot().is(runtimeConfig)
     }
 
-    def "binds prunus.log.enabled application property end-to-end"() {
+    def "binds libprunus.log.enabled application property end-to-end"() {
         given: "a placeholder for the materialized runtime config"
         CoreRuntimeConfig runtimeConfig
 
-        when: "the context starts with prunus.log.enabled=false"
+        when: "the context starts with libprunus.log.enabled=false"
         contextRunner
-                .withPropertyValues("prunus.log.enabled=false")
+                .withPropertyValues("libprunus.log.enabled=false")
                 .run { context ->
                     runtimeConfig = context.getBean(CoreRuntimeConfig)
                 }

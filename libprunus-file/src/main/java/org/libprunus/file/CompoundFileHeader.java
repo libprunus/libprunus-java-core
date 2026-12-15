@@ -1,6 +1,5 @@
 package org.libprunus.file;
 
-import java.io.EOFException;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -22,20 +21,27 @@ record CompoundFileHeader(
     static final int END = -2;
     static final int FAT = -3;
     static final int DIFAT = -4;
+    private static final int HEADER_BYTES = 512;
     private static final byte[] SIGNATURE = {
         (byte) 0xd0, (byte) 0xcf, 0x11, (byte) 0xe0, (byte) 0xa1, (byte) 0xb1, 0x1a, (byte) 0xe1
     };
 
+    static boolean hasSignature(byte[] prefix) {
+        return prefix.length >= SIGNATURE.length
+                && Arrays.equals(prefix, 0, SIGNATURE.length, SIGNATURE, 0, SIGNATURE.length);
+    }
+
     static CompoundFileHeader read(FileInspectionInput input) throws IOException {
-        byte[] bytes = new byte[512];
+        require(input.size() >= HEADER_BYTES);
+        byte[] bytes = new byte[HEADER_BYTES];
         input.readFully(0, bytes, 0, bytes.length);
-        require(Arrays.equals(SIGNATURE, Arrays.copyOf(bytes, 8)));
+        require(hasSignature(bytes));
         ByteBuffer header = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
         for (int index = 8; index < 24; index++) require(bytes[index] == 0);
-        int version = Short.toUnsignedInt(header.getShort(26));
+        int version = LittleEndian.unsignedShort(header, 26);
         require(version == 3 || version == 4);
-        int sectorSize = version == 3 ? 512 : 4096;
-        require(Short.toUnsignedInt(header.getShort(28)) == 0xfffe);
+        int sectorSize = version == 3 ? HEADER_BYTES : 4096;
+        require(LittleEndian.unsignedShort(header, 28) == 0xfffe);
         require(header.getShort(30) == (version == 3 ? 9 : 12));
         require(header.getShort(32) == 6);
         for (int index = 34; index < 40; index++) require(bytes[index] == 0);
@@ -64,8 +70,8 @@ record CompoundFileHeader(
         int[] initial = new int[109];
         for (int index = 0; index < initial.length; index++) initial[index] = header.getInt(76 + index * 4);
         if (version == 4) {
-            byte[] padding = new byte[3584];
-            input.readFully(512, padding, 0, padding.length);
+            byte[] padding = new byte[sectorSize - HEADER_BYTES];
+            input.readFully(HEADER_BYTES, padding, 0, padding.length);
             for (byte value : padding) require(value == 0);
         }
         return new CompoundFileHeader(
@@ -86,7 +92,13 @@ record CompoundFileHeader(
         return count == 0 ? start == END : start >= 0 && start < sectors;
     }
 
-    static void require(boolean condition) throws EOFException {
-        if (!condition) throw new EOFException("Invalid compound file structure");
+    static void require(boolean condition) throws InvalidStructure {
+        if (!condition) throw new InvalidStructure();
+    }
+
+    static final class InvalidStructure extends IOException {
+        InvalidStructure() {
+            super("Invalid compound file structure");
+        }
     }
 }

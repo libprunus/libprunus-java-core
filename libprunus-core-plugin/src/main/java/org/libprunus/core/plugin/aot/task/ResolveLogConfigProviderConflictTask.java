@@ -2,34 +2,35 @@ package org.libprunus.core.plugin.aot.task;
 
 import java.io.File;
 import java.util.List;
-import java.util.Set;
-import org.gradle.api.DefaultTask;
+import javax.inject.Inject;
 import org.gradle.api.GradleException;
 import org.gradle.api.file.ConfigurableFileCollection;
 import org.gradle.api.provider.Property;
+import org.gradle.api.provider.Provider;
 import org.gradle.api.tasks.Classpath;
 import org.gradle.api.tasks.Input;
-import org.gradle.api.tasks.InputFiles;
 import org.gradle.api.tasks.Internal;
 import org.gradle.api.tasks.Optional;
 import org.gradle.api.tasks.TaskAction;
 import org.gradle.work.DisableCachingByDefault;
-import org.libprunus.core.plugin.aot.PrunusPluginConstants;
 
 @DisableCachingByDefault(because = "Streams provider conflict diagnostics only")
-public abstract class ResolveLogConfigProviderConflictTask extends DefaultTask {
+public abstract class ResolveLogConfigProviderConflictTask extends AotArchiveTask {
 
-    @Internal
+    private final Provider<String> providerBindingClass;
+
+    @Inject
+    public ResolveLogConfigProviderConflictTask(Provider<String> providerBindingClass) {
+        this.providerBindingClass = providerBindingClass;
+    }
+
+    @Classpath
     public abstract ConfigurableFileCollection getRuntimeClasspath();
 
-    @InputFiles
-    @Classpath
+    @Internal
     public List<File> getRuntimeClasspathCacheInputs() {
-        String defaultBinding =
-                BindingClassSelector.defaultBindingClassName(getBindingId().get());
-        String explicitBinding =
-                PrunusStringUtils.normalize(getExplicitBindingClass().getOrNull());
-        BindingClassSelector.SelectionResult selected = BindingClassSelector.select(explicitBinding, defaultBinding);
+        BindingClassSelector.SelectionResult selected = BindingClassSelector.derive(
+                getBindingId().get(), getProviderBindingClass().getOrNull());
         return RuntimeClasspathInputSelector.selectResolveCacheInputs(
                 getRuntimeClasspath().getFiles(), selected.bindingClassName());
     }
@@ -39,22 +40,19 @@ public abstract class ResolveLogConfigProviderConflictTask extends DefaultTask {
 
     @Input
     @Optional
-    public abstract Property<String> getExplicitBindingClass();
+    public final Provider<String> getProviderBindingClass() {
+        return providerBindingClass;
+    }
 
     @TaskAction
     public void resolve() {
-        String defaultBinding =
-                BindingClassSelector.defaultBindingClassName(getBindingId().get());
-        String explicitBinding =
-                PrunusStringUtils.normalize(getExplicitBindingClass().getOrNull());
-        BindingClassSelector.SelectionResult selected = BindingClassSelector.select(explicitBinding, defaultBinding);
+        BindingClassSelector.SelectionResult selected = BindingClassSelector.derive(
+                getBindingId().get(), getProviderBindingClass().getOrNull());
 
-        Set<File> classpathEntries = RuntimeClasspathInputSelector.selectResolveScanEntries(
-                getRuntimeClasspath().getFiles(), selected.bindingClassName());
         LogConfigProviderScanner.ScannerResult scanResult = LogConfigProviderScanner.scan(
-                classpathEntries,
-                new LogConfigProviderScanner.ScanRequest(
-                        PrunusPluginConstants.ABSTRACT_LOG_CONFIG_FQCN, selected.bindingClassName()));
+                this,
+                getRuntimeClasspath().getFiles(),
+                LogConfigProviderScanner.ScanRequest.forLogConfigBinding(selected.bindingClassName()));
 
         List<String> providerSources = scanResult.providerSources();
         BindingClassConflictChecker.checkSpiDescriptorUniqueness(providerSources)
@@ -81,6 +79,6 @@ public abstract class ResolveLogConfigProviderConflictTask extends DefaultTask {
                         "Provider conflict check: selectedBindingClass={}, explicitOverride={}, classpathEntries={} ",
                         selected.bindingClassName(),
                         selected.explicit(),
-                        classpathEntries.size());
+                        scanResult.matchingEntries());
     }
 }

@@ -15,15 +15,15 @@ final class SyntheticMethodEmitter {
         throw new UnsupportedOperationException();
     }
 
-    static void emitEnrichMethod(ClassVisitor cv, List<FieldExtractorRef> fieldExtractors) {
-        MethodVisitor mv = cv.visitMethod(
+    static void emitEnrichMethod(ClassVisitor classVisitor, List<FieldExtractorRef> fieldExtractors) {
+        MethodVisitor methodVisitor = classVisitor.visitMethod(
                 Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC | Opcodes.ACC_SYNTHETIC,
                 WeavingInternalNames.SYNTHETIC_ENRICH_METHOD,
                 AsmDescriptors.ENRICH_METHOD_DESCRIPTOR,
                 null,
                 null);
-        mv.visitCode();
-        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        methodVisitor.visitCode();
+        methodVisitor.visitVarInsn(Opcodes.ALOAD, 0);
         for (FieldExtractorRef extractor : fieldExtractors) {
             Type returnType = Type.getReturnType(extractor.methodDescriptor());
             Type[] argTypes = Type.getArgumentTypes(extractor.methodDescriptor());
@@ -31,24 +31,24 @@ final class SyntheticMethodEmitter {
                 throw new IllegalStateException("Field extractor must be a no-arg method and cannot return void: "
                         + extractor.ownerInternalName() + "#" + extractor.methodName());
             }
-            mv.visitLdcInsn(extractor.fieldName());
-            mv.visitMethodInsn(
+            methodVisitor.visitLdcInsn(extractor.fieldName());
+            methodVisitor.visitMethodInsn(
                     Opcodes.INVOKESTATIC,
                     extractor.ownerInternalName(),
                     extractor.methodName(),
                     extractor.methodDescriptor(),
                     extractor.isInterface());
-            emitAutoboxing(mv, returnType);
-            mv.visitMethodInsn(
+            emitAutoboxing(methodVisitor, returnType);
+            methodVisitor.visitMethodInsn(
                     Opcodes.INVOKEINTERFACE,
                     AsmDescriptors.LOGGING_EVENT_BUILDER_INTERNAL_NAME,
                     "addKeyValue",
                     AsmDescriptors.ADD_KEY_VALUE_DESCRIPTOR,
                     true);
         }
-        mv.visitInsn(Opcodes.ARETURN);
-        mv.visitMaxs(0, 0);
-        mv.visitEnd();
+        methodVisitor.visitInsn(Opcodes.ARETURN);
+        methodVisitor.visitMaxs(0, 0);
+        methodVisitor.visitEnd();
     }
 
     static String buildSyntheticEnterDescriptor(MethodDescription method) {
@@ -68,24 +68,24 @@ final class SyntheticMethodEmitter {
         return Type.getMethodDescriptor(Type.VOID_TYPE, loggerType, returnType);
     }
 
-    private static void emitAutoboxing(MethodVisitor mv, Type returnType) {
+    private static void emitAutoboxing(MethodVisitor methodVisitor, Type returnType) {
         switch (returnType.getSort()) {
-            case Type.BOOLEAN -> emitValueOf(mv, "java/lang/Boolean", "Z");
-            case Type.BYTE -> emitValueOf(mv, "java/lang/Byte", "B");
-            case Type.CHAR -> emitValueOf(mv, "java/lang/Character", "C");
-            case Type.SHORT -> emitValueOf(mv, "java/lang/Short", "S");
-            case Type.INT -> emitValueOf(mv, "java/lang/Integer", "I");
-            case Type.LONG -> emitValueOf(mv, "java/lang/Long", "J");
-            case Type.FLOAT -> emitValueOf(mv, "java/lang/Float", "F");
-            case Type.DOUBLE -> emitValueOf(mv, "java/lang/Double", "D");
+            case Type.BOOLEAN -> emitValueOf(methodVisitor, "java/lang/Boolean", "Z");
+            case Type.BYTE -> emitValueOf(methodVisitor, "java/lang/Byte", "B");
+            case Type.CHAR -> emitValueOf(methodVisitor, "java/lang/Character", "C");
+            case Type.SHORT -> emitValueOf(methodVisitor, "java/lang/Short", "S");
+            case Type.INT -> emitValueOf(methodVisitor, "java/lang/Integer", "I");
+            case Type.LONG -> emitValueOf(methodVisitor, "java/lang/Long", "J");
+            case Type.FLOAT -> emitValueOf(methodVisitor, "java/lang/Float", "F");
+            case Type.DOUBLE -> emitValueOf(methodVisitor, "java/lang/Double", "D");
             default -> {
                 /* reference types need no boxing */
             }
         }
     }
 
-    private static void emitValueOf(MethodVisitor mv, String wrapperInternalName, String primDescriptor) {
-        mv.visitMethodInsn(
+    private static void emitValueOf(MethodVisitor methodVisitor, String wrapperInternalName, String primDescriptor) {
+        methodVisitor.visitMethodInsn(
                 Opcodes.INVOKESTATIC,
                 wrapperInternalName,
                 "valueOf",

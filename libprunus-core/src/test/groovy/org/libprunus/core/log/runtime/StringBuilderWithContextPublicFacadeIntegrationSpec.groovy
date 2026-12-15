@@ -14,12 +14,12 @@ class StringBuilderWithContextPublicFacadeIntegrationSpec extends Specification 
         def builder = new StringBuilder()
         def context = new StringBuilderWithContext(builder)
         context.setMaxMessageLength(64)
-        Loggable soeLoggable = { StringBuilderWithContext ignored ->
+        Loggable stackOverflowLoggable = { StringBuilderWithContext ignored ->
             throw new StackOverflowError("deep")
         } as Loggable
 
         when:
-        invoker.call(context, soeLoggable)
+        invoker.call(context, stackOverflowLoggable)
 
         then:
         noExceptionThrown()
@@ -35,8 +35,8 @@ class StringBuilderWithContextPublicFacadeIntegrationSpec extends Specification 
     }
 
     def "appendObjectTo dispatches collection to renderer and absorbs StackOverflowError from iterator mid-traversal without rethrow"() {
-        given: "a list whose iterator yields one element then throws SOE, dispatched via the public-facade appendObjectTo entry point (not the renderer directly) so the test pins the SBWC dispatcher → CollectionRenderer → SBWC fallback path"
-        def soe = new StackOverflowError("deep recursion")
+        given: "a list whose iterator yields one element then throws SOE, dispatched via the public-facade appendObjectTo entry point (not the renderer directly)"
+        def stackOverflowError = new StackOverflowError("deep recursion")
         def throwingList = new AbstractList<String>() {
             @Override
             String get(int index) { return "item" }
@@ -50,7 +50,7 @@ class StringBuilderWithContextPublicFacadeIntegrationSpec extends Specification 
                     boolean hasNext() { return count < 3 }
                     @Override
                     String next() {
-                        if (count++ > 0) throw soe
+                        if (count++ > 0) throw stackOverflowError
                         return "item"
                     }
                 }
@@ -63,7 +63,7 @@ class StringBuilderWithContextPublicFacadeIntegrationSpec extends Specification 
         when:
         context.appendObjectTo(throwingList)
 
-        then: "no exception leaks through the dispatcher boundary — appendObjectTo absorbed the SOE via the CollectionRenderer fallback path"
+        then: "no exception leaks through the dispatcher boundary - appendObjectTo absorbed the SOE via the CollectionRenderer fallback path"
         noExceptionThrown()
 
         and: "the buffer holds the partial element rendered before the throw, followed by the SOE audit marker, with no trailing closing bracket"
@@ -266,19 +266,19 @@ class StringBuilderWithContextPublicFacadeIntegrationSpec extends Specification 
         given:
         def context = new StringBuilderWithContext(new StringBuilder())
         context.setMaxMessageLength(64)
-        def oom = new OutOfMemoryError("heap")
+        def outOfMemoryError = new OutOfMemoryError("heap")
 
         when:
         context.appendFallbackString(new Object() {
             @Override
             String toString() {
-                throw oom
+                throw outOfMemoryError
             }
         })
 
         then:
         def ex = thrown(OutOfMemoryError)
-        ex.is(oom)
+        ex.is(outOfMemoryError)
         context.builder.length() == 0
         !context.isTruncated()
     }
@@ -300,10 +300,10 @@ class StringBuilderWithContextPublicFacadeIntegrationSpec extends Specification 
         then: "the SLF4J event received the exact builder content"
         captured == ["integration-msg"]
 
-        and: "the pool reused the same instance — proving release-and-recycle ran end-to-end"
+        and: "the pool reused the same instance - proving release-and-recycle ran end-to-end"
         reacquired.is(acquired)
 
-        and: "the reused instance has cleared content — proving release ran reset(0) before returning to the pool"
+        and: "the reused instance has cleared content - proving release ran reset(0) before returning to the pool"
         reacquired.builder.length() == 0
 
         and: "the truncated flag is also cleared after release-then-acquire"
@@ -329,7 +329,7 @@ class StringBuilderWithContextPublicFacadeIntegrationSpec extends Specification 
         def fullIdentityPayload = className + fullIdentitySuffix
         def prefix = "(prefix="
         def markerLength = StringBuilderWithContext.RENDER_TRUNCATION_MARKER.length()
-        // budget = prefix + marker → markRenderTruncation rewinds to prefix exactly and writes the marker after it
+        // budget = prefix + marker -> markRenderTruncation rewinds to prefix exactly and writes the marker after it
         def budget = prefix.length() + markerLength
         def builder = new StringBuilder(prefix)
         def context = new StringBuilderWithContext(builder)
@@ -339,22 +339,22 @@ class StringBuilderWithContextPublicFacadeIntegrationSpec extends Specification 
         context.render(value)
         context.markRenderTruncation()
 
-        then: "the context is in truncated state — the renderer signaled truncation while writing the identity bytes"
+        then: "the context is in truncated state - the renderer signaled truncation while writing the identity bytes"
         context.isTruncated()
 
-        and: "the closing marker landed on the buffer — proving forceAppendAuditMarker still runs after IdentityRenderer's mid-write abort"
+        and: "the closing marker landed on the buffer - proving forceAppendAuditMarker still runs after IdentityRenderer's mid-write abort"
         builder.toString().endsWith(StringBuilderWithContext.RENDER_TRUNCATION_MARKER)
 
-        and: "the total length still respects the message-level budget — forceAppendAuditMarker rewinds rather than overflowing"
+        and: "the total length still respects the message-level budget - forceAppendAuditMarker rewinds rather than overflowing"
         builder.length() <= budget
 
-        and: "the prefix written before render is preserved — the truncation rewind targeted only the unfinished payload, not the caller's prior content"
+        and: "the prefix written before render is preserved - the truncation rewind targeted only the unfinished payload, not the caller's prior content"
         builder.toString().startsWith(prefix)
 
-        and: "the full identity payload did not leak — the renderer aborted before the hex suffix was fully written"
+        and: "the full identity payload did not leak - the renderer aborted before the hex suffix was fully written"
         !builder.toString().contains(fullIdentityPayload)
 
-        and: "the hex suffix never landed on the buffer at all — IdentityRenderer never reached the '@' write because className was already exhausting the budget"
+        and: "the hex suffix never landed on the buffer at all - IdentityRenderer never reached the '@' write because className was already exhausting the budget"
         !builder.toString().contains(fullIdentitySuffix)
     }
 
@@ -380,7 +380,7 @@ class StringBuilderWithContextPublicFacadeIntegrationSpec extends Specification 
         rendered.endsWith(StringBuilderWithContext.RENDER_TRUNCATION_MARKER)
         rendered.length() <= budget
 
-        and: "the pool reused the same instance with a cleared backing builder — release ran during recoverToStringFallback"
+        and: "the pool reused the same instance with a cleared backing builder - release ran during recoverToStringFallback"
         def reacquired = StringBuilderPool.acquire()
         reacquired.is(context)
         reacquired.builder.length() == 0

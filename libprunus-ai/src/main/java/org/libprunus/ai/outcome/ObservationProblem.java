@@ -1,0 +1,14 @@
+package org.libprunus.ai.outcome;
+
+public enum ObservationProblem {
+    RESPONSE_INVALID,
+    IDENTITY_MISMATCH,
+    TERMINAL_MISSING,
+    TERMINAL_CONFLICT,
+    ORDER_INVALID,
+    RECEIVE_LIMIT,
+    OBSERVATION_LIMIT,
+    BODY_IDLE,
+    START_UNPROVEN,
+    TRANSPORT_UNKNOWN
+}

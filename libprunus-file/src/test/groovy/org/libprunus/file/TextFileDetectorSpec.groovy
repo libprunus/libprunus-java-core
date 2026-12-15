@@ -51,15 +51,20 @@ class TextFileDetectorSpec extends Specification {
         }
     }
 
-    def "a single character read of a NUL is refused as invalid text"() {
+    def "a single character read returns zero for NUL before the end marker"() {
         given:
         def reader = TextFileDetector.reader(new ByteArrayInputStream([97, 0] as byte[]))
-        reader.read()
 
         when:
-        reader.read()
+        int first = reader.read()
+        int nul = reader.read()
+        int ending = reader.read()
 
         then:
-        thrown(TextFileDetector.InvalidText)
+        verifyAll {
+            first == 97
+            nul == 0
+            ending == -1
+        }
     }
 }

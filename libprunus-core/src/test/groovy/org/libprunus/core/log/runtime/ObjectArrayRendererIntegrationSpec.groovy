@@ -2,12 +2,7 @@ package org.libprunus.core.log.runtime
 
 import spock.lang.Specification
 
-/**
- * End-to-end coverage for the ObjectArrayRenderer dispatch chain through the public
- * {@link StringBuilderWithContext#appendObjectTo(Object)} facade — exercising the
- * {@code RENDERER_CACHE} ClassValue plus heterogeneous element-level dispatch chains that
- * the unit ObjectArrayRendererSpec cannot reach directly.
- */
+/** End-to-end coverage of ObjectArrayRenderer dispatch through the public appendObjectTo facade. */
 class ObjectArrayRendererIntegrationSpec extends Specification {
 
     def setup() {
@@ -53,7 +48,7 @@ class ObjectArrayRendererIntegrationSpec extends Specification {
         when:
         context.appendObjectTo(mixed)
 
-        then: "each element flows through its own renderer — String literal, Collection via CollectionRenderer ('[1, 2]'), Map via MapRenderer ('{a=1}'), Loggable via LoggableRenderer ('LOG'), nested Object[] via this renderer"
+        then: "each element flows through its own renderer - String literal, Collection via CollectionRenderer ('[1, 2]'), Map via MapRenderer ('{a=1}'), Loggable via LoggableRenderer ('LOG'), nested Object[] via this renderer"
         context.builder.toString() == "[plain, [1, 2], {a=1}, LOG, [3, 4]]"
 
         and: "the unlimited budget never tripped truncation"
@@ -99,14 +94,14 @@ class ObjectArrayRendererIntegrationSpec extends Specification {
         when:
         context.appendObjectTo(deep)
 
-        then: "no exception leaked out — the depth guard cut the recursion through the shared renderDepth counter"
+        then: "no exception leaked out - the depth guard cut the recursion through the shared renderDepth counter"
         noExceptionThrown()
 
-        and: "the MAX_DEPTH marker appears exactly once — first-wins audit-marker latch holds across recursive ObjectArrayRenderer frames"
+        and: "the MAX_DEPTH marker appears exactly once - first-wins audit-marker latch holds across recursive ObjectArrayRenderer frames"
         def s = context.builder.toString()
         s.count("...[MAX_DEPTH]") == 1
 
-        and: "the innermost leaf payload did not leak through — the guard fired before the deepest frame ran"
+        and: "the innermost leaf payload did not leak through - the guard fired before the deepest frame ran"
         !s.contains("leaf")
 
         and: "the context is flagged truncated"

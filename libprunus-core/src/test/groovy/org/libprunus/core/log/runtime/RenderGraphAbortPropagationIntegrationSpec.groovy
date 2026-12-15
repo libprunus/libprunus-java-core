@@ -10,10 +10,10 @@ class RenderGraphAbortPropagationIntegrationSpec extends Specification {
 
     def "render swallows SOE at any nesting level and writes abort marker"() {
         given:
-        def soeLoggable = ({ StringBuilderWithContext ctx ->
+        def stackOverflowLoggable = ({ StringBuilderWithContext ctx ->
             throw new StackOverflowError("deep")
         } as Loggable)
-        def inner = [soeLoggable, "inner-tail"] as Object[]
+        def inner = [stackOverflowLoggable, "inner-tail"] as Object[]
         def outer = [inner, "outer-tail"] as Object[]
 
         when:
@@ -36,7 +36,7 @@ class RenderGraphAbortPropagationIntegrationSpec extends Specification {
 
         where:
         pathLabel             | valueFactory
-        "CHAR_SEQUENCE"       | { -> soeCharSequence() }
+        "CHAR_SEQUENCE"       | { -> stackOverflowCharSequence() }
         "FALLBACK_TOSTRING"   | { ->
             new Number() {
                 @Override int intValue() { return 0 }
@@ -54,7 +54,7 @@ class RenderGraphAbortPropagationIntegrationSpec extends Specification {
 
     def "nested manual render aborts nested flow and keeps only SOE marker before outer swallow"() {
         given:
-        def innerValue = soeCharSequence()
+        def innerValue = stackOverflowCharSequence()
         Loggable loggable = { StringBuilderWithContext ctx ->
             ctx.append("head|")
             ctx.render(innerValue)
@@ -307,19 +307,19 @@ class RenderGraphAbortPropagationIntegrationSpec extends Specification {
         when:
         LoggableRenderer.INSTANCE.render(context, recurse)
 
-        then: "the depth guard fired — context is truncated"
+        then: "the depth guard fired - context is truncated"
         context.isTruncated()
 
-        and: "the output ends with the MAX_DEPTH marker — the depth guard wrote it once during the deepest frame"
+        and: "the output ends with the MAX_DEPTH marker - the depth guard wrote it once during the deepest frame"
         builder.toString().endsWith(StringBuilderWithContext.MAX_DEPTH_MARKER)
 
-        and: "the MAX_DEPTH marker appears exactly once — forceAppendAuditMarker enforced first-writer-wins"
+        and: "the MAX_DEPTH marker appears exactly once - forceAppendAuditMarker enforced first-writer-wins"
         builder.toString().count(StringBuilderWithContext.MAX_DEPTH_MARKER) == 1
 
-        and: "the loggable was invoked exactly MAX_RENDER_DEPTH times — once per accepted frame, and zero times for the frame that hit the limit"
+        and: "the loggable was invoked exactly MAX_RENDER_DEPTH times - once per accepted frame, and zero times for the frame that hit the limit"
         callCount == StringBuilderWithContext.MAX_RENDER_DEPTH
 
-        and: "every accepted-frame finally executed exitRenderDepth — the renderDepth counter is back to zero (verified directly; the post-MAX_DEPTH truncated latch now short-circuits enterRenderDepth so probing it would conflate the two invariants)"
+        and: "every accepted-frame finally executed exitRenderDepth - the renderDepth is back to zero (read directly)"
         context.@renderDepth == 0
     }
 
@@ -347,16 +347,16 @@ class RenderGraphAbortPropagationIntegrationSpec extends Specification {
         then: "no Error propagated past the outer Loggable's catch"
         noExceptionThrown()
 
-        and: "the outer reached its tail write — proving its finally chain was unblocked by the inner rethrow"
+        and: "the outer reached its tail write - proving its finally chain was unblocked by the inner rethrow"
         tailReached
 
-        and: "the builder contains the outer's full output without any inner write — the inner Error path neither flushed text nor wrote a fallback marker"
+        and: "the builder contains the outer's full output without any inner write - the inner Error path neither flushed text nor wrote a fallback marker"
         builder.toString() == "head||tail"
 
-        and: "the context is not truncated — InternalError rethrow does not flip the truncation latch"
+        and: "the context is not truncated - InternalError rethrow does not flip the truncation latch"
         !context.isTruncated()
 
-        and: "both outer and inner finally blocks ran exitRenderDepth — renderDepth is balanced for further reuse"
+        and: "both outer and inner finally blocks ran exitRenderDepth - renderDepth is balanced for further reuse"
         context.enterRenderDepth()
         context.exitRenderDepth()
     }
@@ -373,7 +373,7 @@ class RenderGraphAbortPropagationIntegrationSpec extends Specification {
         } as Loggable)
     }
 
-    private static CharSequence soeCharSequence() {
+    private static CharSequence stackOverflowCharSequence() {
         return new CharSequence() {
             @Override
             int length() {

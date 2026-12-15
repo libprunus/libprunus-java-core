@@ -1,0 +1,36 @@
+import javax.inject.Inject
+import org.gradle.api.services.BuildService
+import org.gradle.api.services.BuildServiceParameters
+import org.gradle.build.event.BuildEventsListenerRegistry
+import org.gradle.tooling.events.FinishEvent
+import org.gradle.tooling.events.OperationCompletionListener
+import org.gradle.tooling.events.task.TaskFinishEvent
+
+interface TaskEventParameters extends BuildServiceParameters {
+    RegularFileProperty getEventsFile()
+}
+
+abstract class RecordTaskEvents implements BuildService<TaskEventParameters>, OperationCompletionListener {
+    @Override
+    void onFinish(FinishEvent event) {
+        if (event instanceof TaskFinishEvent) {
+            parameters.eventsFile.get().asFile.append(
+                "${event.descriptor.taskPath} ${event.result.startTime} ${event.result.endTime}\n", 'UTF-8')
+        }
+    }
+}
+
+abstract class TaskEventPlugin implements Plugin<Project> {
+    @Inject
+    abstract BuildEventsListenerRegistry getEventRegistry()
+
+    @Override
+    void apply(Project project) {
+        def recorder = project.gradle.sharedServices.registerIfAbsent('taskEvents', RecordTaskEvents) {
+            parameters.eventsFile.set(project.layout.projectDirectory.file('task-events.txt'))
+        }
+        eventRegistry.onTaskCompletion(recorder)
+    }
+}
+
+apply plugin: TaskEventPlugin

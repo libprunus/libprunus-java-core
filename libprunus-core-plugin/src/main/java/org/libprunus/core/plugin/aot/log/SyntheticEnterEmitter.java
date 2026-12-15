@@ -2,7 +2,6 @@ package org.libprunus.core.plugin.aot.log;
 
 import java.util.List;
 import net.bytebuddy.description.method.MethodDescription;
-import net.bytebuddy.description.method.ParameterDescription;
 import net.bytebuddy.jar.asm.ClassVisitor;
 import net.bytebuddy.jar.asm.MethodVisitor;
 import net.bytebuddy.jar.asm.Opcodes;
@@ -16,35 +15,32 @@ final class SyntheticEnterEmitter {
     }
 
     static void emit(
-            ClassVisitor cv,
+            ClassVisitor classVisitor,
             String classInternalName,
             AotMethodLoggingTransformer.SyntheticMethodRequest request,
             List<FieldExtractorRef> fieldExtractors) {
         MethodDescription method = request.method();
         AotMethodLoggingTransformer.MethodLogContext context = request.context();
         LogLevel enterLogLevel = context.enterLogLevel();
-        if (enterLogLevel == LogLevel.OFF) {
-            return;
-        }
 
-        String methodName =
-                WeavingInternalNames.SYNTHETIC_ENTER_PREFIX + method.getInternalName() + request.overloadSuffix();
+        String methodName = WeavingInternalNames.syntheticMethodName(
+                WeavingInternalNames.SYNTHETIC_ENTER_PREFIX, method, request.overloadSuffix());
         String descriptor = SyntheticMethodEmitter.buildSyntheticEnterDescriptor(method);
 
-        MethodVisitor mv = cv.visitMethod(
+        MethodVisitor methodVisitor = classVisitor.visitMethod(
                 Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC | Opcodes.ACC_SYNTHETIC, methodName, descriptor, null, null);
-        mv.visitCode();
+        methodVisitor.visitCode();
 
-        int paramSlotCount = computeParameterSlotCount(method);
+        int paramSlotCount = AsmEmitHelper.parameterSlotCount(method);
         int eventSlot = 1 + paramSlotCount;
         int contextSlot = eventSlot + 1;
         int exceptionSlot = contextSlot + 1;
 
-        List<MethodEnterParameterPlanConsumer.EnterParamPlan> enterParams =
-                MethodEnterParameterPlanConsumer.consume(method, request.methodPlan());
+        List<MethodEnterParameterPlanFactory.EnterParamPlan> enterParams =
+                MethodEnterParameterPlanFactory.plan(method, request.methodPlan());
 
         SyntheticMethodSkeleton.emitWithErrorBoundary(
-                mv,
+                methodVisitor,
                 classInternalName,
                 method,
                 enterLogLevel,
@@ -54,21 +50,21 @@ final class SyntheticEnterEmitter {
                 fieldExtractors,
                 (m, eSlot, cSlot) -> emitEnterBody(m, cSlot, enterParams, context));
 
-        mv.visitMaxs(0, 0);
-        mv.visitEnd();
+        methodVisitor.visitMaxs(0, 0);
+        methodVisitor.visitEnd();
     }
 
     private static void emitEnterBody(
-            MethodVisitor mv,
+            MethodVisitor methodVisitor,
             int contextSlot,
-            List<MethodEnterParameterPlanConsumer.EnterParamPlan> params,
+            List<MethodEnterParameterPlanFactory.EnterParamPlan> params,
             AotMethodLoggingTransformer.MethodLogContext context) {
         String basePrefix = "|> [ENTER] " + context.renderedClassName() + "." + context.renderedMethodName() + "(";
         StringBuilder staticAccumulator = new StringBuilder(
                 params.isEmpty() ? basePrefix : basePrefix + params.get(0).name() + "=");
         boolean acquired = false;
         for (int i = 0; i < params.size(); i++) {
-            MethodEnterParameterPlanConsumer.EnterParamPlan p = params.get(i);
+            MethodEnterParameterPlanFactory.EnterParamPlan p = params.get(i);
             if (i > 0) {
                 staticAccumulator.append(", ").append(p.name()).append("=");
             }
@@ -76,48 +72,29 @@ final class SyntheticEnterEmitter {
                 staticAccumulator.append(WeavingInternalNames.MASK_SENTINEL);
             } else {
                 if (!acquired) {
-                    emitAcquireWithPrefix(mv, contextSlot, staticAccumulator.toString());
+                    AsmEmitHelper.emitAcquireWithPrefix(methodVisitor, contextSlot, staticAccumulator.toString());
                     acquired = true;
                 } else {
-                    AsmEmitHelper.appendString(mv, contextSlot, staticAccumulator.toString());
+                    AsmEmitHelper.appendString(methodVisitor, contextSlot, staticAccumulator.toString());
                 }
                 staticAccumulator.setLength(0);
-                emitParameterValue(mv, contextSlot, p);
+                emitParameterValue(methodVisitor, contextSlot, p);
             }
         }
         staticAccumulator.append(")");
         if (!acquired) {
-            emitAcquireWithPrefix(mv, contextSlot, staticAccumulator.toString());
+            AsmEmitHelper.emitAcquireWithPrefix(methodVisitor, contextSlot, staticAccumulator.toString());
         } else {
-            AsmEmitHelper.appendString(mv, contextSlot, staticAccumulator.toString());
+            AsmEmitHelper.appendString(methodVisitor, contextSlot, staticAccumulator.toString());
         }
     }
 
     private static void emitParameterValue(
-            MethodVisitor mv, int contextSlot, MethodEnterParameterPlanConsumer.EnterParamPlan p) {
+            MethodVisitor methodVisitor, int contextSlot, MethodEnterParameterPlanFactory.EnterParamPlan p) {
         if (p.type().getSort() < Type.ARRAY) {
-            SyntheticValueAppender.appendPrimitive(mv, contextSlot, p.type(), p.syntheticSlot());
+            SyntheticValueAppender.appendPrimitive(methodVisitor, contextSlot, p.type(), p.syntheticSlot());
         } else {
-            SyntheticValueAppender.appendRender(mv, contextSlot, p.syntheticSlot());
+            SyntheticValueAppender.appendRender(methodVisitor, contextSlot, p.syntheticSlot());
         }
-    }
-
-    private static void emitAcquireWithPrefix(MethodVisitor mv, int contextSlot, String prefix) {
-        mv.visitLdcInsn(prefix);
-        mv.visitMethodInsn(
-                Opcodes.INVOKESTATIC,
-                WeavingInternalNames.STRING_BUILDER_POOL_INTERNAL_NAME,
-                "acquireWithPrefix",
-                AsmDescriptors.ACQUIRE_WITH_PREFIX_DESCRIPTOR,
-                false);
-        mv.visitVarInsn(Opcodes.ASTORE, contextSlot);
-    }
-
-    private static int computeParameterSlotCount(MethodDescription method) {
-        int count = 0;
-        for (ParameterDescription param : method.getParameters()) {
-            count += Type.getType(param.getType().asErasure().getDescriptor()).getSize();
-        }
-        return count;
     }
 }

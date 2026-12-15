@@ -9,41 +9,81 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.Objects;
 
-public final class FileInspectionInput implements AutoCloseable {
+final class FileInspectionInput implements AutoCloseable {
+    private enum Ownership {
+        OWNED,
+        BORROWED
+    }
+
+    private static final Runnable NO_CHECKPOINT = () -> {};
+    private final Ownership ownership;
     private final FileChannel channel;
     private final FileInspectionBudget budget;
     private final long size;
+    private final Runnable checkpoint;
 
-    public FileInspectionInput(Path file, FileInspectionBudget budget) throws IOException {
-        this.channel = FileChannel.open(file, StandardOpenOption.READ);
+    FileInspectionInput(Path file, FileInspectionBudget budget) throws IOException {
+        this(file, budget, NO_CHECKPOINT);
+    }
+
+    FileInspectionInput(Path file, FileInspectionBudget budget, Runnable checkpoint) throws IOException {
+        this(FileChannel.open(file, StandardOpenOption.READ), budget, Ownership.OWNED, checkpoint);
+    }
+
+    FileInspectionInput(FileChannel file, FileInspectionBudget budget) throws IOException {
+        this(file, budget, Ownership.BORROWED, NO_CHECKPOINT);
+    }
+
+    private FileInspectionInput(
+            FileChannel channel, FileInspectionBudget budget, Ownership ownership, Runnable checkpoint)
+            throws IOException {
+        this.channel = channel;
+        this.ownership = ownership;
         this.budget = budget;
+        this.checkpoint = checkpoint;
         try {
             size = channel.size();
             budget.prepareFile(size);
         } catch (IOException | RuntimeException failure) {
-            channel.close();
+            close();
             throw failure;
         }
     }
 
-    public long size() {
+    void checkDirectoryVisit() throws IOException {
+        if (channel instanceof CompoundFileInspection.Checkpoint visit) visit.check();
+    }
+
+    long size() {
         return size;
     }
 
-    public int read(long offset, byte[] destination, int start, int length) throws IOException {
+    int read(long offset, byte[] destination, int start, int length) throws IOException {
         Objects.checkFromIndexSize(start, length, destination.length);
+        return read(offset, ByteBuffer.wrap(destination, start, length));
+    }
+
+    int read(long offset, ByteBuffer destination) throws IOException {
+        if (checkpoint != NO_CHECKPOINT) checkpoint.run();
         if (offset < 0 || offset > size) throw new EOFException("Inspection offset is outside the file");
-        if (length == 0) return 0;
+        if (!destination.hasRemaining()) return 0;
         if (offset == size) return -1;
-        if (budget.remainingPhysicalBytes() == 0) throw FileInspectionBudget.exceeded();
-        int bounded = (int) Math.min(Math.min(length, size - offset), budget.remainingPhysicalBytes());
-        int read = channel.read(ByteBuffer.wrap(destination, start, bounded), offset);
+        if (budget.remainingPhysicalBytes() == 0) throw FileInspectionBudget.complexityExceeded();
+        int limit = destination.limit();
+        int bounded = (int) Math.min(Math.min(destination.remaining(), size - offset), budget.remainingPhysicalBytes());
+        int read;
+        destination.limit(destination.position() + bounded);
+        try {
+            read = channel.read(destination, offset);
+        } finally {
+            destination.limit(limit);
+        }
         if (read < 0) throw new IOException("Inspected file was truncated");
         budget.consumePhysicalBytes(read);
         return read;
     }
 
-    public void readFully(long offset, byte[] destination, int start, int length) throws IOException {
+    void readFully(long offset, byte[] destination, int start, int length) throws IOException {
         Objects.checkFromIndexSize(start, length, destination.length);
         if (offset < 0 || offset > size || length > size - offset) {
             throw new EOFException("Inspection range is outside the file");
@@ -56,7 +96,7 @@ public final class FileInspectionInput implements AutoCloseable {
         }
     }
 
-    public InputStream stream() throws IOException {
+    InputStream stream() throws IOException {
         return stream(0, size);
     }
 
@@ -64,7 +104,7 @@ public final class FileInspectionInput implements AutoCloseable {
         return stream(0, size, ReadKind.DOCUMENT);
     }
 
-    public InputStream stream(long offset, long length) throws IOException {
+    InputStream stream(long offset, long length) throws IOException {
         return stream(offset, length, ReadKind.RAW);
     }
 
@@ -129,6 +169,6 @@ public final class FileInspectionInput implements AutoCloseable {
 
     @Override
     public void close() throws IOException {
-        channel.close();
+        if (ownership == Ownership.OWNED) channel.close();
     }
 }

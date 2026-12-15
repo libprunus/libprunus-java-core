@@ -1,6 +1,6 @@
 package org.libprunus.document.word.fixture
 
-import org.libprunus.document.word.WordStory
+import org.libprunus.document.word.structure.WordStory
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.STHdrFtr
 
 enum PageKind {

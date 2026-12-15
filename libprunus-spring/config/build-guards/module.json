@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "module": ":libprunus-spring",
+  "moduleRole": "JAVA_LIBRARY",
+  "partitions": [
+    {
+      "input": "CLASS_FILES",
+      "sourceSet": "MAIN",
+      "origin": "PRODUCTION",
+      "task": "compileJava"
+    },
+    {
+      "input": "TEXT_BUILD",
+      "sourceSet": "TEST",
+      "origin": "TEST",
+      "task": "compileTestGroovy"
+    }
+  ],
+  "enabledRules": [],
+  "taskRoles": {
+    "compileJava": "COMPILE",
+    "compileTestGroovy": "GROOVY_COMPILE"
+  },
+  "factBindings": {},
+  "tableBindings": {}
+}

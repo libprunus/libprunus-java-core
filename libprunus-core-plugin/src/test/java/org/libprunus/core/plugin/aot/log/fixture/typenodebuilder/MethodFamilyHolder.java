@@ -4,7 +4,6 @@ import org.libprunus.core.log.annotation.DoLog;
 import org.libprunus.core.log.annotation.DoNotLog;
 import org.libprunus.core.log.annotation.Sensitive;
 
-@SuppressWarnings("unused")
 public class MethodFamilyHolder {
 
     public void plain() {}

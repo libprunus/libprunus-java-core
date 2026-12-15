@@ -7,17 +7,26 @@ import static org.libprunus.crypto.zip.fixture.ZipArchives.*
 import static org.libprunus.crypto.zip.fixture.ZipRaw.*
 import static org.libprunus.crypto.zip.fixture.ZipTestValues.*
 
+import java.nio.file.Files
 import java.nio.file.Path
 import java.time.LocalDateTime
+import net.lingala.zip4j.ZipFile
+import org.apache.commons.compress.archivers.zip.ZipFile as CentralDirectoryZipFile
 import org.libprunus.crypto.SecretText
 import org.libprunus.crypto.zip.fixture.RecordingOutputStream
+import org.libprunus.crypto.zip.fixture.TrackingInputStream
+import org.libprunus.crypto.zip.fixture.ZipCountNames
 import spock.lang.Specification
 import spock.lang.TempDir
 
 class EncryptedZipWriterAlgorithmSpec extends Specification {
 
     private static final int NAME_BYTE_LIMIT = 65_535
+    private static final int ZIP4J_NAME_BYTE_LIMIT = 4_096
     private static final int TWO_BYTE_CHARS_WITHIN_LIMIT = NAME_BYTE_LIMIT.intdiv(2)
+    private static final String MIXED_WIDTH_SUFFIX = "é€😀"
+    private static final String MIXED_WIDTH_NAME_AT_LIMIT =
+            "a" * (NAME_BYTE_LIMIT - MIXED_WIDTH_SUFFIX.getBytes(UTF_8).length) + MIXED_WIDTH_SUFFIX
     private static final int LARGEST_CLASSIC_ENTRY_COUNT = 65_534
     private static final LocalDateTime FIRST_DOS_TIME = LocalDateTime.of(1980, 1, 1, 0, 0, 0)
     private static final LocalDateTime LAST_DOS_TIME = LocalDateTime.of(2107, 12, 31, 23, 59, 59)
@@ -49,7 +58,8 @@ class EncryptedZipWriterAlgorithmSpec extends Specification {
         "unpaired high surrogate"        : ["report" + UNPAIRED_HIGH_SURROGATE + ".txt", UNICODE_REASON],
         "unpaired low surrogate"         : ["report" + UNPAIRED_LOW_SURROGATE + ".txt", UNICODE_REASON],
         "one ASCII byte over the limit"  : ["a" * (NAME_BYTE_LIMIT + 1), TOO_LONG_REASON],
-        "one 2-byte char over the limit" : ["é" * (TWO_BYTE_CHARS_WITHIN_LIMIT + 1), TOO_LONG_REASON]
+        "one 2-byte char over the limit" : ["é" * (TWO_BYTE_CHARS_WITHIN_LIMIT + 1), TOO_LONG_REASON],
+        "one mixed-width byte over the limit": ["a" + MIXED_WIDTH_NAME_AT_LIMIT, TOO_LONG_REASON]
     ]
 
     private static final Map<String, String> UNICODE_NAMES = [
@@ -72,21 +82,56 @@ class EncryptedZipWriterAlgorithmSpec extends Specification {
         openWriter(target, encryption, ownedSecrets)
     }
 
+    def "open with ZIP_CRYPTO refuses a #label password and writes nothing"() {
+        given:
+        def target = new RecordingOutputStream()
+        def borrowedPassword = secret(password)
+        ownedSecrets << borrowedPassword
+
+        when:
+        EncryptedZipWriter.open(target, borrowedPassword, ZIP_CRYPTO)
+
+        then:
+        def exception = thrown(EncryptedZipWriter.Refused)
+        verifyAll {
+            exception.message == ASCII_PASSWORD_MESSAGE
+            exception.isAboutPassword()
+            target.size() == 0
+            !target.closed
+        }
+
+        where:
+        label                      || password
+        "accented"                 || "café"
+        "Chinese"                  || "密码"
+        "emoji"                    || "pass😀"
+        "first char above 0x7F"    || "pass" + (char) 0x80
+        "unpaired surrogate"       || "ab" + UNPAIRED_HIGH_SURROGATE + "cd"
+    }
+
     def "add refuses a name that is #label for #encryption and writes nothing"() {
         given:
         def target = new RecordingOutputStream()
         def writer = writerTo(target, encryption)
+        byte[] payload = textContent()
+        def content = new TrackingInputStream(payload)
 
         when:
-        writer.add(name, MODIFIED, new ByteArrayInputStream(textContent()))
+        writer.add(name, MODIFIED, content)
 
         then:
-        def exception = thrown(IllegalArgumentException)
+        def exception = thrown(EncryptedZipWriter.Refused)
         verifyAll {
             exception.message == message
+            !exception.isAboutPassword()
+            content.available() == payload.length
+            !content.closed
             target.size() == 0
             !target.closed
         }
+
+        cleanup:
+        writer?.abort()
 
         where:
         [encryption, refusedName] << [ZipEncryption.values().toList(), REFUSED_NAMES.entrySet().toList()].combinations()
@@ -112,8 +157,12 @@ class EncryptedZipWriterAlgorithmSpec extends Specification {
         verifyAll {
             refusal?.message == message
             expectedSummary.count > 0
+            actualSummary.count == expectedSummary.count
             actualSummary == expectedSummary
         }
+
+        cleanup:
+        writer?.abort()
 
         where:
         [encryption, refusedName] << [ZipEncryption.values().toList(), REFUSED_NAMES.entrySet().toList()].combinations()
@@ -126,16 +175,25 @@ class EncryptedZipWriterAlgorithmSpec extends Specification {
         given:
         def target = new RecordingOutputStream()
         def writer = writerTo(target, encryption)
+        byte[] payload = textContent()
+        def content = new TrackingInputStream(payload)
 
         when:
-        writer.add(name, MODIFIED, new ByteArrayInputStream(textContent()))
+        writer.add(name, MODIFIED, content)
 
         then:
-        def exception = thrown(IllegalArgumentException)
+        def exception = thrown(EncryptedZipWriter.Refused)
         verifyAll {
             exception.message == NAME_UNICODE_MESSAGE
+            !exception.isAboutPassword()
+            content.available() == payload.length
+            !content.closed
             target.size() == 0
+            !target.closed
         }
+
+        cleanup:
+        writer?.abort()
 
         where:
         [encryption, unicodeName] << [ZipEncryption.values().toList(), UNICODE_NAMES.entrySet().toList()].combinations()
@@ -151,11 +209,28 @@ class EncryptedZipWriterAlgorithmSpec extends Specification {
         def archive = archiveOf(AES_256, PASSWORD, entries)
 
         then:
-        def actualSummary = describe(readBack(directory, archive, PASSWORD))
         def expectedSummary = describe(entries)
-        verifyAll {
-            expectedSummary.count > 0
-            actualSummary == expectedSummary
+        byte[] encodedName = name.getBytes(UTF_8)
+        if (encodedName.length > ZIP4J_NAME_BYTE_LIMIT) {
+            def actual = CentralDirectoryZipFile.builder().setByteArray(archive).setIgnoreLocalFileHeader(true).get().withCloseable { zip ->
+                def records = Collections.list(zip.getEntries())
+                [count: records.size(),
+                 exactName: records.every { Arrays.equals(it.getRawName(), encodedName) },
+                 encrypted: records.every { it.getGeneralPurposeBit().usesEncryption() }]
+            }
+            verifyAll {
+                expectedSummary.count > 0
+                actual.count == expectedSummary.count
+                actual.exactName
+                actual.encrypted
+            }
+        } else {
+            def actualSummary = describe(readBack(directory, archive, PASSWORD))
+            verifyAll {
+                expectedSummary.count > 0
+                actualSummary.count == expectedSummary.count
+                actualSummary == expectedSummary
+            }
         }
 
         where:
@@ -174,6 +249,7 @@ class EncryptedZipWriterAlgorithmSpec extends Specification {
         "valid surrogate pair"             || "😀/記録.txt"
         "ASCII bytes at the limit"         || "a" * NAME_BYTE_LIMIT
         "2-byte chars filling the limit"   || "é" * TWO_BYTE_CHARS_WITHIN_LIMIT + "a"
+        "mixed-width bytes at the limit"   || MIXED_WIDTH_NAME_AT_LIMIT
     }
 
     def "add refuses the time #modified as outside the DOS range for #encryption and writes nothing"() {
@@ -251,7 +327,7 @@ class EncryptedZipWriterAlgorithmSpec extends Specification {
         given:
         def target = new RecordingOutputStream()
         def writer = writerTo(target, ZIP_CRYPTO)
-        def names = (0..<entryCount).collect { String.format("entry-%05d", it) }
+        def names = ZipCountNames.NAMES.subList(0, entryCount)
         def sampled = [names.first(), names[entryCount.intdiv(2)], names.last()]
         def expectedSample = new LinkedHashMap<String, byte[]>()
         sampled.each { expectedSample[it] = it.getBytes(UTF_8) }
@@ -265,15 +341,23 @@ class EncryptedZipWriterAlgorithmSpec extends Specification {
 
         then:
         def archive = target.toByteArray()
-        def headers = headersOf(directory, archive)
-        def actualDigest = digestOf(headers*.fileName)
-        def actualSample = describe(readBack(directory, archive, PASSWORD, sampled))
+        def file = Files.write(directory.resolve("archive.zip"), archive)
+        def actual = new ZipFile(file.toFile(), PASSWORD.toCharArray()).withCloseable { zip ->
+            def headers = zip.fileHeaders
+            def entries = new LinkedHashMap<String, byte[]>()
+            headers.each { header ->
+                if (sampled.contains(header.fileName)) {
+                    entries[header.fileName] = zip.getInputStream(header).withCloseable { it.readAllBytes() }
+                }
+            }
+            [count: headers.size(), namesDigest: digestOf(headers*.fileName), sample: describe(entries)]
+        }
         verifyAll {
-            headers.size() == names.size()
-            actualDigest == expectedDigest
+            actual.count == names.size()
+            actual.namesDigest == expectedDigest
             hasZip64Locator(archive) == zip64
             classicEntryCount(archive) == expectedClassicCount
-            actualSample == expectedSampleSummary
+            actual.sample == expectedSampleSummary
         }
 
         where:

@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "module": ":",
+  "moduleRole": "BUILD_LOGIC",
+  "partitions": [],
+  "enabledRules": [],
+  "taskRoles": {},
+  "factBindings": {},
+  "tableBindings": {}
+}

@@ -12,6 +12,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 @ConditionalOnClass(ResponseEntityExceptionHandler.class)
 public class ApiErrorAutoConfiguration {
+    public ApiErrorAutoConfiguration() {}
 
     @Bean
     @ConditionalOnMissingBean

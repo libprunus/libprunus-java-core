@@ -13,6 +13,7 @@ import org.springframework.web.context.request.WebRequest;
  * untouched, so the Whitelabel error page renders unchanged.
  */
 public class CodeStampingErrorAttributes extends DefaultErrorAttributes {
+    public CodeStampingErrorAttributes() {}
 
     @Override
     public Map<String, @Nullable Object> getErrorAttributes(WebRequest request, ErrorAttributeOptions options) {

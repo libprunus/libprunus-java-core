@@ -53,29 +53,22 @@ final class TypeNodeBuilder {
 
     private static Optional<MethodLoggingRule> matchMethodRule(
             RegistryRouteGraph graph, String packageName, String className, String binaryName) {
-        MethodLoggingRule found = null;
-        for (MethodLoggingRule rule : graph.methodLoggingRules()) {
-            if (rule.matches(packageName, className)) {
-                if (found != null) {
-                    throw new IllegalStateException("Method owner route conflict for class " + binaryName
-                            + ": multiple MethodLoggingProfile matches (" + found.routeId() + " and " + rule.routeId()
-                            + ")");
-                }
-                found = rule;
-            }
-        }
-        return Optional.ofNullable(found);
+        return matchRule(graph.methodLoggingRules(), packageName, className, binaryName);
     }
 
     private static Optional<ToStringRule> matchToStringRule(
             RegistryRouteGraph graph, String packageName, String className, String binaryName) {
-        ToStringRule found = null;
-        for (ToStringRule rule : graph.toStringRules()) {
+        return matchRule(graph.toStringRules(), packageName, className, binaryName);
+    }
+
+    private static <R extends ProfilePredicate> Optional<R> matchRule(
+            List<R> rules, String packageName, String className, String binaryName) {
+        R found = null;
+        for (R rule : rules) {
             if (rule.matches(packageName, className)) {
                 if (found != null) {
-                    throw new IllegalStateException("ToString owner route conflict for class " + binaryName
-                            + ": multiple ToStringProfile matches (" + found.routeId() + " and " + rule.routeId()
-                            + ")");
+                    throw new IllegalStateException(rule.ownershipConflictMessage(binaryName) + " (" + found.routeId()
+                            + " and " + rule.routeId() + ")");
                 }
                 found = rule;
             }
@@ -132,7 +125,6 @@ final class TypeNodeBuilder {
         if (!Modifier.isPublic(modifiers)) {
             return false;
         }
-        // WHY: abstract/native methods have no Java body to instrument.
         if ((modifiers & (Opcodes.ACC_SYNTHETIC | Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0) {
             return false;
         }

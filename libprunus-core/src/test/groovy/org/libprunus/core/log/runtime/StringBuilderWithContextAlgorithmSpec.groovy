@@ -1,11 +1,12 @@
 package org.libprunus.core.log.runtime
 
+import static org.libprunus.core.log.runtime.fixture.BudgetContextBuilder.contextWithBudget
+
 import java.nio.CharBuffer
 import spock.lang.Specification
 
 class StringBuilderWithContextAlgorithmSpec extends Specification {
     private static final int ESCAPE_FILLED_BUDGET = 10
-    private static final int TIGHT_ARRAY_BUDGET = 4
 
     def setupSpec() {
         LogRuntimeTestSupport.resetBinding()
@@ -488,164 +489,27 @@ class StringBuilderWithContextAlgorithmSpec extends Specification {
         [budget, action] << [[0, 1, 2, 3, 7, 16], LengthAction.values().toList()].combinations()
     }
 
-    def "appendArrayTo produces empty brackets for every primitive array type when the array is empty, unbounded and under a budget that admits only the two brackets"() {
+    def "resolveRenderer for Integer renders its decimal text"() {
         given:
         def builder = new StringBuilder()
+        def context = contextWithBudget(builder, 2)
 
         when:
-        contextOf(builder, maxObjectLength, 0).appendArrayTo(array)
+        StringBuilderWithContext.resolveRenderer(Integer).render(context, Integer.valueOf(42))
 
         then:
-        builder.toString() == "[]"
-
-        where:
-        [array, maxObjectLength] << [
-            [
-                [] as boolean[],
-                [] as byte[],
-                [] as char[],
-                [] as short[],
-                [] as int[],
-                [] as long[],
-                [] as float[],
-                [] as double[],
-            ],
-            [-1, 2]
-        ].combinations()
+        builder.toString() == "42"
     }
 
-    def "appendArrayTo routes failed primitive element appends through shared truncation marker for every primitive type"() {
-        given:
-        def builder = new StringBuilder()
-
-        when:
-        contextOf(builder, TIGHT_ARRAY_BUDGET, 0).appendArrayTo(array)
-
-        then:
-        def rendered = builder.toString()
-        rendered.startsWith("[")
-        rendered.endsWith(StringBuilderWithContext.TRUNCATION_SUFFIX)
-        rendered.length() <= TIGHT_ARRAY_BUDGET
-        !rendered.contains(absentElementToken)
-
-        where:
-        [array, absentElementToken] << [
-            [[true] as boolean[], "true"],
-            [[Byte.MIN_VALUE] as byte[], "-128"],
-            [['\uD83D' as char] as char[], "\\uD83D"],
-            [[12345] as short[], "12345"],
-            [[12345] as int[], "12345"],
-            [[1234567890123456789L] as long[], "1234567890123456789"],
-            [[1.25f] as float[], "1.25"],
-            [[1.25d] as double[], "1.25"],
-        ]
-    }
-
-    def "appendArrayTo breaks loop when separator succeeds but second element append fails"() {
-        given: "budget sized to hold opening bracket, first element, separator, but not second element"
-        def builder = new StringBuilder()
-
-        when:
-        contextOf(builder, budget, 0).appendArrayTo(array)
-
-        then:
-        builder.toString().startsWith("[")
-        builder.toString().contains("...")
-
-        where:
-        [budget, array] << [
-            [10, [true, false] as boolean[]],
-            [8, [(byte) 127, (byte) 64] as byte[]],
-            [11, ['\uD83D' as char, '\uDE00' as char] as char[]],
-            [8, [(short) 1234, (short) 5678] as short[]],
-            [8, [1234, 5678] as int[]],
-            [12, [123456L, 789012L] as long[]],
-            [8, [1.5f, 2.5f] as float[]],
-            [8, [1.5d, 2.5d] as double[]],
-        ]
-    }
-
-    def "appendArrayTo cuts into the first element via shared truncation marker when prependSeparator cannot fit ', ' between elements"() {
-        given:
-        def builder = new StringBuilder()
-        def context = contextOf(builder, 5, 0)
-
-        when:
-        context.appendArrayTo([(byte) 123, (byte) 45] as byte[])
-
-        then:
-        builder.toString() == "[1..."
-        context.isTruncated()
-        !builder.toString().contains(", ")
-        !builder.toString().contains("45")
-        !builder.toString().contains("]")
-    }
-
-    def "appendArrayTo returns immediately when budget is exhausted before opening bracket"() {
-        given:
-        def builder = new StringBuilder()
-
-        when:
-        contextOf(builder, 0, 0).appendArrayTo(array)
-
-        then:
-        builder.toString() == ""
-
-        where:
-        array << [
-            [true] as boolean[],
-            [(byte) 1] as byte[],
-            ['a'] as char[],
-            [(short) 1] as short[],
-            [1] as int[],
-            [1L] as long[],
-            [1.5f] as float[],
-            [1.5d] as double[],
-        ]
-    }
-
-    def "appendArrayTo(char[]) renders consecutive surrogate elements as escaped tokens leaving no isolated surrogate char in the output"() {
-        given: "a char array containing a surrogate pair laid out as two independent code units"
-        def builder = new StringBuilder(256)
-        char[] value = ['\uD83D' as char, '\uDE00' as char] as char[]
-
-        when:
-        contextOf(builder, -1, 0).appendArrayTo(value)
-
-        then:
-        builder.toString() == "[\\uD83D, \\uDE00]"
-        builder.toString().chars().noneMatch { cp -> Character.isSurrogate((char) cp) }
-    }
-
-    def "appendArrayTo(char[]) cuts before the surrogate escape when remaining budget cannot fit the 6-char form, leaving '[...' and suppressing the closing bracket"() {
-        given: "a context with a budget that admits the opening bracket but cannot fit appendSurrogateEscape's 6-char form for the first element"
-        def builder = new StringBuilder()
-        def context = contextOf(builder, 4, 0)
-        char[] value = ['\uD83D' as char] as char[]
-
-        when:
-        context.appendArrayTo(value)
-
-        then:
-        builder.toString() == "[..."
-        context.isTruncated()
-
-        and:
-        !builder.toString().contains("\\uD83D")
-        !builder.toString().contains("]")
-        builder.toString().chars().noneMatch { cp -> Character.isSurrogate((char) cp) }
-    }
-
-    def "resolveRenderer routes every input type to its branch-specific renderer singleton, never returning null"() {
+    def "resolveRenderer selects the branch-specific singleton for each remaining renderer branch"() {
         when:
         def renderer = StringBuilderWithContext.resolveRenderer(type)
 
         then:
         renderer.is(expected)
 
-        where: "one row per resolveRenderer branch except Loggable (covered by LoggableSpec); the differing expected singletons jointly prove no branch collapses onto another"
+        where:
         type           || expected
-        Integer        || StringBuilderWithContext.EXACT_RENDERERS.get(Integer)
         String[].class || ObjectArrayRenderer.INSTANCE
         ArrayList      || CollectionRenderer.INSTANCE
         HashMap        || MapRenderer.INSTANCE
@@ -744,14 +608,5 @@ class StringBuilderWithContextAlgorithmSpec extends Specification {
         def context = new StringBuilderWithContext(builder)
         context.setMaxMessageLength(safeMaxLength(objectStartLength, maxObjectLength))
         context.appendObjectTo(value)
-    }
-
-    private static StringBuilderWithContext contextOf(
-            StringBuilder builder,
-            int maxObjectLength,
-            int objectStartLength) {
-        def context = new StringBuilderWithContext(builder)
-        context.setMaxMessageLength(safeMaxLength(objectStartLength, maxObjectLength))
-        context
     }
 }

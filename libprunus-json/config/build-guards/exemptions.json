@@ -1,0 +1,15 @@
+{
+  "module": ":libprunus-json",
+  "entries": [
+    {
+      "ruleId": "production-source-length",
+      "symbol": {
+        "kind": "PATH",
+        "canonicalKey": "src/main/java/org/libprunus/json/type/TypePlan.java"
+      },
+      "counts": {"production-file-length": 1},
+      "exceptionId": "cohesive-production-file",
+      "reason": "Defines the public nested typed-plan contract and enforces which validated values, documents and declarations belong to the same compiled system."
+    }
+  ]
+}

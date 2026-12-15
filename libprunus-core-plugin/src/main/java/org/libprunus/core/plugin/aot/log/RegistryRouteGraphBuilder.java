@@ -1,5 +1,6 @@
 package org.libprunus.core.plugin.aot.log;
 
+import java.lang.annotation.Annotation;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -13,7 +14,6 @@ import net.bytebuddy.description.enumeration.EnumerationDescription;
 import net.bytebuddy.description.method.MethodDescription;
 import net.bytebuddy.description.method.MethodList;
 import net.bytebuddy.description.type.TypeDescription;
-import net.bytebuddy.dynamic.ClassFileLocator;
 import net.bytebuddy.pool.TypePool;
 import org.libprunus.core.log.annotation.DirectToStringWhitelist;
 import org.libprunus.core.log.annotation.LogRegistry;
@@ -27,10 +27,10 @@ import org.libprunus.core.log.runtime.LogLevel;
 
 final class RegistryRouteGraphBuilder {
 
-    private static final int MIN_OBJECT_LENGTH = MaxMessageLength.MIN_VALUE;
+    private static final int MIN_MESSAGE_LENGTH = MaxMessageLength.MIN_VALUE;
     private static final int MAX_MESSAGE_LENGTH_HARD_LIMIT = MaxMessageLength.MAX_VALUE;
 
-    RegistryRouteGraph build(String registryClassName, ClassFileLocator classFileLocator, TypePool sharedTypePool) {
+    RegistryRouteGraph build(String registryClassName, TypePool sharedTypePool) {
         TypeDescription registryType = resolveType(registryClassName, sharedTypePool);
         if (!registryType.getDeclaredAnnotations().isAnnotationPresent(LogRegistry.class)) {
             throw new IllegalStateException(
@@ -45,8 +45,15 @@ final class RegistryRouteGraphBuilder {
                 MaxMessageLength.DEFAULT_VALUE);
         List<String> whitelist = resolveWhitelist(annotations.ofType(DirectToStringWhitelist.class));
         Map<String, FieldExtractorRef> fieldExtractors = resolveFieldExtractors(registryType);
-        List<MethodLoggingRule> methodRules = resolveMethodRules(annotations, fieldExtractors);
-        List<ToStringRule> toStringRules = resolveToStringRules(annotations);
+        List<MethodLoggingRule> methodRules = resolveProfileRules(
+                annotations,
+                ProfileAnnotations.METHOD,
+                (routeId, index, profile, selectors) ->
+                        methodRule(routeId, index, profile, selectors, fieldExtractors));
+        List<ToStringRule> toStringRules = resolveProfileRules(
+                annotations,
+                ProfileAnnotations.TO_STRING,
+                (routeId, index, profile, selectors) -> new ToStringRule(routeId, selectors));
         RegistryMetadata metadata = new RegistryMetadata(registryType.getName(), maxMessageLength, whitelist);
         return new RegistryRouteGraph(metadata, methodRules, toStringRules, TypeNodeBuilder::build);
     }
@@ -72,7 +79,7 @@ final class RegistryRouteGraphBuilder {
             throw new IllegalStateException("@MaxMessageLength value must be <= " + MAX_MESSAGE_LENGTH_HARD_LIMIT
                     + " on " + ownerName + ": " + value);
         }
-        return Math.max(MIN_OBJECT_LENGTH, value);
+        return Math.max(MIN_MESSAGE_LENGTH, value);
     }
 
     private static List<String> resolveWhitelist(AnnotationDescription.Loadable<DirectToStringWhitelist> annotation) {
@@ -114,7 +121,7 @@ final class RegistryRouteGraphBuilder {
         return cleaned;
     }
 
-    private static void requireMethodLoggingFieldShape(
+    private static void rejectMethodLoggingFieldShape(
             String shapeRequirement, TypeDescription registryType, MethodDescription method) {
         throw new IllegalStateException("@MethodLoggingField method " + shapeRequirement + ": " + registryType.getName()
                 + "#" + method.getName());
@@ -136,16 +143,16 @@ final class RegistryRouteGraphBuilder {
             }
             String fieldName = annotation.getValue("value").resolve(String.class);
             if (!method.isPublic()) {
-                requireMethodLoggingFieldShape("must be public", registryType, method);
+                rejectMethodLoggingFieldShape("must be public", registryType, method);
             }
             if (!method.isStatic()) {
-                requireMethodLoggingFieldShape("must be static", registryType, method);
+                rejectMethodLoggingFieldShape("must be static", registryType, method);
             }
             if (!method.getParameters().isEmpty()) {
-                requireMethodLoggingFieldShape("must have no parameters", registryType, method);
+                rejectMethodLoggingFieldShape("must have no parameters", registryType, method);
             }
             if (method.getReturnType().represents(void.class)) {
-                requireMethodLoggingFieldShape("must not return void", registryType, method);
+                rejectMethodLoggingFieldShape("must not return void", registryType, method);
             }
             if (extractors.containsKey(fieldName)) {
                 throw new IllegalStateException(
@@ -163,72 +170,51 @@ final class RegistryRouteGraphBuilder {
         return extractors;
     }
 
-    private static List<MethodLoggingRule> resolveMethodRules(
-            AnnotationList annotations, Map<String, FieldExtractorRef> allFieldExtractors) {
-        AnnotationDescription[] profileValues = collectAnnotations(
-                annotations, MethodLoggingProfile.class.getName(), MethodLoggingProfiles.class.getName());
-        if (profileValues.length == 0) {
+    private static <R> List<R> resolveProfileRules(
+            AnnotationList annotations, ProfileAnnotations profileKind, ProfileRuleFactory<R> factory) {
+        AnnotationDescription[] profiles = collectAnnotations(annotations, profileKind);
+        if (profiles.length == 0) {
             return List.of();
         }
-        ArrayList<MethodLoggingRule> rules = new ArrayList<>(profileValues.length);
-        for (int index = 0; index < profileValues.length; index++) {
-            AnnotationDescription profile = profileValues[index];
-            List<String> includePackages =
-                    filterBlankEntries(profile.getValue("includePackages").resolve(String[].class));
-            List<String> excludePackages =
-                    filterBlankEntries(profile.getValue("excludePackages").resolve(String[].class));
-            List<String> includeClassSuffixes =
-                    filterBlankEntries(profile.getValue("includeClassSuffixes").resolve(String[].class));
-            String[] fieldNames = profile.getValue("fields").resolve(String[].class);
-            List<FieldExtractorRef> extractors = resolveProfileFields(fieldNames, allFieldExtractors, index);
-            LogLevel enterLevel = LogLevel.valueOf(profile.getValue("entryLevel")
-                    .resolve(EnumerationDescription.class)
-                    .getValue());
-            LogLevel exitLevel = LogLevel.valueOf(profile.getValue("exitLevel")
-                    .resolve(EnumerationDescription.class)
-                    .getValue());
-            rules.add(new MethodLoggingRule(
-                    "method-route-" + index,
-                    includePackages,
-                    excludePackages,
-                    includeClassSuffixes,
-                    enterLevel,
-                    exitLevel,
-                    extractors));
+        ArrayList<R> rules = new ArrayList<>(profiles.length);
+        for (int index = 0; index < profiles.length; index++) {
+            AnnotationDescription profile = profiles[index];
+            ProfileSelectors selectors = new ProfileSelectors(
+                    filterBlankEntries(profile.getValue("includePackages").resolve(String[].class)),
+                    filterBlankEntries(profile.getValue("excludePackages").resolve(String[].class)),
+                    filterBlankEntries(profile.getValue("includeClassSuffixes").resolve(String[].class)));
+            rules.add(factory.create(profileKind.routePrefix + index, index, profile, selectors));
         }
         return List.copyOf(rules);
     }
 
-    private static List<ToStringRule> resolveToStringRules(AnnotationList annotations) {
-        AnnotationDescription[] profileValues =
-                collectAnnotations(annotations, ToStringProfile.class.getName(), ToStringProfiles.class.getName());
-        if (profileValues.length == 0) {
-            return List.of();
-        }
-        ArrayList<ToStringRule> rules = new ArrayList<>(profileValues.length);
-        for (int index = 0; index < profileValues.length; index++) {
-            AnnotationDescription profile = profileValues[index];
-            List<String> includePackages =
-                    filterBlankEntries(profile.getValue("includePackages").resolve(String[].class));
-            List<String> excludePackages =
-                    filterBlankEntries(profile.getValue("excludePackages").resolve(String[].class));
-            List<String> includeClassSuffixes =
-                    filterBlankEntries(profile.getValue("includeClassSuffixes").resolve(String[].class));
-            rules.add(new ToStringRule("pojo-route-" + index, includePackages, excludePackages, includeClassSuffixes));
-        }
-        return List.copyOf(rules);
+    private static MethodLoggingRule methodRule(
+            String routeId,
+            int index,
+            AnnotationDescription profile,
+            ProfileSelectors selectors,
+            Map<String, FieldExtractorRef> allFieldExtractors) {
+        String[] fieldNames = profile.getValue("fields").resolve(String[].class);
+        List<FieldExtractorRef> extractors = resolveProfileFields(fieldNames, allFieldExtractors, index);
+        LogLevel enterLevel = LogLevel.valueOf(profile.getValue("entryLevel")
+                .resolve(EnumerationDescription.class)
+                .getValue());
+        LogLevel exitLevel = LogLevel.valueOf(profile.getValue("exitLevel")
+                .resolve(EnumerationDescription.class)
+                .getValue());
+        return new MethodLoggingRule(routeId, selectors, enterLevel, exitLevel, extractors);
     }
 
     private static AnnotationDescription[] collectAnnotations(
-            AnnotationList annotations, String singleName, String containerName) {
+            AnnotationList annotations, ProfileAnnotations profileKind) {
         ArrayList<AnnotationDescription> collected = new ArrayList<>();
         for (AnnotationDescription annotation : annotations) {
             String name = annotation.getAnnotationType().asErasure().getName();
-            if (singleName.equals(name)) {
+            if (profileKind.singleName.equals(name)) {
                 collected.add(annotation);
                 continue;
             }
-            if (containerName.equals(name)) {
+            if (profileKind.containerName.equals(name)) {
                 AnnotationDescription[] nested = annotation.getValue("value").resolve(AnnotationDescription[].class);
                 Collections.addAll(collected, nested);
             }
@@ -257,5 +243,26 @@ final class RegistryRouteGraphBuilder {
             result.add(extractor);
         }
         return result;
+    }
+
+    private enum ProfileAnnotations {
+        METHOD(MethodLoggingProfile.class, MethodLoggingProfiles.class, "method-route-"),
+        TO_STRING(ToStringProfile.class, ToStringProfiles.class, "pojo-route-");
+
+        private final String singleName;
+        private final String containerName;
+        private final String routePrefix;
+
+        ProfileAnnotations(
+                Class<? extends Annotation> single, Class<? extends Annotation> container, String routePrefix) {
+            this.singleName = single.getName();
+            this.containerName = container.getName();
+            this.routePrefix = routePrefix;
+        }
+    }
+
+    @FunctionalInterface
+    private interface ProfileRuleFactory<R> {
+        R create(String routeId, int index, AnnotationDescription profile, ProfileSelectors selectors);
     }
 }

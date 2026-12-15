@@ -8,7 +8,7 @@ import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.provider.Property
 import org.gradle.testfixtures.ProjectBuilder
 import org.libprunus.core.log.annotation.LogRegistry
-import org.libprunus.core.plugin.aot.PrunusPluginConstants
+import org.libprunus.core.plugin.aot.configuration.PrunusPluginConstants
 import spock.lang.Specification
 import spock.lang.TempDir
 

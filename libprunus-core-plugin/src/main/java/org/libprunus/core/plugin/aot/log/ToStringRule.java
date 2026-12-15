@@ -1,36 +1,27 @@
 package org.libprunus.core.plugin.aot.log;
 
-import java.util.List;
-
-final class ToStringRule {
+final class ToStringRule implements ProfilePredicate {
 
     private final String routeId;
-    private final List<String> includePackages;
-    private final List<String> excludePackages;
-    private final List<String> includeClassSuffixes;
+    private final ProfileSelectors selectors;
 
-    ToStringRule(
-            String routeId,
-            List<String> includePackages,
-            List<String> excludePackages,
-            List<String> includeClassSuffixes) {
+    ToStringRule(String routeId, ProfileSelectors selectors) {
         this.routeId = routeId;
-        this.includePackages = List.copyOf(includePackages);
-        this.excludePackages = List.copyOf(excludePackages);
-        this.includeClassSuffixes = List.copyOf(includeClassSuffixes);
+        this.selectors = selectors;
     }
 
-    String routeId() {
+    @Override
+    public String routeId() {
         return routeId;
     }
 
-    boolean matches(String packageName, String className) {
-        if (!ProfilePredicate.anyPackagePrefixMatches(includePackages, packageName)) {
-            return false;
-        }
-        if (ProfilePredicate.anyPackagePrefixMatches(excludePackages, packageName)) {
-            return false;
-        }
-        return ProfilePredicate.classNameSuffixMatches(includeClassSuffixes, className);
+    @Override
+    public ProfileSelectors selectors() {
+        return selectors;
+    }
+
+    @Override
+    public String ownershipConflictMessage(String binaryName) {
+        return "ToString owner route conflict for class " + binaryName + ": multiple ToStringProfile matches";
     }
 }

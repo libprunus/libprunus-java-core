@@ -16,7 +16,7 @@ class RegistryRouteGraphBuilderAlgorithmSpec extends Specification {
         def typePool = TypePool.Default.of(locator)
 
         when:
-        def graph = new RegistryRouteGraphBuilder().build(fixtureClass.name, locator, typePool)
+        def graph = new RegistryRouteGraphBuilder().build(fixtureClass.name, typePool)
 
         then:
         graph.metadata().maxMessageLength() == expectedNormalized
@@ -38,7 +38,7 @@ class RegistryRouteGraphBuilderAlgorithmSpec extends Specification {
         def typePool = TypePool.Default.of(locator)
 
         when:
-        new RegistryRouteGraphBuilder().build(NegativeMaxLenRegistry.name, locator, typePool)
+        new RegistryRouteGraphBuilder().build(NegativeMaxLenRegistry.name, typePool)
 
         then:
         def ex = thrown(IllegalStateException)
@@ -53,7 +53,7 @@ class RegistryRouteGraphBuilderAlgorithmSpec extends Specification {
         def typePool = TypePool.Default.of(locator)
 
         when:
-        new RegistryRouteGraphBuilder().build(OverLimitMaxLenRegistry.name, locator, typePool)
+        new RegistryRouteGraphBuilder().build(OverLimitMaxLenRegistry.name, typePool)
 
         then:
         def ex = thrown(IllegalStateException)
@@ -68,11 +68,33 @@ class RegistryRouteGraphBuilderAlgorithmSpec extends Specification {
         def typePool = TypePool.Default.of(locator)
 
         when:
-        def graph = new RegistryRouteGraphBuilder().build(BlankEntriesProfileRegistry.name, locator, typePool)
+        def graph = new RegistryRouteGraphBuilder().build(BlankEntriesProfileRegistry.name, typePool)
 
         then:
-        graph.methodLoggingRules()[0].@includePackages == ["com.x", "com.y"]
-        graph.methodLoggingRules()[0].@excludePackages == []
+        graph.methodLoggingRules()[0].selectors().includePackages() == ["com.x", "com.y"]
+        graph.methodLoggingRules()[0].selectors().excludePackages() == []
+    }
+
+    def "anyPackagePrefixMatches treats an empty string prefix as a non-match so the empty entry never matches anything"() {
+        expect:
+        !ProfilePredicate.anyPackagePrefixMatches(RegistryRouteGraphBuilder."filterBlankEntries"([""] as String[]), "com.foo")
+        !ProfilePredicate.anyPackagePrefixMatches(RegistryRouteGraphBuilder."filterBlankEntries"([""] as String[]), "")
+    }
+
+    def "anyPackagePrefixMatches still finds a valid entry when an earlier empty-string entry yields no match"() {
+        expect:
+        ProfilePredicate.anyPackagePrefixMatches(RegistryRouteGraphBuilder."filterBlankEntries"(["", "com.foo"] as String[]), "com.foo")
+    }
+
+    def "classNameSuffixMatches treats an empty string suffix as a non-match so the empty entry never matches anything"() {
+        expect:
+        !ProfilePredicate.classNameSuffixMatches(RegistryRouteGraphBuilder."filterBlankEntries"([""] as String[]), "OrderService")
+        !ProfilePredicate.classNameSuffixMatches(RegistryRouteGraphBuilder."filterBlankEntries"([""] as String[]), "")
+    }
+
+    def "classNameSuffixMatches still finds a valid entry when an earlier empty-string entry yields no match"() {
+        expect:
+        ProfilePredicate.classNameSuffixMatches(RegistryRouteGraphBuilder."filterBlankEntries"(["", "Service"] as String[]), "OrderService")
     }
 
     def "build through resolveProfileFields returns empty extractor list when profile fields array is empty but the profile itself is still assembled"() {
@@ -81,7 +103,7 @@ class RegistryRouteGraphBuilderAlgorithmSpec extends Specification {
         def typePool = TypePool.Default.of(locator)
 
         when:
-        def graph = new RegistryRouteGraphBuilder().build(EmptyFieldRefsRegistry.name, locator, typePool)
+        def graph = new RegistryRouteGraphBuilder().build(EmptyFieldRefsRegistry.name, typePool)
 
         then:
         graph.methodLoggingRules().size() == 1
@@ -94,7 +116,7 @@ class RegistryRouteGraphBuilderAlgorithmSpec extends Specification {
         def typePool = TypePool.Default.of(locator)
 
         when:
-        def graph = new RegistryRouteGraphBuilder().build(EmptyWhitelistRegistry.name, locator, typePool)
+        def graph = new RegistryRouteGraphBuilder().build(EmptyWhitelistRegistry.name, typePool)
         def whitelist = graph.metadata().directToStringWhitelist()
 
         then:
@@ -113,7 +135,7 @@ class RegistryRouteGraphBuilderAlgorithmSpec extends Specification {
         def typePool = TypePool.Default.of(locator)
 
         when:
-        def graph = new RegistryRouteGraphBuilder().build(DuplicateWhitelistRegistry.name, locator, typePool)
+        def graph = new RegistryRouteGraphBuilder().build(DuplicateWhitelistRegistry.name, typePool)
 
         then:
         graph.metadata().directToStringWhitelist() == ["java.util.List", "java.util.Map", "java.util.Set"]

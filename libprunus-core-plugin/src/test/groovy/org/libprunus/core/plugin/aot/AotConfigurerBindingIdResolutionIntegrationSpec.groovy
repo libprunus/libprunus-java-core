@@ -109,7 +109,7 @@ ${modeAssignment}    }
 tasks.register('assertMainBindingIdFromResolvedCoordinates') {
     doLast {
         def actual = tasks.named('generateAotBinding').get().bindingId.get()
-        def expected = new org.libprunus.core.plugin.aot.BindingIdGenerator()
+        def expected = new org.libprunus.core.plugin.aot.binding.BindingIdGenerator()
                 .generate('org.provider', project.name, '2.0.0', project.path, 'main')
         if (actual != expected) {
             throw new GradleException('Expected bindingId ' + expected + ' but was ' + actual)

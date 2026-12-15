@@ -2,7 +2,7 @@ package org.libprunus.core.log.runtime
 
 import org.libprunus.core.log.runtime.fixture.RecoverToStringFallbackInnerFailureProbe
 import org.libprunus.core.log.runtime.fixture.StringBuilderWithContextFallbackThrowableSelectionProbe
-import org.libprunus.core.log.runtime.fixture.StringBuilderWithContextToStringOomSelectionProbe
+import org.libprunus.core.log.runtime.fixture.StringBuilderWithContextToStringOutOfMemorySelectionProbe
 import spock.lang.IgnoreIf
 import spock.lang.Specification
 
@@ -38,7 +38,7 @@ class StringBuilderWithContextFallbackThrowableSelectionIntegrationSpec extends 
                         "-Xmx32m",
                         "-cp",
                         classpath,
-                        StringBuilderWithContextToStringOomSelectionProbe.name)
+                        StringBuilderWithContextToStringOutOfMemorySelectionProbe.name)
                 .redirectErrorStream(true)
                 .start()
 
@@ -48,38 +48,38 @@ class StringBuilderWithContextFallbackThrowableSelectionIntegrationSpec extends 
 
         then:
         exitCode == 0
-        stdout.contains("TOSTRING_OOM_SELECTION_OK")
-        !stdout.contains("TOSTRING_OOM_SELECTION_FAILED")
+        stdout.contains("TO_STRING_OUT_OF_MEMORY_SELECTION_OK")
+        !stdout.contains("TO_STRING_OUT_OF_MEMORY_SELECTION_FAILED")
     }
 
     @IgnoreIf({ runtimeJavaMajor() > MAX_VERIFIED_JAVA_MAJOR })
-    def "recoverToStringFallback rethrows toString-Error suppressing the original throwable in a low-heap subprocess"() {
+    def "recoverToStringFallback propagates OutOfMemoryError when the builder count is oversized"() {
         when:
         def (exitCode, stdout) = runProbe(
                 RecoverToStringFallbackInnerFailureProbe,
                 ["--add-opens", "java.base/java.lang=ALL-UNNAMED"],
-                "inner-non-soe-error")
+                "inner-non-stack-overflow-error")
 
         then: "the corrupted toString raises OOM and that exact Error type propagates back out of recoverToStringFallback"
         exitCode == 0
-        stdout.contains("INNER_NON_SOE_ERROR_OK")
+        stdout.contains("INNER_NON_STACK_OVERFLOW_ERROR_OK")
         stdout.contains("ERROR_TYPE=java.lang.OutOfMemoryError")
-        !stdout.contains("INNER_NON_SOE_ERROR_FAILED")
+        !stdout.contains("INNER_NON_STACK_OVERFLOW_ERROR_FAILED")
     }
 
     @IgnoreIf({ runtimeJavaMajor() > MAX_VERIFIED_JAVA_MAJOR })
-    def "recoverToStringFallback returns empty fallback and still releases when builder toString throws non-Error throwable in subprocess"() {
+    def "a negative builder count logs IllegalArgumentException and raises ArrayIndexOutOfBoundsException during recovery"() {
         when:
         def (exitCode, stdout) = runProbe(
                 RecoverToStringFallbackInnerFailureProbe,
                 ["--add-opens", "java.base/java.lang=ALL-UNNAMED"],
                 "inner-non-error-throwable")
 
-        then: "the IllegalArgumentException from the corrupted toString enters the non-Error catch branch (logged by LoggingFailureReporter to the merged stream) and line 491 release runs (observed via the AIOOBE leaking from setLength(0) on the still-corrupted count)"
+        then: "the probe observes both the logged failure and the index exception"
         exitCode == 0
         stdout.contains("INNER_NON_ERROR_THROWABLE_OK")
         stdout.contains("INNER_CATCH_BRANCH_RAN=true")
-        stdout.contains("RELEASE_AIOOBE_OBSERVED=true")
+        stdout.contains("RELEASE_INDEX_FAILURE_OBSERVED=true")
         stdout.contains("libprunus logging failure at probe")
         stdout.contains("java.lang.IllegalArgumentException")
         !stdout.contains("INNER_NON_ERROR_THROWABLE_FAILED")

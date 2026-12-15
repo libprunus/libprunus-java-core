@@ -12,27 +12,7 @@ import java.lang.annotation.Target;
  *
  * <p>A profile is declared on a {@link LogRegistry} class.
  *
- * <p>Profile declaration order has no semantic meaning. If multiple {@link ToStringProfile}
- * declarations can match the same class, that is a configuration error.
- *
- * <p>For parent-package fallback with dedicated subpackage behavior, combine {@link
- * #includePackages()} with {@link #excludePackages()}: define a broad parent prefix in {@code
- * includePackages}, list excluded child prefixes in {@code excludePackages}, and define separate,
- * non-overlapping profiles for the excluded child prefixes.
- *
- * <p>A profile matches a class only when <em>all</em> conditions are true:
- *
- * <ul>
- *   <li>{@link #includePackages()} is non-empty after blank-entry removal, and the class
- *       fully-qualified name satisfies at least one package prefix rule.
- *   <li>{@link #excludePackages()} is checked after blank-entry removal, and the class
- *       fully-qualified name satisfies none of the listed package prefix rules.
- *   <li>{@link #includeClassSuffixes()} is non-empty after blank-entry removal, and the simple class
- *       name ends with at least one of the listed suffixes.
- * </ul>
- *
- * <p>If either condition produces an empty list (omitted, empty array, or all-blank entries), the
- * profile matches no classes.
+ * <p>Profiles follow the {@linkplain MethodLoggingProfile common profile selection rules}.
  *
  * <p>If no profile matches a class, no toString rewrite is applied for that class. Field-level
  * family annotations ({@link Sensitive}, {@link DoNotLog}, {@link DoLog}) on members of an
@@ -126,48 +106,23 @@ import java.lang.annotation.Target;
 public @interface ToStringProfile {
 
     /**
-     * Package name prefixes to match against the fully-qualified class name.
+     * Package name prefixes to include. See {@link MethodLoggingProfile#includePackages()}.
      *
-     * <p>A class matches if its fully-qualified name equals a prefix exactly, or starts with {@code
-     * prefix + "."}. A prefix that already ends with {@code "."} is matched as a plain starts-with
-     * check. For example, {@code "com.example"} matches {@code com.example.Foo} and {@code
-     * com.example.sub.Foo}, but not {@code com.exampleother.Foo}.
-     *
-     * <p>If omitted, empty, or all entries are blank, the profile matches no classes. Blank or
-     * empty-string entries ({@code ""}, {@code " "}) are silently discarded during configuration
-     * processing.
-     *
-     * @return package name prefixes to match
+     * @return package name prefixes to include
      */
     String[] includePackages() default {};
 
     /**
-     * Package name prefixes to exclude after {@link #includePackages()} has matched.
-     *
-     * <p>A class is excluded if its fully-qualified name equals an exclude prefix exactly, or starts
-     * with {@code excludePrefix + "."}. A prefix that already ends with {@code "."} is matched as a
-     * plain starts-with check.
-     *
-     * <p>If omitted, empty, or all entries are blank, no package exclusion is applied. Blank or
-     * empty-string entries ({@code ""}, {@code " "}) are silently discarded during configuration
-     * processing.
+     * Package name prefixes to exclude. See {@link MethodLoggingProfile#excludePackages()}.
      *
      * @return package name prefixes to exclude
      */
     String[] excludePackages() default {};
 
     /**
-     * Simple class name suffixes to match, for example {@code {"Dto", "Response"}}.
+     * Class name suffixes to include. See {@link MethodLoggingProfile#includeClassSuffixes()}.
      *
-     * <p>A class matches if its simple name ends with at least one of the listed suffixes (OR
-     * semantics within this list). This condition is combined with {@link #includePackages()} using
-     * AND: both must match for the profile to apply.
-     *
-     * <p>If omitted, empty, or all entries are blank, the profile matches no classes. Blank or
-     * empty-string entries ({@code ""}, {@code " "}) are silently discarded during configuration
-     * processing.
-     *
-     * @return simple class name suffixes to match
+     * @return class name suffixes to include
      */
     String[] includeClassSuffixes() default {};
 }

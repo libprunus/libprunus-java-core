@@ -1,0 +1,4 @@
+org.libprunus.buildguard.wiring.JavaCompilerInputAdapter
+org.libprunus.buildguard.wiring.GroovyCompilerInputAdapter
+org.libprunus.buildguard.wiring.PreWeaveClassInput
+org.libprunus.buildguard.wiring.FinalArchiveInput

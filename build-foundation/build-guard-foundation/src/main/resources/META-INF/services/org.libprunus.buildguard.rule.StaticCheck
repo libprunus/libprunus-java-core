@@ -1,0 +1,10 @@
+org.libprunus.buildguard.rule.finitevalue.ClosedBranchCheck
+org.libprunus.buildguard.rule.surface.ReleaseArtifactDataCheck
+org.libprunus.buildguard.rule.surface.ProductionFixtureReferencesCheck
+org.libprunus.buildguard.rule.surface.DeclaredClassSurface$StaticState
+org.libprunus.buildguard.rule.surface.DeclaredClassSurface$JsonEntry
+org.libprunus.buildguard.rule.surface.DeclaredClassSurface$ArraySignature
+org.libprunus.buildguard.rule.SourceStructureChecks$PositionalCount
+org.libprunus.buildguard.rule.SourceStructureChecks$AdjacentType
+org.libprunus.buildguard.rule.SourceStructureChecks$BareNull
+org.libprunus.buildguard.rule.SourceStructureChecks$TestDeterminism

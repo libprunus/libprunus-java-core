@@ -25,6 +25,6 @@ final class OpenedCompoundFile {
     }
 
     boolean encrypted() {
-        CompoundFileDirectory.encrypted(sectors, header, budget)
+        CompoundFileDirectory.inspect(sectors, header, budget).encrypted()
     }
 }

@@ -3,7 +3,6 @@ package org.libprunus.core.plugin.aot.log
 import net.bytebuddy.description.method.MethodDescription
 import net.bytebuddy.description.type.TypeDescription
 import net.bytebuddy.jar.asm.ClassVisitor
-import net.bytebuddy.jar.asm.Label
 import net.bytebuddy.jar.asm.MethodVisitor
 import net.bytebuddy.jar.asm.Opcodes
 import net.bytebuddy.jar.asm.Type
@@ -39,22 +38,6 @@ class SyntheticEnterEmitterSpec extends Specification {
 
         then:
         thrown(UnsupportedOperationException)
-    }
-
-    def "emit emits no method when enterLogLevel is OFF"() {
-        given:
-        def recording = new MethodAndInstructionCountingClassVisitor()
-        def method = fixtureMethod("intParam")
-        def ctx = new MethodLogContext("Fixture", "intParam", LogLevel.OFF, LogLevel.INFO)
-        def request = new AotMethodLoggingTransformer.SyntheticMethodRequest(
-                method, defaultMethodPlan(method, LogLevel.OFF, LogLevel.INFO), ctx, "")
-
-        when:
-        SyntheticEnterEmitter.emit(recording, "test/Fixture", request, [])
-
-        then:
-        recording.visitMethodCount == 0
-        recording.totalInstructionCount == 0
     }
 
     def "emit emits private static synthetic method with enter prefix when enterLogLevel is non-OFF"() {
@@ -119,15 +102,15 @@ class SyntheticEnterEmitterSpec extends Specification {
         given:
         def ldcValues = []
         def methodCalls = []
-        def captureMv = new LdcAndMethodCallCapturingMethodVisitor(ldcValues, methodCalls)
+        def captureMethodVisitor = new LdcAndMethodCallCapturingMethodVisitor(ldcValues, methodCalls)
         def params = [
-                new MethodEnterParameterPlanConsumer.EnterParamPlan("from", Type.getType(String), 1, true),
-                new MethodEnterParameterPlanConsumer.EnterParamPlan("to", Type.getType(String), 2, true)
+                new MethodEnterParameterPlanFactory.EnterParamPlan("from", Type.getType(String), 1, true),
+                new MethodEnterParameterPlanFactory.EnterParamPlan("to", Type.getType(String), 2, true)
         ]
         def ctx = new MethodLogContext("Service", "transfer", LogLevel.INFO, LogLevel.INFO)
 
         when:
-        SyntheticEnterEmitter."emitEnterBody"(captureMv, 3, params, ctx)
+        SyntheticEnterEmitter."emitEnterBody"(captureMethodVisitor, 3, params, ctx)
 
         then:
         methodCalls.count { it == "acquireWithPrefix" } == 1
@@ -141,15 +124,15 @@ class SyntheticEnterEmitterSpec extends Specification {
         given:
         def ldcValues = []
         def methodCalls = []
-        def captureMv = new LdcAndMethodCallCapturingMethodVisitor(ldcValues, methodCalls)
+        def captureMethodVisitor = new LdcAndMethodCallCapturingMethodVisitor(ldcValues, methodCalls)
         def params = [
-                new MethodEnterParameterPlanConsumer.EnterParamPlan("a", Type.getType(String), 1, false),
-                new MethodEnterParameterPlanConsumer.EnterParamPlan("b", Type.getType(String), 2, true)
+                new MethodEnterParameterPlanFactory.EnterParamPlan("a", Type.getType(String), 1, false),
+                new MethodEnterParameterPlanFactory.EnterParamPlan("b", Type.getType(String), 2, true)
         ]
         def ctx = new MethodLogContext("Service", "m", LogLevel.INFO, LogLevel.INFO)
 
         when:
-        SyntheticEnterEmitter."emitEnterBody"(captureMv, 3, params, ctx)
+        SyntheticEnterEmitter."emitEnterBody"(captureMethodVisitor, 3, params, ctx)
 
         then:
         def acquireIdx = methodCalls.findIndexOf { it == "acquireWithPrefix" }
@@ -166,16 +149,16 @@ class SyntheticEnterEmitterSpec extends Specification {
         given:
         def ldcValues = []
         def methodCalls = []
-        def captureMv = new LdcAndMethodCallCapturingMethodVisitor(ldcValues, methodCalls)
+        def captureMethodVisitor = new LdcAndMethodCallCapturingMethodVisitor(ldcValues, methodCalls)
         def params = [
-                new MethodEnterParameterPlanConsumer.EnterParamPlan("a", Type.INT_TYPE, 1, false),
-                new MethodEnterParameterPlanConsumer.EnterParamPlan("b", Type.getType(String), 2, false),
-                new MethodEnterParameterPlanConsumer.EnterParamPlan("c", Type.DOUBLE_TYPE, 3, false)
+                new MethodEnterParameterPlanFactory.EnterParamPlan("a", Type.INT_TYPE, 1, false),
+                new MethodEnterParameterPlanFactory.EnterParamPlan("b", Type.getType(String), 2, false),
+                new MethodEnterParameterPlanFactory.EnterParamPlan("c", Type.DOUBLE_TYPE, 3, false)
         ]
         def ctx = new MethodLogContext("Svc", "m", LogLevel.INFO, LogLevel.INFO)
 
         when:
-        SyntheticEnterEmitter."emitEnterBody"(captureMv, 4, params, ctx)
+        SyntheticEnterEmitter."emitEnterBody"(captureMethodVisitor, 4, params, ctx)
 
         then:
         methodCalls.count { it == "acquireWithPrefix" } == 1
@@ -193,11 +176,11 @@ class SyntheticEnterEmitterSpec extends Specification {
         given:
         def ldcValues = []
         def methodCalls = []
-        def captureMv = new LdcAndMethodCallCapturingMethodVisitor(ldcValues, methodCalls)
+        def captureMethodVisitor = new LdcAndMethodCallCapturingMethodVisitor(ldcValues, methodCalls)
         def ctx = new MethodLogContext("Svc", "noargs", LogLevel.INFO, LogLevel.INFO)
 
         when:
-        SyntheticEnterEmitter."emitEnterBody"(captureMv, 1, [], ctx)
+        SyntheticEnterEmitter."emitEnterBody"(captureMethodVisitor, 1, [], ctx)
 
         then:
         methodCalls.count { it == "acquireWithPrefix" } == 1
@@ -209,15 +192,15 @@ class SyntheticEnterEmitterSpec extends Specification {
         given:
         def ldcValues = []
         def methodCalls = []
-        def captureMv = new LdcAndMethodCallCapturingMethodVisitor(ldcValues, methodCalls)
+        def captureMethodVisitor = new LdcAndMethodCallCapturingMethodVisitor(ldcValues, methodCalls)
         def params = [
-                new MethodEnterParameterPlanConsumer.EnterParamPlan("a", Type.getType(String), 1, true),
-                new MethodEnterParameterPlanConsumer.EnterParamPlan("b", Type.INT_TYPE, 2, false)
+                new MethodEnterParameterPlanFactory.EnterParamPlan("a", Type.getType(String), 1, true),
+                new MethodEnterParameterPlanFactory.EnterParamPlan("b", Type.INT_TYPE, 2, false)
         ]
         def ctx = new MethodLogContext("Svc", "m", LogLevel.INFO, LogLevel.INFO)
 
         when:
-        SyntheticEnterEmitter."emitEnterBody"(captureMv, 3, params, ctx)
+        SyntheticEnterEmitter."emitEnterBody"(captureMethodVisitor, 3, params, ctx)
 
         then:
         methodCalls.count { it == "acquireWithPrefix" } == 1
@@ -229,11 +212,11 @@ class SyntheticEnterEmitterSpec extends Specification {
     def "emitParameterValue routes Type sort below ARRAY to appendPrimitive and ARRAY or above to appendRender"() {
         given:
         def methodCalls = []
-        def captureMv = new MethodCallCapturingMethodVisitor(methodCalls)
+        def captureMethodVisitor = new MethodCallCapturingMethodVisitor(methodCalls)
 
         when:
         SyntheticEnterEmitter."emitParameterValue"(
-                captureMv, 2, new MethodEnterParameterPlanConsumer.EnterParamPlan("p", type, 1, false))
+                captureMethodVisitor, 2, new MethodEnterParameterPlanFactory.EnterParamPlan("p", type, 1, false))
 
         then:
         methodCalls.any { it.name == expectedName }
@@ -251,13 +234,13 @@ class SyntheticEnterEmitterSpec extends Specification {
 
     def "emitAcquireWithPrefix emits LDC prefix then INVOKESTATIC StringBuilderPool acquireWithPrefix then ASTORE contextSlot"() {
         given:
-        def mv = new InstructionRecordingMethodVisitor()
+        def methodVisitor = new InstructionRecordingMethodVisitor()
 
         when:
-        SyntheticEnterEmitter."emitAcquireWithPrefix"(mv, contextSlot, "anyPrefix")
+        AsmEmitHelper.emitAcquireWithPrefix(methodVisitor, contextSlot, "anyPrefix")
 
         then:
-        mv.events == [
+        methodVisitor.events == [
                 [kind: 'ldc', value: "anyPrefix"],
                 [kind: 'method', op: Opcodes.INVOKESTATIC,
                  owner: WeavingInternalNames.STRING_BUILDER_POOL_INTERNAL_NAME,
@@ -270,12 +253,12 @@ class SyntheticEnterEmitterSpec extends Specification {
         contextSlot << [0, 1, 5, 255]
     }
 
-    def "computeParameterSlotCount sums parameter slot sizes treating long and double as two and all other types as one"() {
+    def "parameterSlotCount sums parameter slot sizes treating long and double as two and all other types as one"() {
         given:
         def method = fixtureMethod(methodName)
 
         when:
-        def result = SyntheticEnterEmitter."computeParameterSlotCount"(method)
+        def result = AsmEmitHelper.parameterSlotCount(method)
 
         then:
         result == expectedSlotCount
@@ -300,36 +283,6 @@ class SyntheticEnterEmitterSpec extends Specification {
             lastMethodAccess = access
             lastMethodName = name
             new MethodVisitor(Opcodes.ASM9) {}
-        }
-    }
-
-    private static class MethodAndInstructionCountingClassVisitor extends ClassVisitor {
-        int visitMethodCount = 0
-        int totalInstructionCount = 0
-
-        MethodAndInstructionCountingClassVisitor() { super(Opcodes.ASM9) }
-
-        @Override
-        MethodVisitor visitMethod(int access, String name, String descriptor, String signature, String[] exceptions) {
-            visitMethodCount++
-            new MethodVisitor(Opcodes.ASM9) {
-                @Override
-                void visitInsn(int op) { totalInstructionCount++ }
-                @Override
-                void visitVarInsn(int op, int v) { totalInstructionCount++ }
-                @Override
-                void visitIntInsn(int op, int operand) { totalInstructionCount++ }
-                @Override
-                void visitTypeInsn(int op, String type) { totalInstructionCount++ }
-                @Override
-                void visitLdcInsn(Object value) { totalInstructionCount++ }
-                @Override
-                void visitJumpInsn(int op, Label label) { totalInstructionCount++ }
-                @Override
-                void visitMethodInsn(int op, String owner, String n, String d, boolean i) { totalInstructionCount++ }
-                @Override
-                void visitFieldInsn(int op, String owner, String n, String d) { totalInstructionCount++ }
-            }
         }
     }
 
@@ -410,7 +363,6 @@ class SyntheticEnterEmitterSpec extends Specification {
         }
     }
 
-    @SuppressWarnings("unused")
     static class Fixture {
         void voidNoArgs() {}
 

@@ -25,7 +25,7 @@ class StringBuilderWithContextLengthInvariantIntegrationSpec extends Specificati
         Object deepNested = [list, map, primitiveArray, "tail"] as Object[]
         StringBuilderPool.@POOL.remove()
 
-        when: "each input is rendered through the full acquire → render → logAndRelease lifecycle"
+        when: "each input is rendered through the full acquire -> render -> logAndRelease lifecycle"
         [scalar, list, map, primitiveArray, deepNested].each { Object v ->
             def ctx = StringBuilderPool.acquire()
             ctx.setMaxMessageLength(cap)
@@ -33,10 +33,10 @@ class StringBuilderWithContextLengthInvariantIntegrationSpec extends Specificati
             ctx.logAndRelease(event)
         }
 
-        then: "every captured event payload respects the strict length cap — the project-wide invariant promised in the StringBuilderWithContext javadoc"
+        then: "every captured event payload respects the strict length cap - the project-wide invariant promised in the StringBuilderWithContext javadoc"
         lengths.every { it <= cap }
 
-        and: "every input produced exactly one event — proving each iteration actually exercised the dispatch + log path"
+        and: "every input produced exactly one event - proving each iteration actually exercised the dispatch + log path"
         lengths.size() == 5
 
         cleanup:
@@ -85,7 +85,7 @@ class StringBuilderWithContextLengthInvariantIntegrationSpec extends Specificati
         and: "every payload respected the strict length cap"
         lengths.every { it <= cap }
 
-        and: "every input produced exactly one event — proving each iteration actually exercised the dispatch + log path under the virtual thread bypass"
+        and: "every input produced exactly one event - proving each iteration actually exercised the dispatch + log path under the virtual thread bypass"
         lengths.size() == 5
 
         and: "the platform-thread pool cursor was untouched by the virtual thread acquire/release cycle"

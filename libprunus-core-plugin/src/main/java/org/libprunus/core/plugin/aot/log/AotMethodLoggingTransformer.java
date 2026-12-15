@@ -19,12 +19,15 @@ import net.bytebuddy.jar.asm.Opcodes;
 import net.bytebuddy.pool.TypePool;
 import org.jspecify.annotations.Nullable;
 import org.libprunus.core.log.runtime.LogLevel;
+import org.libprunus.core.plugin.weaving.WeaveRegistration;
 
 final class AotMethodLoggingTransformer extends AsmVisitorWrapper.AbstractBase {
 
     private final RegistryRouteGraph routeGraph;
+    private final WeaveRegistration registration;
 
-    AotMethodLoggingTransformer(RegistryRouteGraph routeGraph) {
+    AotMethodLoggingTransformer(RegistryRouteGraph routeGraph, WeaveRegistration registration) {
+        this.registration = registration;
         this.routeGraph = routeGraph;
     }
 
@@ -46,10 +49,10 @@ final class AotMethodLoggingTransformer extends AsmVisitorWrapper.AbstractBase {
         MethodLoggingRule rule = routeGraph.methodRuleFor(instrumentedType);
         Set<String> overloadedNames = MethodOverloadResolver.detectOverloadedNames(routeGraph, instrumentedType);
         return new AotMethodLoggingClassVisitor(
-                classVisitor, routeGraph, instrumentedType, rule, overloadedNames, methods);
+                classVisitor, routeGraph, instrumentedType, rule, overloadedNames, methods, registration);
     }
 
-    static String sanitizeForRecipe(String text) {
+    static String replaceControlCharacters(String text) {
         int firstBad = -1;
         for (int index = 0; index < text.length(); index++) {
             if (Character.isISOControl(text.charAt(index))) {
@@ -75,21 +78,64 @@ final class AotMethodLoggingTransformer extends AsmVisitorWrapper.AbstractBase {
             MethodLogContext context,
             String overloadSuffix) {}
 
-    record MethodLogContext(
-            String renderedClassName, String renderedMethodName, LogLevel enterLogLevel, LogLevel exitLogLevel) {}
+    static final class MethodLogContext {
+        private final String renderedClassName;
+        private final String renderedMethodName;
+        private final LogLevel enterLogLevel;
+        private final LogLevel exitLogLevel;
+        private final boolean enterEmitted;
+        private final boolean exitEmitted;
+
+        MethodLogContext(
+                String renderedClassName, String renderedMethodName, LogLevel enterLogLevel, LogLevel exitLogLevel) {
+            this.renderedClassName = renderedClassName;
+            this.renderedMethodName = renderedMethodName;
+            this.enterLogLevel = enterLogLevel;
+            this.exitLogLevel = exitLogLevel;
+            enterEmitted = emits(enterLogLevel);
+            exitEmitted = emits(exitLogLevel);
+        }
+
+        private static boolean emits(LogLevel level) {
+            return level != LogLevel.OFF;
+        }
+
+        String renderedClassName() {
+            return renderedClassName;
+        }
+
+        String renderedMethodName() {
+            return renderedMethodName;
+        }
+
+        LogLevel enterLogLevel() {
+            return enterLogLevel;
+        }
+
+        LogLevel exitLogLevel() {
+            return exitLogLevel;
+        }
+
+        boolean enterEmitted() {
+            return enterEmitted;
+        }
+
+        boolean exitEmitted() {
+            return exitEmitted;
+        }
+    }
 
     private static final class AotMethodLoggingClassVisitor extends ClassVisitor {
         private final RegistryRouteGraph routeGraph;
         private final TypeDescription instrumentedType;
+        private final String classInternalName;
         private final LogLevel enterLogLevel;
         private final LogLevel exitLogLevel;
         private final List<FieldExtractorRef> fieldExtractors;
         private final Set<String> overloadedNames;
         private final Map<String, MethodDescription> methodLookup;
+        private final WeaveRegistration registration;
         private final List<SyntheticMethodRequest> syntheticRequests = new ArrayList<>();
-
-        @SuppressWarnings("NullAway") // assigned in ASM visit() before any visitMethod/visitEnd use
-        private String classInternalName;
 
         private AotMethodLoggingClassVisitor(
                 ClassVisitor delegate,
@@ -97,25 +143,23 @@ final class AotMethodLoggingTransformer extends AsmVisitorWrapper.AbstractBase {
                 TypeDescription instrumentedType,
                 MethodLoggingRule rule,
                 Set<String> overloadedNames,
-                MethodList<?> methods) {
+                MethodList<?> methods,
+                WeaveRegistration registration) {
+
             super(Opcodes.ASM9, delegate);
+            this.registration = registration;
             this.routeGraph = routeGraph;
             this.instrumentedType = instrumentedType;
+            this.classInternalName = instrumentedType.getInternalName();
             this.enterLogLevel = rule.entryLevel();
             this.exitLogLevel = rule.exitLevel();
             this.fieldExtractors = rule.fieldExtractors();
             this.overloadedNames = overloadedNames;
             this.methodLookup = new HashMap<>();
-            for (MethodDescription md : methods) {
-                methodLookup.put(md.getInternalName() + md.getDescriptor(), md);
+            for (MethodDescription methodDescription : methods) {
+                methodLookup.put(
+                        methodDescription.getInternalName() + methodDescription.getDescriptor(), methodDescription);
             }
-        }
-
-        @Override
-        public void visit(
-                int version, int access, String name, String signature, String superName, String[] interfaces) {
-            this.classInternalName = name;
-            super.visit(version, access, name, signature, superName, interfaces);
         }
 
         @Override
@@ -134,8 +178,8 @@ final class AotMethodLoggingTransformer extends AsmVisitorWrapper.AbstractBase {
                 return delegate;
             }
             MethodLogContext context = new MethodLogContext(
-                    sanitizeForRecipe(routeGraph.declaringClassSimpleNameFor(method)),
-                    sanitizeForRecipe(method.getName()),
+                    replaceControlCharacters(routeGraph.declaringClassSimpleNameFor(method)),
+                    replaceControlCharacters(method.getName()),
                     enterLogLevel,
                     exitLogLevel);
             String overloadSuffix = overloadedNames.contains(method.getInternalName())
@@ -143,15 +187,10 @@ final class AotMethodLoggingTransformer extends AsmVisitorWrapper.AbstractBase {
                     : "";
             ClassPlanAssembler.MethodPlan methodPlan =
                     ClassPlanAssembler.assembleFromRouteGraph(method, methodNode, enterLogLevel, exitLogLevel);
-            syntheticRequests.add(new SyntheticMethodRequest(method, methodPlan, context, overloadSuffix));
-            return new LightweightInjectionVisitor(
-                    delegate,
-                    method,
-                    classInternalName,
-                    enterLogLevel,
-                    exitLogLevel,
-                    overloadSuffix,
-                    methodPlan.returnIgnored());
+            var request = new SyntheticMethodRequest(method, methodPlan, context, overloadSuffix);
+            syntheticRequests.add(request);
+            MethodLoggingInsertions.register(registration, classInternalName, request);
+            return delegate;
         }
 
         @Override
@@ -160,10 +199,10 @@ final class AotMethodLoggingTransformer extends AsmVisitorWrapper.AbstractBase {
                 SyntheticMethodEmitter.emitEnrichMethod(cv, fieldExtractors);
             }
             for (SyntheticMethodRequest request : syntheticRequests) {
-                if (request.context().enterLogLevel() != LogLevel.OFF) {
+                if (request.context().enterEmitted()) {
                     SyntheticEnterEmitter.emit(cv, classInternalName, request, fieldExtractors);
                 }
-                if (request.context().exitLogLevel() != LogLevel.OFF) {
+                if (request.context().exitEmitted()) {
                     SyntheticExitEmitter.emit(cv, classInternalName, request, fieldExtractors);
                 }
             }

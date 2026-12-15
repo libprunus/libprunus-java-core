@@ -5,24 +5,46 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.zip.ZipException;
-import org.libprunus.core.plugin.aot.PrunusPluginConstants;
-import org.libprunus.core.plugin.aot.util.BoundedInputStream;
-import org.libprunus.core.plugin.aot.util.ResourceLimitExceededException;
+import org.libprunus.buildguard.archive.ArchiveFormatViews;
+import org.libprunus.core.plugin.aot.configuration.PrunusPluginConstants;
+import org.libprunus.core.plugin.aot.io.BoundedInputStream;
+import org.libprunus.core.plugin.aot.io.ResourceLimitExceededException;
 
-final class WhitelistResourceReader {
+public final class WhitelistResourceReader {
 
     static final long MAX_WHITELIST_RESOURCE_BYTES = 1024L * 1024L;
     static final int MAX_WHITELIST_LINE_LENGTH = 8192;
 
     private WhitelistResourceReader() {
         throw new UnsupportedOperationException();
+    }
+
+    public static boolean matches(ArchiveFormatViews.Archive archive, Path expected) throws IOException {
+        int limit = Math.toIntExact(MAX_WHITELIST_RESOURCE_BYTES);
+        var content = archive.read(PrunusPluginConstants.WHITELIST_RESOURCE_PATH, limit);
+        try (var input = Files.newInputStream(expected)) {
+            return content.equals(java.nio.ByteBuffer.wrap(input.readNBytes(content.remaining() + 1)));
+        }
+    }
+
+    public static Set<String> packaged(ArchiveFormatViews.Archive archive) throws IOException {
+        String path = PrunusPluginConstants.WHITELIST_RESOURCE_PATH;
+        var bytes = archive.read(path, Math.toIntExact(MAX_WHITELIST_RESOURCE_BYTES));
+        var text = StandardCharsets.UTF_8.newDecoder().decode(bytes);
+        var names = new LinkedHashSet<String>();
+        try (var reader = new BufferedReader(new StringReader(text.toString()))) {
+            readLines(reader, names, path);
+        }
+        return names;
     }
 
     static void readFrom(File entry, Set<String> target) {

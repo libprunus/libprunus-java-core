@@ -3,20 +3,58 @@ package org.libprunus.crypto.zip
 import static java.nio.charset.StandardCharsets.UTF_8
 import static org.libprunus.crypto.zip.ZipEncryption.AES_256
 import static org.libprunus.crypto.zip.ZipEncryption.ZIP_CRYPTO
+import static org.libprunus.crypto.zip.ZipWriterRule.*
 import static org.libprunus.crypto.zip.fixture.ZipArchives.*
 import static org.libprunus.crypto.zip.fixture.ZipRaw.*
 import static org.libprunus.crypto.zip.fixture.ZipTestValues.*
 
 import java.nio.file.Path
+import java.util.logging.Level
 import net.lingala.zip4j.exception.ZipException
 import org.libprunus.crypto.SecretText
+import org.libprunus.crypto.zip.fixture.FailingInputStream
 import org.libprunus.crypto.zip.fixture.HesitatingInputStream
+import org.libprunus.crypto.zip.fixture.JulRefusalLog
 import org.libprunus.crypto.zip.fixture.RecordingOutputStream
 import org.libprunus.crypto.zip.fixture.TrackingInputStream
+import spock.lang.ResourceLock
 import spock.lang.Specification
 import spock.lang.TempDir
 
 class EncryptedZipWriterSpec extends Specification {
+
+    private static final String PRIOR_NAME = "first.txt"
+    private static final Map<ZipWriterRule, String> OPTIONAL_NAME_REFUSALS = [
+        (UNIQUE_ENTRY_NAMES): PRIOR_NAME,
+        (NO_CONTROL_CHARACTERS): "entry\u0085.txt",
+        (NO_DOT_SEGMENTS): "folder/../entry.txt"
+    ]
+
+    private enum RefusedWriterState {
+        CLOSED(CLOSED_MESSAGE), FAILED(FAILED_MESSAGE)
+
+        final String reason
+
+        RefusedWriterState(String reason) {
+            this.reason = reason
+        }
+
+        @Override
+        String toString() {
+            name().toLowerCase(Locale.ROOT)
+        }
+    }
+
+    private enum AesOpen {
+        DEFAULT_RULES, EXPLICIT_RULES
+
+        EncryptedZipWriter open(OutputStream target, SecretText password) {
+            return switch (this) {
+                case DEFAULT_RULES -> EncryptedZipWriter.open(target, password, AES_256)
+                case EXPLICIT_RULES -> EncryptedZipWriter.open(target, password, AES_256, Set.of())
+            }
+        }
+    }
 
     @TempDir
     Path directory
@@ -73,29 +111,6 @@ class EncryptedZipWriterSpec extends Specification {
         encryption << ZipEncryption.values()
     }
 
-    def "open with ZIP_CRYPTO refuses a #label password and writes nothing"() {
-        given:
-        def target = new RecordingOutputStream()
-
-        when:
-        EncryptedZipWriter.open(target, borrowed(password), ZIP_CRYPTO)
-
-        then:
-        def exception = thrown(IllegalArgumentException)
-        verifyAll {
-            exception.message == ASCII_PASSWORD_MESSAGE
-            target.size() == 0
-        }
-
-        where:
-        label                      || password
-        "accented"                 || "café"
-        "Chinese"                  || "密码"
-        "emoji"                    || "pass😀"
-        "first char above 0x7F"    || "pass" + (char) 0x80
-        "unpaired surrogate"       || "ab" + UNPAIRED_HIGH_SURROGATE + "cd"
-    }
-
     def "open with ZIP_CRYPTO accepts the highest ASCII character in the password and the entries read back"() {
         given:
         def passwordWithDelete = "pass" + (char) 0x7F + "word"
@@ -113,42 +128,62 @@ class EncryptedZipWriterSpec extends Specification {
         }
     }
 
-    def "open with AES_256 refuses a password with #label and writes nothing"() {
+    def "open with AES_256 refuses a password with #label and writes nothing under #entryPoint"() {
         given:
         def target = new RecordingOutputStream()
+        def borrowedPassword = borrowed(password)
 
         when:
-        EncryptedZipWriter.open(target, borrowed(password), AES_256)
+        def writer = entryPoint.open(target, borrowedPassword)
 
         then:
-        def exception = thrown(IllegalArgumentException)
+        def exception = thrown(EncryptedZipWriter.Refused)
         verifyAll {
             exception.message == PASSWORD_UNICODE_MESSAGE
+            exception.isAboutPassword()
             target.size() == 0
+            !target.closed
         }
 
+        cleanup:
+        writer?.abort()
+
         where:
-        label                       || password
-        "an unpaired high surrogate" || "ab" + UNPAIRED_HIGH_SURROGATE + "cd"
-        "an unpaired low surrogate"  || "ab" + UNPAIRED_LOW_SURROGATE + "cd"
-        "a reversed surrogate pair"  || "ab" + UNPAIRED_LOW_SURROGATE + UNPAIRED_HIGH_SURROGATE + "cd"
-        "a trailing high surrogate"  || "abcd" + UNPAIRED_HIGH_SURROGATE
+        [entryPoint, example] << [AesOpen.values().toList(), [
+            ["an unpaired high surrogate", "ab" + UNPAIRED_HIGH_SURROGATE + "cd"],
+            ["an unpaired low surrogate", "ab" + UNPAIRED_LOW_SURROGATE + "cd"],
+            ["a reversed surrogate pair", "ab" + UNPAIRED_LOW_SURROGATE + UNPAIRED_HIGH_SURROGATE + "cd"],
+            ["a trailing high surrogate", "abcd" + UNPAIRED_HIGH_SURROGATE]
+        ]].combinations()
+        label = example[0]
+        password = example[1]
     }
 
-    def "open with AES_256 accepts a password with a valid surrogate pair and the entries read back"() {
+    def "open with AES_256 accepts a password with a valid surrogate pair and the entries read back under #entryPoint"() {
         given:
-        def entries = [(sampleEntries().keySet().first()): textContent()]
+        def target = new RecordingOutputStream()
+        def password = borrowed(PASSWORD_WITH_SURROGATE_PAIR)
+        def entries = ["notes.txt": textContent()]
 
         when:
-        def archive = archiveOf(AES_256, PASSWORD_WITH_SURROGATE_PAIR, entries)
+        def writer = entryPoint.open(target, password)
+        writer.add("notes.txt", MODIFIED, new ByteArrayInputStream(entries["notes.txt"]))
+        writer.close()
 
         then:
-        def actualSummary = describe(readBack(directory, archive, PASSWORD_WITH_SURROGATE_PAIR))
+        def actualSummary = describe(readBack(directory, target.toByteArray(), PASSWORD_WITH_SURROGATE_PAIR))
         def expectedSummary = describe(entries)
         verifyAll {
             expectedSummary.count > 0
+            actualSummary.count == expectedSummary.count
             actualSummary == expectedSummary
         }
+
+        cleanup:
+        writer?.abort()
+
+        where:
+        entryPoint << AesOpen.values()
     }
 
     def "add round trips #encryption entries with exact names and contents including an empty one and a UTF-8 name"() {
@@ -258,6 +293,42 @@ class EncryptedZipWriterSpec extends Specification {
         }
     }
 
+    def "add with only #selection selected writes a #other entry and consumes its content"() {
+        given:
+        def target = new RecordingOutputStream()
+        def writer = EncryptedZipWriter.open(target, borrowed(PASSWORD), ZIP_CRYPTO, Set.of(selection))
+        writer.add(PRIOR_NAME, MODIFIED, new ByteArrayInputStream(textContent()))
+        def content = new TrackingInputStream(textContent())
+        def previousSize = target.size()
+
+        when:
+        writer.add(OPTIONAL_NAME_REFUSALS[other], MODIFIED, content)
+        writer.close()
+
+        then:
+        verifyAll {
+            content.available() == 0
+            !content.closed
+            target.size() > previousSize
+            classicEntryCount(target.toByteArray()) == 2
+        }
+
+        cleanup:
+        writer?.close()
+
+        where:
+        selection             | other
+        NO_CONTROL_CHARACTERS | UNIQUE_ENTRY_NAMES
+        NO_DOT_SEGMENTS       | UNIQUE_ENTRY_NAMES
+        NONEMPTY_PASSWORD     | UNIQUE_ENTRY_NAMES
+        UNIQUE_ENTRY_NAMES    | NO_CONTROL_CHARACTERS
+        NO_DOT_SEGMENTS       | NO_CONTROL_CHARACTERS
+        NONEMPTY_PASSWORD     | NO_CONTROL_CHARACTERS
+        UNIQUE_ENTRY_NAMES    | NO_DOT_SEGMENTS
+        NO_CONTROL_CHARACTERS | NO_DOT_SEGMENTS
+        NONEMPTY_PASSWORD     | NO_DOT_SEGMENTS
+    }
+
     def "add leaves the content stream open and reads it to its end"() {
         given:
         def content = new TrackingInputStream(textContent())
@@ -322,6 +393,46 @@ class EncryptedZipWriterSpec extends Specification {
 
         where:
         encryption << ZipEncryption.values()
+    }
+
+    @ResourceLock("org.libprunus.crypto.zip")
+    def "add on a #state writer leaves content and output untouched and emits one redacted debug event"() {
+        given:
+        def target = new RecordingOutputStream()
+        def writer = writerTo(target, ZIP_CRYPTO)
+        switch (state) {
+            case RefusedWriterState.CLOSED:
+                writer.close()
+                break
+            case RefusedWriterState.FAILED:
+                def failingContent = new FailingInputStream(new IOException(CONTENT_FAILURE_MESSAGE))
+                assert failAdd(writer, failingContent) instanceof IOException
+                break
+        }
+        int writtenBefore = target.size()
+        def payload = textContent()
+        def content = new TrackingInputStream(payload)
+        def refusalLog = new JulRefusalLog()
+
+        when:
+        writer.add("late.txt", MODIFIED, content)
+
+        then:
+        def refusal = thrown(IllegalStateException)
+        verifyAll {
+            refusal.message == state.reason
+            target.size() == writtenBefore
+            content.available() == payload.length
+            !content.closed
+            refusalLog.events() == [[Level.FINE, "ZIP write refused: rule=writer-state operation=add", null]]
+        }
+
+        cleanup:
+        refusalLog?.close()
+        writer?.close()
+
+        where:
+        state << RefusedWriterState.values()
     }
 
     def "close without entries writes only the classic end record, closes the target and yields a valid empty zip"() {

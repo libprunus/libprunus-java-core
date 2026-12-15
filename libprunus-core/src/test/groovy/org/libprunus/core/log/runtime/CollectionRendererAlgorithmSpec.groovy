@@ -14,13 +14,7 @@ class CollectionRendererAlgorithmSpec extends Specification {
         ctx
     }
 
-    /**
-     * Shared budget → expected-element-consumption-count grid for the renderRandomAccessList and
-     * renderIterator loop-rejection feature methods. Both private paths consume their backing
-     * collection through the same three rejection points (zero-budget reject on first append, gap<2
-     * separator reject after element 0 fits, and mid-loop second-element appendObjectTo triggering
-     * truncation), so the loop-rejection invariant is captured exactly once here.
-     */
+    /** Budget to element-consumption grid shared by the random-access and iterator loop-rejection features. */
     private static final List<List<Integer>> LOOP_REJECTION_GRID = [
             [0, 1],
             [1, 1],
@@ -40,7 +34,7 @@ class CollectionRendererAlgorithmSpec extends Specification {
         noExceptionThrown()
         !builder.toString().contains("item")
 
-        where: "Cartesian product of reject-context types × collection type variants is exhausted"
+        where: "Cartesian product of reject-context types x collection type variants is exhausted"
         [ctxSetup, collection] << (
             [
                 [
@@ -182,9 +176,9 @@ class CollectionRendererAlgorithmSpec extends Specification {
     def "render with normal context propagates OutOfMemoryError thrown during collection processing without swallowing"() {
         given: "an unlimited budget context and a collection whose isEmpty throws OutOfMemoryError"
         def ctx = freshContext(Integer.MAX_VALUE)
-        def oomError = new OutOfMemoryError("OOM in collection processing")
+        def outOfMemoryError = new OutOfMemoryError("OOM in collection processing")
         def col = new AbstractCollection<String>() {
-            @Override boolean isEmpty() { throw oomError }
+            @Override boolean isEmpty() { throw outOfMemoryError }
             @Override Iterator<String> iterator() { Collections.emptyIterator() }
             @Override int size() { return 1 }
         }
@@ -192,9 +186,9 @@ class CollectionRendererAlgorithmSpec extends Specification {
         when: "render is called with the OOM-throwing collection"
         CollectionRenderer.INSTANCE.render(ctx, col)
 
-        then: "OutOfMemoryError propagates unchanged — same instance, not wrapped — and only the pre-throw open bracket is written"
+        then: "OutOfMemoryError propagates unchanged - same instance, not wrapped - and only the pre-throw open bracket is written"
         def ex = thrown(OutOfMemoryError)
-        ex.is(oomError)
+        ex.is(outOfMemoryError)
         ctx.builder.toString() == "["
     }
 
@@ -248,10 +242,10 @@ class CollectionRendererAlgorithmSpec extends Specification {
         and: "every rejection branch latches truncated state via triggerTruncationBase"
         ctx.isTruncated()
 
-        and: "no closing bracket is silently committed under any rejection branch — renderRandomAccessList never appends ']' itself"
+        and: "no closing bracket is silently committed under any rejection branch - renderRandomAccessList never appends ']' itself"
         !ctx.builder.toString().endsWith("]")
 
-        where: "shared LOOP_REJECTION_GRID pins each rejection point: budget=0 → first appendObjectTo rejected; budget=1 → prependSeparator rejected when gap<2; budget=3 → second appendObjectTo triggers truncation"
+        where: "shared LOOP_REJECTION_GRID pins each rejection point: budget=0 -> first appendObjectTo rejected; budget=1 -> prependSeparator rejected when gap<2; budget=3 -> second appendObjectTo triggers truncation"
         [budget, expectedCalls] << LOOP_REJECTION_GRID
     }
 
@@ -272,10 +266,10 @@ class CollectionRendererAlgorithmSpec extends Specification {
         when:
         CollectionRenderer.renderRandomAccessList(ctx, list)
 
-        then: "get was called exactly once — only for index 0; the for-loop body was never entered after the short-circuit"
+        then: "get was called exactly once - only for index 0; the for-loop body was never entered after the short-circuit"
         getCallCount == 1
 
-        and: "the context latched truncated — proving the rejection signal that fired the short-circuit was the appendObjectTo-side cap, not a silent return"
+        and: "the context latched truncated - proving the rejection signal that fired the short-circuit was the appendObjectTo-side cap, not a silent return"
         ctx.isTruncated()
     }
 
@@ -296,10 +290,10 @@ class CollectionRendererAlgorithmSpec extends Specification {
         when:
         CollectionRenderer.renderRandomAccessList(ctx, list)
 
-        then: "exactly one get(int) call was issued — the single element was read once and the for-loop body was never entered"
+        then: "exactly one get(int) call was issued - the single element was read once and the for-loop body was never entered"
         getCalls == 1
 
-        and: "the rendered output is the single element verbatim — proving the single-element happy path emits exactly that element"
+        and: "the rendered output is the single element verbatim - proving the single-element happy path emits exactly that element"
         ctx.builder.toString() == "only"
     }
 
@@ -351,10 +345,10 @@ class CollectionRendererAlgorithmSpec extends Specification {
         when:
         CollectionRenderer.renderIterator(ctx, iter)
 
-        then: "exactly one next() call was issued — the while-loop body was never entered"
+        then: "exactly one next() call was issued - the while-loop body was never entered"
         nextCalls == 1
 
-        and: "the iterator was probed exactly twice: once before the first append and once at the top of the while-loop — the second probe returned false and broke out"
+        and: "the iterator was probed exactly twice: once before the first append and once at the top of the while-loop - the second probe returned false and broke out"
         hasNextCalls == 2
 
         and: "the output is the single element verbatim"
@@ -381,7 +375,7 @@ class CollectionRendererAlgorithmSpec extends Specification {
         then:
         nextCallCount == expectedCalls
 
-        where: "shared LOOP_REJECTION_GRID pins each rejection point — same semantics as the renderRandomAccessList twin: budget=0 → first appendObjectTo rejected; budget=1 → prependSeparator rejected when gap<2; budget=3 → second appendObjectTo triggers truncation"
+        where: "shared LOOP_REJECTION_GRID pins each rejection point - same semantics as the renderRandomAccessList twin: budget=0 -> first appendObjectTo rejected; budget=1 -> prependSeparator rejected when gap<2; budget=3 -> second appendObjectTo triggers truncation"
         [budget, expectedCalls] << LOOP_REJECTION_GRID
     }
 }

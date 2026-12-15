@@ -2,7 +2,7 @@ package org.libprunus.core.plugin.aot.log;
 
 import net.bytebuddy.description.annotation.AnnotationDescription;
 import net.bytebuddy.description.annotation.AnnotationList;
-import org.libprunus.core.plugin.aot.PrunusPluginConstants;
+import org.libprunus.core.plugin.aot.configuration.PrunusPluginConstants;
 
 final class FamilyDetector {
 

@@ -2,8 +2,8 @@ package org.libprunus.core.plugin.aot.log.contract
 
 import org.gradle.testkit.runner.BuildResult
 import org.gradle.testkit.runner.GradleRunner
-import org.libprunus.core.plugin.testutil.IntegrationTestRepo
-import org.libprunus.core.plugin.testutil.SampleDependencyVersions
+import org.libprunus.core.plugin.aot.fixture.IntegrationTestRepo
+import org.libprunus.core.plugin.fixture.SampleDependencyVersions
 
 final class ContractProjectHarness {
 
@@ -22,9 +22,9 @@ final class ContractProjectHarness {
 '''
     private static final List<String> DEFAULT_FIXTURE_RESOURCE_DIRS = [
             '/contract/fixtures',
-            '/contract/fixtures-inheritance3',
+            '/contract/fixtures-three-level-inheritance',
     ]
-    private static final List<String> DEFAULT_DTO_FQCNS = [
+    private static final List<String> DEFAULT_DATA_TRANSFER_CLASS_NAMES = [
             'contract.AccessAndAnnotationMatrixDto',
             'contract.AccessAndAnnotationMatrixRecordDto',
             'contract.ClassSensitiveAccessAndAnnotationMatrixDto',
@@ -37,72 +37,72 @@ final class ContractProjectHarness {
             'contract.ExtendedClassSensitiveAccessAndAnnotationMatrixDto',
             'contract.ExtendedClassDoNotLogAccessAndAnnotationMatrixDto',
             'contract.ExtendedClassDoLogAccessAndAnnotationMatrixDto',
-            'contract.Inh3CPlainFromPPlainGpPlainSubject',
-            'contract.Inh3CPlainFromPPlainGpSensitiveSubject',
-            'contract.Inh3CPlainFromPPlainGpDoNotLogSubject',
-            'contract.Inh3CPlainFromPPlainGpDoLogSubject',
-            'contract.Inh3CPlainFromPSensitiveGpPlainSubject',
-            'contract.Inh3CPlainFromPSensitiveGpSensitiveSubject',
-            'contract.Inh3CPlainFromPSensitiveGpDoNotLogSubject',
-            'contract.Inh3CPlainFromPSensitiveGpDoLogSubject',
-            'contract.Inh3CPlainFromPDoNotLogGpPlainSubject',
-            'contract.Inh3CPlainFromPDoNotLogGpSensitiveSubject',
-            'contract.Inh3CPlainFromPDoNotLogGpDoNotLogSubject',
-            'contract.Inh3CPlainFromPDoNotLogGpDoLogSubject',
-            'contract.Inh3CPlainFromPDoLogGpPlainSubject',
-            'contract.Inh3CPlainFromPDoLogGpSensitiveSubject',
-            'contract.Inh3CPlainFromPDoLogGpDoNotLogSubject',
-            'contract.Inh3CPlainFromPDoLogGpDoLogSubject',
-            'contract.Inh3CSensitiveFromPPlainGpPlainSubject',
-            'contract.Inh3CSensitiveFromPPlainGpSensitiveSubject',
-            'contract.Inh3CSensitiveFromPPlainGpDoNotLogSubject',
-            'contract.Inh3CSensitiveFromPPlainGpDoLogSubject',
-            'contract.Inh3CSensitiveFromPSensitiveGpPlainSubject',
-            'contract.Inh3CSensitiveFromPSensitiveGpSensitiveSubject',
-            'contract.Inh3CSensitiveFromPSensitiveGpDoNotLogSubject',
-            'contract.Inh3CSensitiveFromPSensitiveGpDoLogSubject',
-            'contract.Inh3CSensitiveFromPDoNotLogGpPlainSubject',
-            'contract.Inh3CSensitiveFromPDoNotLogGpSensitiveSubject',
-            'contract.Inh3CSensitiveFromPDoNotLogGpDoNotLogSubject',
-            'contract.Inh3CSensitiveFromPDoNotLogGpDoLogSubject',
-            'contract.Inh3CSensitiveFromPDoLogGpPlainSubject',
-            'contract.Inh3CSensitiveFromPDoLogGpSensitiveSubject',
-            'contract.Inh3CSensitiveFromPDoLogGpDoNotLogSubject',
-            'contract.Inh3CSensitiveFromPDoLogGpDoLogSubject',
-            'contract.Inh3CDoNotLogFromPPlainGpPlainSubject',
-            'contract.Inh3CDoNotLogFromPPlainGpSensitiveSubject',
-            'contract.Inh3CDoNotLogFromPPlainGpDoNotLogSubject',
-            'contract.Inh3CDoNotLogFromPPlainGpDoLogSubject',
-            'contract.Inh3CDoNotLogFromPSensitiveGpPlainSubject',
-            'contract.Inh3CDoNotLogFromPSensitiveGpSensitiveSubject',
-            'contract.Inh3CDoNotLogFromPSensitiveGpDoNotLogSubject',
-            'contract.Inh3CDoNotLogFromPSensitiveGpDoLogSubject',
-            'contract.Inh3CDoNotLogFromPDoNotLogGpPlainSubject',
-            'contract.Inh3CDoNotLogFromPDoNotLogGpSensitiveSubject',
-            'contract.Inh3CDoNotLogFromPDoNotLogGpDoNotLogSubject',
-            'contract.Inh3CDoNotLogFromPDoNotLogGpDoLogSubject',
-            'contract.Inh3CDoNotLogFromPDoLogGpPlainSubject',
-            'contract.Inh3CDoNotLogFromPDoLogGpSensitiveSubject',
-            'contract.Inh3CDoNotLogFromPDoLogGpDoNotLogSubject',
-            'contract.Inh3CDoNotLogFromPDoLogGpDoLogSubject',
-            'contract.Inh3CDoLogFromPPlainGpPlainSubject',
-            'contract.Inh3CDoLogFromPPlainGpSensitiveSubject',
-            'contract.Inh3CDoLogFromPPlainGpDoNotLogSubject',
-            'contract.Inh3CDoLogFromPPlainGpDoLogSubject',
-            'contract.Inh3CDoLogFromPSensitiveGpPlainSubject',
-            'contract.Inh3CDoLogFromPSensitiveGpSensitiveSubject',
-            'contract.Inh3CDoLogFromPSensitiveGpDoNotLogSubject',
-            'contract.Inh3CDoLogFromPSensitiveGpDoLogSubject',
-            'contract.Inh3CDoLogFromPDoNotLogGpPlainSubject',
-            'contract.Inh3CDoLogFromPDoNotLogGpSensitiveSubject',
-            'contract.Inh3CDoLogFromPDoNotLogGpDoNotLogSubject',
-            'contract.Inh3CDoLogFromPDoNotLogGpDoLogSubject',
-            'contract.Inh3CDoLogFromPDoLogGpPlainSubject',
-            'contract.Inh3CDoLogFromPDoLogGpSensitiveSubject',
-            'contract.Inh3CDoLogFromPDoLogGpDoNotLogSubject',
-            'contract.Inh3CDoLogFromPDoLogGpDoLogSubject',
+            'contract.ThreeLevelChildPlainFromParentPlainGrandparentPlainSubject',
+            'contract.ThreeLevelChildPlainFromParentPlainGrandparentSensitiveSubject',
+            'contract.ThreeLevelChildPlainFromParentPlainGrandparentDoNotLogSubject',
+            'contract.ThreeLevelChildPlainFromParentPlainGrandparentDoLogSubject',
+            'contract.ThreeLevelChildPlainFromParentSensitiveGrandparentPlainSubject',
+            'contract.ThreeLevelChildPlainFromParentSensitiveGrandparentSensitiveSubject',
+            'contract.ThreeLevelChildPlainFromParentSensitiveGrandparentDoNotLogSubject',
+            'contract.ThreeLevelChildPlainFromParentSensitiveGrandparentDoLogSubject',
+            'contract.ThreeLevelChildPlainFromParentDoNotLogGrandparentPlainSubject',
+            'contract.ThreeLevelChildPlainFromParentDoNotLogGrandparentSensitiveSubject',
+            'contract.ThreeLevelChildPlainFromParentDoNotLogGrandparentDoNotLogSubject',
+            'contract.ThreeLevelChildPlainFromParentDoNotLogGrandparentDoLogSubject',
+            'contract.ThreeLevelChildPlainFromParentDoLogGrandparentPlainSubject',
+            'contract.ThreeLevelChildPlainFromParentDoLogGrandparentSensitiveSubject',
+            'contract.ThreeLevelChildPlainFromParentDoLogGrandparentDoNotLogSubject',
+            'contract.ThreeLevelChildPlainFromParentDoLogGrandparentDoLogSubject',
+            'contract.ThreeLevelChildSensitiveFromParentPlainGrandparentPlainSubject',
+            'contract.ThreeLevelChildSensitiveFromParentPlainGrandparentSensitiveSubject',
+            'contract.ThreeLevelChildSensitiveFromParentPlainGrandparentDoNotLogSubject',
+            'contract.ThreeLevelChildSensitiveFromParentPlainGrandparentDoLogSubject',
+            'contract.ThreeLevelChildSensitiveFromParentSensitiveGrandparentPlainSubject',
+            'contract.ThreeLevelChildSensitiveFromParentSensitiveGrandparentSensitiveSubject',
+            'contract.ThreeLevelChildSensitiveFromParentSensitiveGrandparentDoNotLogSubject',
+            'contract.ThreeLevelChildSensitiveFromParentSensitiveGrandparentDoLogSubject',
+            'contract.ThreeLevelChildSensitiveFromParentDoNotLogGrandparentPlainSubject',
+            'contract.ThreeLevelChildSensitiveFromParentDoNotLogGrandparentSensitiveSubject',
+            'contract.ThreeLevelChildSensitiveFromParentDoNotLogGrandparentDoNotLogSubject',
+            'contract.ThreeLevelChildSensitiveFromParentDoNotLogGrandparentDoLogSubject',
+            'contract.ThreeLevelChildSensitiveFromParentDoLogGrandparentPlainSubject',
+            'contract.ThreeLevelChildSensitiveFromParentDoLogGrandparentSensitiveSubject',
+            'contract.ThreeLevelChildSensitiveFromParentDoLogGrandparentDoNotLogSubject',
+            'contract.ThreeLevelChildSensitiveFromParentDoLogGrandparentDoLogSubject',
+            'contract.ThreeLevelChildDoNotLogFromParentPlainGrandparentPlainSubject',
+            'contract.ThreeLevelChildDoNotLogFromParentPlainGrandparentSensitiveSubject',
+            'contract.ThreeLevelChildDoNotLogFromParentPlainGrandparentDoNotLogSubject',
+            'contract.ThreeLevelChildDoNotLogFromParentPlainGrandparentDoLogSubject',
+            'contract.ThreeLevelChildDoNotLogFromParentSensitiveGrandparentPlainSubject',
+            'contract.ThreeLevelChildDoNotLogFromParentSensitiveGrandparentSensitiveSubject',
+            'contract.ThreeLevelChildDoNotLogFromParentSensitiveGrandparentDoNotLogSubject',
+            'contract.ThreeLevelChildDoNotLogFromParentSensitiveGrandparentDoLogSubject',
+            'contract.ThreeLevelChildDoNotLogFromParentDoNotLogGrandparentPlainSubject',
+            'contract.ThreeLevelChildDoNotLogFromParentDoNotLogGrandparentSensitiveSubject',
+            'contract.ThreeLevelChildDoNotLogFromParentDoNotLogGrandparentDoNotLogSubject',
+            'contract.ThreeLevelChildDoNotLogFromParentDoNotLogGrandparentDoLogSubject',
+            'contract.ThreeLevelChildDoNotLogFromParentDoLogGrandparentPlainSubject',
+            'contract.ThreeLevelChildDoNotLogFromParentDoLogGrandparentSensitiveSubject',
+            'contract.ThreeLevelChildDoNotLogFromParentDoLogGrandparentDoNotLogSubject',
+            'contract.ThreeLevelChildDoNotLogFromParentDoLogGrandparentDoLogSubject',
+            'contract.ThreeLevelChildDoLogFromParentPlainGrandparentPlainSubject',
+            'contract.ThreeLevelChildDoLogFromParentPlainGrandparentSensitiveSubject',
+            'contract.ThreeLevelChildDoLogFromParentPlainGrandparentDoNotLogSubject',
+            'contract.ThreeLevelChildDoLogFromParentPlainGrandparentDoLogSubject',
+            'contract.ThreeLevelChildDoLogFromParentSensitiveGrandparentPlainSubject',
+            'contract.ThreeLevelChildDoLogFromParentSensitiveGrandparentSensitiveSubject',
+            'contract.ThreeLevelChildDoLogFromParentSensitiveGrandparentDoNotLogSubject',
+            'contract.ThreeLevelChildDoLogFromParentSensitiveGrandparentDoLogSubject',
+            'contract.ThreeLevelChildDoLogFromParentDoNotLogGrandparentPlainSubject',
+            'contract.ThreeLevelChildDoLogFromParentDoNotLogGrandparentSensitiveSubject',
+            'contract.ThreeLevelChildDoLogFromParentDoNotLogGrandparentDoNotLogSubject',
+            'contract.ThreeLevelChildDoLogFromParentDoNotLogGrandparentDoLogSubject',
+            'contract.ThreeLevelChildDoLogFromParentDoLogGrandparentPlainSubject',
+            'contract.ThreeLevelChildDoLogFromParentDoLogGrandparentSensitiveSubject',
+            'contract.ThreeLevelChildDoLogFromParentDoLogGrandparentDoNotLogSubject',
+            'contract.ThreeLevelChildDoLogFromParentDoLogGrandparentDoLogSubject',
     ]
-    private static final List<String> DEFAULT_SERVICE_FQCNS = [
+    private static final List<String> DEFAULT_SERVICE_CLASS_NAMES = [
             'contract.CallsiteAccessMatrixService',
             'contract.ClassSensitiveCallsiteAccessMatrixService',
             'contract.ClassDoNotLogCallsiteAccessMatrixService',
@@ -111,104 +111,104 @@ final class ContractProjectHarness {
             'contract.ExtendedClassSensitiveCallsiteAccessMatrixService',
             'contract.ExtendedClassDoNotLogCallsiteAccessMatrixService',
             'contract.ExtendedClassDoLogCallsiteAccessMatrixService',
-            'contract.Inh3CPlainFromPPlainGpPlainSubject',
-            'contract.Inh3CPlainFromPPlainGpSensitiveSubject',
-            'contract.Inh3CPlainFromPPlainGpDoNotLogSubject',
-            'contract.Inh3CPlainFromPPlainGpDoLogSubject',
-            'contract.Inh3CPlainFromPSensitiveGpPlainSubject',
-            'contract.Inh3CPlainFromPSensitiveGpSensitiveSubject',
-            'contract.Inh3CPlainFromPSensitiveGpDoNotLogSubject',
-            'contract.Inh3CPlainFromPSensitiveGpDoLogSubject',
-            'contract.Inh3CPlainFromPDoNotLogGpPlainSubject',
-            'contract.Inh3CPlainFromPDoNotLogGpSensitiveSubject',
-            'contract.Inh3CPlainFromPDoNotLogGpDoNotLogSubject',
-            'contract.Inh3CPlainFromPDoNotLogGpDoLogSubject',
-            'contract.Inh3CPlainFromPDoLogGpPlainSubject',
-            'contract.Inh3CPlainFromPDoLogGpSensitiveSubject',
-            'contract.Inh3CPlainFromPDoLogGpDoNotLogSubject',
-            'contract.Inh3CPlainFromPDoLogGpDoLogSubject',
-            'contract.Inh3CSensitiveFromPPlainGpPlainSubject',
-            'contract.Inh3CSensitiveFromPPlainGpSensitiveSubject',
-            'contract.Inh3CSensitiveFromPPlainGpDoNotLogSubject',
-            'contract.Inh3CSensitiveFromPPlainGpDoLogSubject',
-            'contract.Inh3CSensitiveFromPSensitiveGpPlainSubject',
-            'contract.Inh3CSensitiveFromPSensitiveGpSensitiveSubject',
-            'contract.Inh3CSensitiveFromPSensitiveGpDoNotLogSubject',
-            'contract.Inh3CSensitiveFromPSensitiveGpDoLogSubject',
-            'contract.Inh3CSensitiveFromPDoNotLogGpPlainSubject',
-            'contract.Inh3CSensitiveFromPDoNotLogGpSensitiveSubject',
-            'contract.Inh3CSensitiveFromPDoNotLogGpDoNotLogSubject',
-            'contract.Inh3CSensitiveFromPDoNotLogGpDoLogSubject',
-            'contract.Inh3CSensitiveFromPDoLogGpPlainSubject',
-            'contract.Inh3CSensitiveFromPDoLogGpSensitiveSubject',
-            'contract.Inh3CSensitiveFromPDoLogGpDoNotLogSubject',
-            'contract.Inh3CSensitiveFromPDoLogGpDoLogSubject',
-            'contract.Inh3CDoNotLogFromPPlainGpPlainSubject',
-            'contract.Inh3CDoNotLogFromPPlainGpSensitiveSubject',
-            'contract.Inh3CDoNotLogFromPPlainGpDoNotLogSubject',
-            'contract.Inh3CDoNotLogFromPPlainGpDoLogSubject',
-            'contract.Inh3CDoNotLogFromPSensitiveGpPlainSubject',
-            'contract.Inh3CDoNotLogFromPSensitiveGpSensitiveSubject',
-            'contract.Inh3CDoNotLogFromPSensitiveGpDoNotLogSubject',
-            'contract.Inh3CDoNotLogFromPSensitiveGpDoLogSubject',
-            'contract.Inh3CDoNotLogFromPDoNotLogGpPlainSubject',
-            'contract.Inh3CDoNotLogFromPDoNotLogGpSensitiveSubject',
-            'contract.Inh3CDoNotLogFromPDoNotLogGpDoNotLogSubject',
-            'contract.Inh3CDoNotLogFromPDoNotLogGpDoLogSubject',
-            'contract.Inh3CDoNotLogFromPDoLogGpPlainSubject',
-            'contract.Inh3CDoNotLogFromPDoLogGpSensitiveSubject',
-            'contract.Inh3CDoNotLogFromPDoLogGpDoNotLogSubject',
-            'contract.Inh3CDoNotLogFromPDoLogGpDoLogSubject',
-            'contract.Inh3CDoLogFromPPlainGpPlainSubject',
-            'contract.Inh3CDoLogFromPPlainGpSensitiveSubject',
-            'contract.Inh3CDoLogFromPPlainGpDoNotLogSubject',
-            'contract.Inh3CDoLogFromPPlainGpDoLogSubject',
-            'contract.Inh3CDoLogFromPSensitiveGpPlainSubject',
-            'contract.Inh3CDoLogFromPSensitiveGpSensitiveSubject',
-            'contract.Inh3CDoLogFromPSensitiveGpDoNotLogSubject',
-            'contract.Inh3CDoLogFromPSensitiveGpDoLogSubject',
-            'contract.Inh3CDoLogFromPDoNotLogGpPlainSubject',
-            'contract.Inh3CDoLogFromPDoNotLogGpSensitiveSubject',
-            'contract.Inh3CDoLogFromPDoNotLogGpDoNotLogSubject',
-            'contract.Inh3CDoLogFromPDoNotLogGpDoLogSubject',
-            'contract.Inh3CDoLogFromPDoLogGpPlainSubject',
-            'contract.Inh3CDoLogFromPDoLogGpSensitiveSubject',
-            'contract.Inh3CDoLogFromPDoLogGpDoNotLogSubject',
-            'contract.Inh3CDoLogFromPDoLogGpDoLogSubject',
+            'contract.ThreeLevelChildPlainFromParentPlainGrandparentPlainSubject',
+            'contract.ThreeLevelChildPlainFromParentPlainGrandparentSensitiveSubject',
+            'contract.ThreeLevelChildPlainFromParentPlainGrandparentDoNotLogSubject',
+            'contract.ThreeLevelChildPlainFromParentPlainGrandparentDoLogSubject',
+            'contract.ThreeLevelChildPlainFromParentSensitiveGrandparentPlainSubject',
+            'contract.ThreeLevelChildPlainFromParentSensitiveGrandparentSensitiveSubject',
+            'contract.ThreeLevelChildPlainFromParentSensitiveGrandparentDoNotLogSubject',
+            'contract.ThreeLevelChildPlainFromParentSensitiveGrandparentDoLogSubject',
+            'contract.ThreeLevelChildPlainFromParentDoNotLogGrandparentPlainSubject',
+            'contract.ThreeLevelChildPlainFromParentDoNotLogGrandparentSensitiveSubject',
+            'contract.ThreeLevelChildPlainFromParentDoNotLogGrandparentDoNotLogSubject',
+            'contract.ThreeLevelChildPlainFromParentDoNotLogGrandparentDoLogSubject',
+            'contract.ThreeLevelChildPlainFromParentDoLogGrandparentPlainSubject',
+            'contract.ThreeLevelChildPlainFromParentDoLogGrandparentSensitiveSubject',
+            'contract.ThreeLevelChildPlainFromParentDoLogGrandparentDoNotLogSubject',
+            'contract.ThreeLevelChildPlainFromParentDoLogGrandparentDoLogSubject',
+            'contract.ThreeLevelChildSensitiveFromParentPlainGrandparentPlainSubject',
+            'contract.ThreeLevelChildSensitiveFromParentPlainGrandparentSensitiveSubject',
+            'contract.ThreeLevelChildSensitiveFromParentPlainGrandparentDoNotLogSubject',
+            'contract.ThreeLevelChildSensitiveFromParentPlainGrandparentDoLogSubject',
+            'contract.ThreeLevelChildSensitiveFromParentSensitiveGrandparentPlainSubject',
+            'contract.ThreeLevelChildSensitiveFromParentSensitiveGrandparentSensitiveSubject',
+            'contract.ThreeLevelChildSensitiveFromParentSensitiveGrandparentDoNotLogSubject',
+            'contract.ThreeLevelChildSensitiveFromParentSensitiveGrandparentDoLogSubject',
+            'contract.ThreeLevelChildSensitiveFromParentDoNotLogGrandparentPlainSubject',
+            'contract.ThreeLevelChildSensitiveFromParentDoNotLogGrandparentSensitiveSubject',
+            'contract.ThreeLevelChildSensitiveFromParentDoNotLogGrandparentDoNotLogSubject',
+            'contract.ThreeLevelChildSensitiveFromParentDoNotLogGrandparentDoLogSubject',
+            'contract.ThreeLevelChildSensitiveFromParentDoLogGrandparentPlainSubject',
+            'contract.ThreeLevelChildSensitiveFromParentDoLogGrandparentSensitiveSubject',
+            'contract.ThreeLevelChildSensitiveFromParentDoLogGrandparentDoNotLogSubject',
+            'contract.ThreeLevelChildSensitiveFromParentDoLogGrandparentDoLogSubject',
+            'contract.ThreeLevelChildDoNotLogFromParentPlainGrandparentPlainSubject',
+            'contract.ThreeLevelChildDoNotLogFromParentPlainGrandparentSensitiveSubject',
+            'contract.ThreeLevelChildDoNotLogFromParentPlainGrandparentDoNotLogSubject',
+            'contract.ThreeLevelChildDoNotLogFromParentPlainGrandparentDoLogSubject',
+            'contract.ThreeLevelChildDoNotLogFromParentSensitiveGrandparentPlainSubject',
+            'contract.ThreeLevelChildDoNotLogFromParentSensitiveGrandparentSensitiveSubject',
+            'contract.ThreeLevelChildDoNotLogFromParentSensitiveGrandparentDoNotLogSubject',
+            'contract.ThreeLevelChildDoNotLogFromParentSensitiveGrandparentDoLogSubject',
+            'contract.ThreeLevelChildDoNotLogFromParentDoNotLogGrandparentPlainSubject',
+            'contract.ThreeLevelChildDoNotLogFromParentDoNotLogGrandparentSensitiveSubject',
+            'contract.ThreeLevelChildDoNotLogFromParentDoNotLogGrandparentDoNotLogSubject',
+            'contract.ThreeLevelChildDoNotLogFromParentDoNotLogGrandparentDoLogSubject',
+            'contract.ThreeLevelChildDoNotLogFromParentDoLogGrandparentPlainSubject',
+            'contract.ThreeLevelChildDoNotLogFromParentDoLogGrandparentSensitiveSubject',
+            'contract.ThreeLevelChildDoNotLogFromParentDoLogGrandparentDoNotLogSubject',
+            'contract.ThreeLevelChildDoNotLogFromParentDoLogGrandparentDoLogSubject',
+            'contract.ThreeLevelChildDoLogFromParentPlainGrandparentPlainSubject',
+            'contract.ThreeLevelChildDoLogFromParentPlainGrandparentSensitiveSubject',
+            'contract.ThreeLevelChildDoLogFromParentPlainGrandparentDoNotLogSubject',
+            'contract.ThreeLevelChildDoLogFromParentPlainGrandparentDoLogSubject',
+            'contract.ThreeLevelChildDoLogFromParentSensitiveGrandparentPlainSubject',
+            'contract.ThreeLevelChildDoLogFromParentSensitiveGrandparentSensitiveSubject',
+            'contract.ThreeLevelChildDoLogFromParentSensitiveGrandparentDoNotLogSubject',
+            'contract.ThreeLevelChildDoLogFromParentSensitiveGrandparentDoLogSubject',
+            'contract.ThreeLevelChildDoLogFromParentDoNotLogGrandparentPlainSubject',
+            'contract.ThreeLevelChildDoLogFromParentDoNotLogGrandparentSensitiveSubject',
+            'contract.ThreeLevelChildDoLogFromParentDoNotLogGrandparentDoNotLogSubject',
+            'contract.ThreeLevelChildDoLogFromParentDoNotLogGrandparentDoLogSubject',
+            'contract.ThreeLevelChildDoLogFromParentDoLogGrandparentPlainSubject',
+            'contract.ThreeLevelChildDoLogFromParentDoLogGrandparentSensitiveSubject',
+            'contract.ThreeLevelChildDoLogFromParentDoLogGrandparentDoNotLogSubject',
+            'contract.ThreeLevelChildDoLogFromParentDoLogGrandparentDoLogSubject',
     ]
 
     static void writeBaseProject(File projectDir) {
-        writeProject(projectDir, DEFAULT_DTO_FQCNS, DEFAULT_SERVICE_FQCNS,
+        writeProject(projectDir, DEFAULT_DATA_TRANSFER_CLASS_NAMES, DEFAULT_SERVICE_CLASS_NAMES,
                 DEFAULT_FIXTURE_RESOURCE_DIRS, DEFAULT_LOG_REGISTRY_CLASS,
                 DEFAULT_LOGBACK_XML, false)
     }
 
     static void writeBaseProjectWithFixtures(File projectDir,
-                                             List<String> dtoFqcns,
-                                             List<String> serviceFqcns,
+                                             List<String> dataTransferClassNames,
+                                             List<String> serviceClassNames,
                                              List<String> fixtureResourceDirs) {
-        writeProject(projectDir, dtoFqcns, serviceFqcns,
+        writeProject(projectDir, dataTransferClassNames, serviceClassNames,
                 fixtureResourceDirs, DEFAULT_LOG_REGISTRY_CLASS,
                 DEFAULT_LOGBACK_XML, false)
     }
 
     static void writeBaseProjectWithMultiPackageFixtures(File projectDir,
-                                                        List<String> dtoFqcns,
-                                                        List<String> serviceFqcns,
+                                                        List<String> dataTransferClassNames,
+                                                        List<String> serviceClassNames,
                                                         List<String> fixtureResourceDirs,
                                                         String logRegistryClass) {
-        writeProject(projectDir, dtoFqcns, serviceFqcns,
+        writeProject(projectDir, dataTransferClassNames, serviceClassNames,
                 fixtureResourceDirs, logRegistryClass,
                 DEFAULT_LOGBACK_XML, true)
     }
 
     static void writeBaseProjectWithFixturesAndCustomLogback(File projectDir,
-                                                            List<String> dtoFqcns,
-                                                            List<String> serviceFqcns,
+                                                            List<String> dataTransferClassNames,
+                                                            List<String> serviceClassNames,
                                                             List<String> fixtureResourceDirs,
                                                             String logRegistryClass,
                                                             String logbackXml) {
-        writeProject(projectDir, dtoFqcns, serviceFqcns,
+        writeProject(projectDir, dataTransferClassNames, serviceClassNames,
                 fixtureResourceDirs, logRegistryClass,
                 logbackXml, false)
     }
@@ -230,20 +230,20 @@ final class ContractProjectHarness {
     }
 
     private static void writeProject(File projectDir,
-                                     List<String> dtoFqcns,
-                                     List<String> serviceFqcns,
+                                     List<String> dataTransferClassNames,
+                                     List<String> serviceClassNames,
                                      List<String> fixtureResourceDirs,
                                      String logRegistryClass,
                                      String logbackXml,
                                      boolean multiPackage) {
-        def escapedRepo = IntegrationTestRepo.escapedPath()
         def version = IntegrationTestRepo.CORE_VERSION
 
         new File(projectDir, 'settings.gradle').text = """
 rootProject.name = 'sample-app'
 """.stripIndent()
 
-        new File(projectDir, 'build.gradle').text = renderBuildGradle(escapedRepo, version, dtoFqcns, serviceFqcns, logRegistryClass)
+        new File(projectDir, 'build.gradle').text = renderBuildGradle(
+                version, dataTransferClassNames, serviceClassNames, logRegistryClass)
 
         if (multiPackage) {
             writeMultiPackageFixtures(projectDir, fixtureResourceDirs)
@@ -256,13 +256,12 @@ rootProject.name = 'sample-app'
         new File(resourcesDir, 'logback.xml').text = logbackXml
     }
 
-    private static String renderBuildGradle(String escapedRepo,
-                                            String version,
-                                            List<String> dtoFqcns,
-                                            List<String> serviceFqcns,
+    private static String renderBuildGradle(String version,
+                                            List<String> dataTransferClassNames,
+                                            List<String> serviceClassNames,
                                             String logRegistryClass) {
-        def dtoFqcnsLiteral = dtoFqcns.collect { "'${it}'" }.join(', ')
-        def serviceFqcnsLiteral = serviceFqcns.collect { "'${it}'" }.join(', ')
+        def dataTransferClassNamesLiteral = dataTransferClassNames.collect { "'${it}'" }.join(', ')
+        def serviceClassNamesLiteral = serviceClassNames.collect { "'${it}'" }.join(', ')
         """
 plugins {
     id 'org.libprunus.libprunus-core-plugin'
@@ -276,7 +275,7 @@ prunus {
 }
 
 repositories {
-    maven { url '${escapedRepo}'; metadataSources { artifact() } }
+${IntegrationTestRepo.repositoryBlock(4)}
     mavenCentral()
 }
 
@@ -292,8 +291,8 @@ tasks.withType(JavaCompile).configureEach {
 
 def mainClassesDir = layout.buildDirectory.dir('classes/java/main')
 def mainRuntimeClasspath = sourceSets.main.runtimeClasspath
-def dtoFqcns = [${dtoFqcnsLiteral}]
-def serviceFqcns = [${serviceFqcnsLiteral}]
+def dataTransferClassNames = [${dataTransferClassNamesLiteral}]
+def serviceClassNames = [${serviceClassNamesLiteral}]
 
 tasks.register('captureContractResults') {
     dependsOn tasks.named('classes')
@@ -305,14 +304,12 @@ tasks.register('captureContractResults') {
         resultsDir.mkdirs()
         def loggableType = loader.loadClass('org.libprunus.core.log.runtime.Loggable')
         def logRuntime = loader.loadClass('org.libprunus.core.log.runtime.LogRuntime')
-        def maxLenField = logRuntime.getDeclaredField('boundMaxMessageLength')
-        maxLenField.setAccessible(true)
-        maxLenField.setInt(null, 4096)
+        logRuntime.@boundMaxMessageLength = 4096
 
-        dtoFqcns.each { String fqcn ->
-            def simpleName = fqcn.substring(fqcn.lastIndexOf('.') + 1)
+        dataTransferClassNames.each { String fullyQualifiedClassName ->
+            def simpleName = fullyQualifiedClassName.substring(fullyQualifiedClassName.lastIndexOf('.') + 1)
             try {
-                def cls = loader.loadClass(fqcn)
+                def cls = loader.loadClass(fullyQualifiedClassName)
                 def instance = cls.getDeclaredConstructor().newInstance()
                 new File(resultsDir, "\${simpleName}.tostring.txt").write(instance.toString(), 'UTF-8')
                 new File(resultsDir, "\${simpleName}.loggable.txt").write(String.valueOf(loggableType.isAssignableFrom(cls)), 'UTF-8')
@@ -321,10 +318,10 @@ tasks.register('captureContractResults') {
             }
         }
 
-        serviceFqcns.each { String fqcn ->
-            def simpleName = fqcn.substring(fqcn.lastIndexOf('.') + 1)
+        serviceClassNames.each { String fullyQualifiedClassName ->
+            def simpleName = fullyQualifiedClassName.substring(fullyQualifiedClassName.lastIndexOf('.') + 1)
             try {
-                def cls = loader.loadClass(fqcn)
+                def cls = loader.loadClass(fullyQualifiedClassName)
                 def callsite = cls.getMethod('invokeAll')
                 String captured = (String) callsite.invoke(null)
                 new File(resultsDir, "\${simpleName}.callsite.txt").write(captured, 'UTF-8')

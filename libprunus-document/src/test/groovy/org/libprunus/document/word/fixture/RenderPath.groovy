@@ -2,8 +2,8 @@ package org.libprunus.document.word.fixture
 
 import org.libprunus.document.template.TemplateValues
 import org.libprunus.document.word.WordDocuments
-import org.libprunus.document.word.WordLimits
-import org.libprunus.document.word.WordTemplates
+import org.libprunus.document.word.inspection.WordLimits
+import org.libprunus.document.word.template.WordTemplates
 
 enum RenderPath {
     FILL,

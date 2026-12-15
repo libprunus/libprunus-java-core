@@ -1,6 +1,6 @@
 # Logging
 
-libprunus rewrites application bytecode at build time so that two related concerns — **method entry/exit logging** and **POJO `toString()` rendering** — are handled by inlined, generated call sites instead of reflection or AOP proxies. Both concerns are configured by annotations on a single `@LogRegistry` class.
+libprunus rewrites application bytecode at build time so that two related concerns, **method entry/exit logging** and **POJO `toString()` rendering**, are handled by inlined, generated call sites instead of reflection or AOP proxies. Both concerns are configured by annotations on a single `@LogRegistry` class.
 
 This document covers:
 
@@ -40,7 +40,7 @@ Setting `enabled = true` without a non-blank `logRegistryClass` fails at configu
 
 ## 2. The registry class
 
-A registry is any type annotated with `@LogRegistry` — a declaration site whose annotations drive routing and rendering for the entire project.
+A registry is any type annotated with `@LogRegistry`, a declaration site whose annotations drive routing and rendering for the entire project.
 
 ```java
 package com.example;
@@ -65,7 +65,7 @@ A few categories are filtered out even when their declaring class matches a prof
 
 - Constructors, static methods, and abstract/native/bridge/synthetic methods.
 - `Object`-inherited methods (`toString`, `equals`, `hashCode`, `wait`, `notify`, ...), even when overridden on a matched class.
-- Anything annotated `@AutomatedProcessingIgnore` — on the class (excludes every method) or on a single method. The annotation is declared-only: it does not propagate to subclasses or overrides.
+- Anything annotated `@AutomatedProcessingIgnore`: on the class (excludes every method) or on a single method. The annotation is declared-only: it does not propagate to subclasses or overrides.
 
 The annotation is `@Repeatable` (container: `@MethodLoggingProfiles`), so multiple profiles can live on the same registry class without an explicit wrapper.
 
@@ -157,7 +157,7 @@ Field names referenced by `fields` must exist as declared `@MethodLoggingField` 
 
 Contextual fields are attached to each event as SLF4J **key-value pairs** (via `LoggingEventBuilder.addKeyValue`), *not* concatenated into the message. This matters for text output: **Spring Boot's default console/file pattern has no `%kvp`, so these fields are silently dropped from plain-text logs.** Structured JSON is unaffected.
 
-**Text — `libprunus-spring` opt-in fragments.** Two logback include fragments restate Spring Boot's default pattern with `%kvp` added (covering both console and file). Include one *after* `defaults.xml` and *before* the official appenders:
+**Text: `libprunus-spring` opt-in fragments.** Two logback include fragments restate Spring Boot's default pattern with `%kvp` added (covering both console and file). Include one *after* `defaults.xml` and *before* the official appenders:
 
 | Fragment (`org/libprunus/spring/logging/logback/…`) | Renders fields |
 | --- | --- |
@@ -179,10 +179,10 @@ Contextual fields are attached to each event as SLF4J **key-value pairs** (via `
 A field then renders as `name="value"` on the entry line:
 
 ```
-… : |> [ENTER] OrderController.place(id=42) userId="u-1001" traceId="abc123"
+… : |> [ENTER] OrderController.place(id=42) userId="example-user-000" traceId="abc123"
 ```
 
-**Structured JSON — no pattern changes.** With `logging.structured.format.console=ecs` (or `gelf` / `logstash`), Spring Boot emits JSON and includes `addKeyValue` pairs automatically — no fragment or `%kvp` needed. Recommended for production.
+**Structured JSON, no pattern changes.** With `logging.structured.format.console=ecs` (or `gelf` / `logstash`), Spring Boot emits JSON and includes `addKeyValue` pairs automatically; no fragment or `%kvp` needed. Recommended for production.
 
 ```yaml
 logging:
@@ -205,16 +205,16 @@ logging:
 
 Matching semantics, blank-entry handling, and the no-overlap rule are identical to `@MethodLoggingProfile`. Classes that match no `@ToStringProfile` are not rewritten.
 
-The rendered output uses the simple class name as prefix: `User{id=1, name=...}`.
+The rendered output places the fields in parentheses after the binary class name without its package, as in `User(id=1, name=...)`. Nested classes retain the enclosing name, as in `Outer$Inner(a=1)`.
 
 ### Direct `toString()` whitelist
 
-Only fields whose value type is in the effective whitelist may call their original `toString()` during rendering. All other values fall back to a structural rendering (class name plus identity) so a misbehaving `toString()` cannot blow up a log line.
+Specialized renderers take precedence for values such as arrays, collections and maps. For remaining values, the renderer calls `toString()` directly on `Number` instances without consulting the whitelist. It also calls `toString()` on other whitelisted types. Unmatched values render as the class name and identity hash.
 
 The effective whitelist is the union of two layers:
 
-1. **Framework-reserved built-ins** — always honored regardless of user configuration. The reserved set is exposed as `DirectToStringWhitelist.CORE_BUILTIN` and contains nine entries: `CharSequence`, `Number`, `Boolean`, `Character`, `Enum`, `TemporalAccessor`, `UUID`, `Date`, `Class`.
-2. **User-declared additions** — optional types listed via `@DirectToStringWhitelist` on the registry. If the annotation is omitted, the effective whitelist is exactly the reserved set above; you do not need to re-list those nine entries.
+1. **Framework-reserved built-ins**: always honored regardless of user configuration. See `DirectToStringWhitelist.CORE_BUILTIN` for the reserved set.
+2. **User-declared additions**: optional types listed via `@DirectToStringWhitelist` on the registry. A registry without the annotation contributes no additional types. The generated application binding merges the reserved set, application additions and library whitelists.
 
 Declare additional types on the registry like this:
 
@@ -225,7 +225,7 @@ Declare additional types on the registry like this:
 })
 ```
 
-Matching is hierarchy-aware: `toString()` is allowed if the value's concrete type, any superclass, or any interface matches an entry in the effective whitelist.
+A whitelist entry matches the concrete type, any superclass or any implemented interface.
 
 ---
 
@@ -238,13 +238,13 @@ Matching is hierarchy-aware: `toString()` is allowed if the value's concrete typ
 Value rules:
 
 - Negative: fails compilation.
-- `0`–`15`: accepted, normalized to `16`.
+- `0`-`15`: accepted, normalized to `16`.
 - `>= 16`: strict upper bound on the total rendered message length.
 - `> 1_048_576` (1 MB): fails compilation.
 
 Default if the annotation is absent: `512`.
 
-The bound is **strict**: `builder.length() <= maxMessageLength` always holds. Marker text (`...`, `...[SOE]`, etc.) is non-authoritative — read `StringBuilderWithContext.isTruncated()` if your code needs to know whether a render was cut.
+The bound is **strict**: `builder.length() <= maxMessageLength` always holds. Marker text (`...`, `...[SOE]`, etc.) is non-authoritative; read `StringBuilderWithContext.isTruncated()` if your code needs to know whether a render was cut.
 
 ### Sensitive data: `@Sensitive`, `@DoNotLog`, `@DoLog`
 
@@ -271,7 +271,7 @@ public class PaymentRequest {
 
 The three annotations are mutually exclusive on a single target; declaring more than one fails at build time.
 
-Resolution follows nearest-declaration-first semantics along the inheritance chain. Within a single declaring type the priority order is parameter > method > type. Across the inheritance chain the declaring type's own annotations beat any ancestor's, and the search stops at the nearest layer that carries any decision. If a single inheritance layer contains multiple ancestors with conflicting decisions (for example, one ancestor declares `@Sensitive` and another declares `@DoNotLog` for the same parameter), configuration processing fails at build time with `Conflicting sensitivity declarations for ...`. When no annotation from this family is present anywhere in the resolved chain, the target is rendered in the clear.
+Resolution follows nearest-declaration-first semantics. Fields and self-declared methods consult only their directly declaring class: a type-level annotation on a supertype or an implemented interface does not apply to them. Overriding methods walk the inheritance chain. Within a single declaring type the priority order is parameter > method > type. Across the inheritance chain the declaring type's own annotations beat any ancestor's, and the search stops at the nearest layer that carries any decision. If a single inheritance layer contains multiple ancestors with conflicting decisions (for example, one ancestor declares `@Sensitive` and another declares `@DoNotLog` for the same parameter), configuration processing fails at build time with `Conflicting sensitivity declarations for ...`. When no annotation from this family is present anywhere in the resolved chain, the target is rendered in the clear.
 
 ---
 
@@ -281,8 +281,8 @@ Resolution follows nearest-declaration-first semantics along the inheritance cha
 
 | Mode          | When to use                            | What the plugin produces                                                                                                                                                                  |
 | ------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `APPLICATION` | Executable applications (default).     | Bytecode rewriting + a generated callsite-binding class + a packaged provider conflict check. The application JAR is self-contained and uses the registry it was built against. |
-| `LIBRARY`     | Reusable libraries.                    | Bytecode rewriting + a `whitelist.txt` resource embedded in the artifact, but **no** callsite binding. The downstream application supplies the final binding and merges whitelists. |
+| `APPLICATION` | Executable applications (default).     | Rewritten bytecode, a logging configuration provider registration, and a packaged provider conflict check. The default provider is generated from the application's registry and merged library whitelists. |
+| `LIBRARY`     | Reusable libraries.                    | Rewritten bytecode and a `META-INF/prunus/org.libprunus.core.log.annotation.LogRegistry.whitelist` resource for the downstream application to merge into its binding. |
 
 A library project that intends to ship rewritten classes must use `LIBRARY`. An executable application that consumes one or more `LIBRARY` artifacts uses `APPLICATION`; the application's binding aggregates the libraries' whitelists at build time.
 
@@ -290,30 +290,40 @@ A library project that intends to ship rewritten classes must use `LIBRARY`. An 
 
 ## 7. Runtime behavior
 
+### Startup binding
+
+The logging runtime installs the first `AbstractLogConfig` provider discovered by `ServiceLoader` at startup. With no provider, it uses its built-in binding. Spring Boot invokes the lookup when the binding is still uninitialized.
+
+Classpath applications register the selected provider through `META-INF/services/org.libprunus.core.log.runtime.AbstractLogConfig`. An explicit classpath binding selected from a dependency uses that same registration path.
+
+Run a named application from its packaged modular JAR with `module-info.class` at the JAR root. The AOT plugin adds a `provides` directive for the generated binding and preserves a directive already present in the module descriptor. The provider package can stay closed. A named dependency supplies its selected provider through its own `provides` directive. An automatic module uses its service configuration file. Named launches from loose class directories and multi-release JARs with only a versioned module descriptor are outside this scope.
+
 ### SLF4J integration
 
 Generated call sites obtain a `Logger` via SLF4J `LoggerFactory`. The logger name defaults to the rewritten class's name. Any SLF4J-compatible backend (Logback, Log4j 2 over SLF4J, etc.) consumes these records.
 
-`LogLevel.isEnabled(Logger)` is checked at runtime before formatting any arguments, so a method whose entry level is below the active threshold pays nothing more than the level check.
+The generated call site checks the matching SLF4J level before formatting any arguments. A method whose entry level is below the active threshold pays only for the level check.
 
 ### Failure isolation
 
-A logging failure never surfaces into application code. Rendering or appender errors are captured by an internal rate-limited reporter that writes to `System.err`; failures beyond the rate limit are dropped and their count is summarized alongside the next successful report. `VirtualMachineError`s other than `StackOverflowError` are rethrown, since silently swallowing them would mask fatal JVM state.
+Rendering can fall back to a placeholder or partial output. Generated logging calls catch failures from rendering and from appenders that propagate an exception through SLF4J. The failure handler rethrows any `Error` except `StackOverflowError` and passes other failures to the rate-limited reporter.
+
+The reporter rethrows an offered `VirtualMachineError` unless it is a `StackOverflowError`. It counts dropped reports and attempts to print the dropped count to `System.err` before the next accepted report. Diagnostic output is best effort. A `VirtualMachineError` raised while writing the summary or the main report can propagate even if it is a `StackOverflowError`.
 
 ### Runtime configuration
 
-The only runtime-mutable flag is the master switch — the `enabled` field of `LogRuntimeConfig` — read by `LogRuntime.isEnabled()` on every call. Compile-time bindings (`globalMaxMessageLength`, type whitelist) are installed once at startup and are **not** affected by any runtime refresh.
+The only runtime-mutable flag is the master switch: the `enabled` field of `LogRuntimeConfig`, read by `LogRuntime.isEnabled()` on every call. Compile-time bindings (`globalMaxMessageLength`, type whitelist) are installed once at startup and are **not** affected by any runtime refresh.
 
-**Default path: `ConfigurationRepository`.** Constructing it installs its live reference into `LogRuntime`; `refresh(...)` takes effect immediately on subsequent reads.
+**Default path: `ConfigurationRepository`.** Constructing it installs a live supplier of the current snapshot's `LogRuntimeConfig` into `LogRuntime`; `refresh(...)` takes effect immediately on subsequent reads.
 
 ```java
 ConfigurationRepository repo = new ConfigurationRepository(new CoreRuntimeConfig(new LogRuntimeConfig(true)));
 repo.refresh(new CoreRuntimeConfig(new LogRuntimeConfig(false)));
 ```
 
-**Spring Boot.** `libprunus-spring` autoconfigures the repository wired to `CoreRuntimeProperties`. Set the master switch via the `prunus.log.enabled` application property (default `true`); refresh through Spring's normal configuration channels.
+**Spring Boot.** `libprunus-spring` autoconfigures the repository wired to `CoreRuntimeProperties`. Set the master switch via the `libprunus.log.enabled` application property (default `true`); refresh through Spring's normal configuration channels.
 
-**Custom path.** Applications with their own config plumbing call `LogRuntime.linkToDataPlane(myAtomicReference)` directly and publish updates via `myAtomicReference.set(...)`. When nothing is linked, the runtime falls back to its built-in default (enabled).
+**Custom path.** Applications with their own config plumbing call `LogRuntime.linkToDataPlane(supplier)` directly with a `Supplier<LogRuntimeConfig>` that returns the current config (for example `() -> myAtomicReference.get()`) and publish updates through whatever the supplier reads. When nothing is linked, the runtime falls back to its built-in default (enabled).
 
 ---
 

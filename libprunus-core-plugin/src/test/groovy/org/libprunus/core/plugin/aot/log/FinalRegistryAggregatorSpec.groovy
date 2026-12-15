@@ -5,7 +5,7 @@ import net.bytebuddy.dynamic.ClassFileLocator
 import org.libprunus.core.log.annotation.DirectToStringWhitelist
 import org.libprunus.core.log.annotation.LogRegistry
 import org.libprunus.core.log.annotation.MaxMessageLength
-import org.libprunus.core.plugin.aot.PrunusPluginConstants
+import org.libprunus.core.plugin.aot.configuration.PrunusPluginConstants
 import org.libprunus.core.plugin.aot.log.RuntimeBindingAbi
 import spock.lang.Specification
 import spock.lang.TempDir

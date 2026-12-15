@@ -1,7 +1,7 @@
 package org.libprunus.core.plugin.aot.task
 
-import org.libprunus.core.plugin.aot.BindingIdSanitizer
-import org.libprunus.core.plugin.aot.PrunusPluginConstants
+import org.libprunus.core.plugin.aot.binding.BindingIdSanitizer
+import org.libprunus.core.plugin.aot.configuration.PrunusPluginConstants
 import spock.lang.Specification
 
 class BindingClassSelectorSpec extends Specification {
@@ -89,7 +89,7 @@ class BindingClassSelectorSpec extends Specification {
         ex.message.contains(explicit.strip())
 
         where:
-        explicit << ["int.X", "x.int", "a.true.B", "void.Foo", "x._.Y"]
+        explicit << ["int.X", "x.int", "a.true.B", "void.Foo", "x._.Y", "x.null.Y", "x.false.Y"]
     }
 
     def "select chooses explicit binding class when provided"() {
@@ -99,6 +99,23 @@ class BindingClassSelectorSpec extends Specification {
         then:
         result.bindingClassName() == "a.b.CustomBinding"
         result.explicit()
+    }
+
+    def "select preserves an explicit name with a contextual or module keyword in its package"() {
+        given:
+        def defaultBindingClass = "org.libprunus.aot.generated.x.LogConfigBindingImpl"
+
+        when:
+        def result = BindingClassSelector.select(explicitName, defaultBindingClass)
+
+        then:
+        verifyAll(result) {
+            bindingClassName() == explicitName
+            explicit()
+        }
+
+        where:
+        explicitName << ["sample.record.Binding", "sample.module.Binding"]
     }
 
     def "select strips surrounding whitespace from explicit binding class before validation"() {

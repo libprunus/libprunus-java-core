@@ -22,7 +22,7 @@ class RendererErrorPolicySpec extends Specification {
         def thrown = thrown(Error)
         thrown.is(fatalError)
 
-        and: "no fallback marker was written into the builder — Error escalation skipped the appendThrowableFallback branch"
+        and: "no fallback marker was written into the builder - Error escalation skipped the appendThrowableFallback branch"
         context.toString().isEmpty()
 
         where:
@@ -37,15 +37,15 @@ class RendererErrorPolicySpec extends Specification {
     def "handleRenderError routes StackOverflowError into the fallback marker bucket so logging viability survives recursive blowups"() {
         given:
         def context = freshContext()
-        def soe = new StackOverflowError("soe-probe")
+        def stackOverflowError = new StackOverflowError("soe-probe")
 
         when:
-        StringBuilderWithContext.handleRenderError(context, soe)
+        StringBuilderWithContext.handleRenderError(context, stackOverflowError)
 
-        then: "no Error is rethrown — SOE is the only Error subclass explicitly absorbed by this helper"
+        then: "no Error is rethrown - SOE is the only Error subclass explicitly absorbed by this helper"
         noExceptionThrown()
 
-        and: "the audit marker latch fired with the SOE marker — appendThrowableFallback dispatched to forceAppendAuditMarker(STACK_OVERFLOW_MARKER)"
+        and: "the audit marker latch fired with the SOE marker - appendThrowableFallback dispatched to forceAppendAuditMarker(STACK_OVERFLOW_MARKER)"
         context.toString() == StringBuilderWithContext.STACK_OVERFLOW_MARKER
         context.isTruncated()
     }
@@ -58,7 +58,7 @@ class RendererErrorPolicySpec extends Specification {
         when:
         StringBuilderWithContext.handleRenderError(context, runtimeFailure)
 
-        then: "no exception escapes — RuntimeException always routes to appendThrowableFallback"
+        then: "no exception escapes - RuntimeException always routes to appendThrowableFallback"
         noExceptionThrown()
 
         and: "the fallback marker carries the throwable's FQCN so downstream logs identify the offending class"
@@ -74,7 +74,7 @@ class RendererErrorPolicySpec extends Specification {
         when:
         StringBuilderWithContext.handleRenderError(context, new IllegalStateException("inside-render"))
 
-        then: "depth counter is untouched — handleRenderError did not call exitRenderDepth itself"
+        then: "depth counter is untouched - handleRenderError did not call exitRenderDepth itself"
         context.@renderDepth == depthBeforeHelper
 
         and: "fallback marker landed for the caller to observe afterwards"

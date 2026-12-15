@@ -2,9 +2,10 @@ package org.libprunus.core.plugin.aot
 
 import org.gradle.api.plugins.JavaLibraryPlugin
 import org.gradle.testfixtures.ProjectBuilder
+import org.libprunus.core.plugin.aot.configuration.PrunusPluginConstants
+import org.libprunus.core.plugin.aot.fixture.FakeShadowPlugin
+import org.libprunus.core.plugin.aot.fixture.FakeSpringBootPlugin
 import org.libprunus.core.plugin.buildlogic.JavaBuildExtension
-import org.libprunus.core.plugin.testutil.FakeShadowPlugin
-import org.libprunus.core.plugin.testutil.FakeSpringBootPlugin
 import spock.lang.Specification
 
 class AotConfigurerPluginWiringIntegrationSpec extends Specification {

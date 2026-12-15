@@ -9,26 +9,18 @@ import org.springframework.context.annotation.Bean;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Hardens class-name polymorphic deserialization for the Jackson 3 {@link JsonMapper}. Jackson 3's
- * default validator already denies unsafe base types (Object, Serializable, ...); this config keeps
- * that base-type limiting AND additionally restricts resolvable subtypes to the packages listed in
- * {@code prunus.json.allowed-packages} (empty default = no class-name subtype is resolvable, so
- * class-name polymorphic typing is opt-in per package). Explicitly-registered
- * {@code @JsonTypeInfo(use = NAME)} subtypes are not class-name resolution and are unaffected; a
- * downstream that calls {@code activateDefaultTyping} with its own validator bypasses this gate.
- *
- * <p>To override, define a {@link JsonMapperBuilderCustomizer} bean named
- * {@code prunusPolymorphicTypeValidatorCustomizer} — doing so replaces, and can disable, this
- * security default.
+ * The default customizer installs a validator that preserves Jackson's base-type restrictions.
+ * It allows class-name subtypes only in {@code libprunus.json.allowed-packages}, which defaults to an empty list.
  */
 @AutoConfiguration
 @ConditionalOnClass({JsonMapper.class, JsonMapperBuilderCustomizer.class})
 @EnableConfigurationProperties(SafeJacksonProperties.class)
 public class SafeJacksonAutoConfiguration {
+    public SafeJacksonAutoConfiguration() {}
 
     @Bean
-    @ConditionalOnMissingBean(name = "prunusPolymorphicTypeValidatorCustomizer")
-    public JsonMapperBuilderCustomizer prunusPolymorphicTypeValidatorCustomizer(SafeJacksonProperties properties) {
+    @ConditionalOnMissingBean(name = "libprunusPolymorphicTypeValidatorCustomizer")
+    public JsonMapperBuilderCustomizer libprunusPolymorphicTypeValidatorCustomizer(SafeJacksonProperties properties) {
         var validator = new BaseTypeLimitingPackageValidator(properties.allowedPackages());
         return builder -> builder.polymorphicTypeValidator(validator);
     }

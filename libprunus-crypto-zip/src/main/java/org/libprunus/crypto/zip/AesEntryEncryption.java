@@ -1,18 +1,21 @@
 package org.libprunus.crypto.zip;
 
+import static org.libprunus.crypto.zip.ZipWriteRefusal.Operation.ADD;
+
 import java.io.IOException;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.CharBuffer;
-import java.nio.charset.CoderResult;
+import java.nio.charset.CharsetEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
 import java.util.Arrays;
 import javax.crypto.Cipher;
 import javax.crypto.spec.SecretKeySpec;
+import org.libprunus.core.text.Utf8;
 
 final class AesEntryEncryption implements EntryEncryption {
     static final String WELL_FORMED_PASSWORD_MESSAGE = "A zip password must be well-formed Unicode";
@@ -42,7 +45,8 @@ final class AesEntryEncryption implements EntryEncryption {
     private static final int DERIVED_BYTES = 2 * KEY_BYTES + VERIFIER_BYTES;
     private static final int PBKDF2_ITERATIONS = 1000;
     private static final int AUTHENTICATION_CODE_BYTES = 10;
-    private static final int MAXIMUM_UTF8_BYTES_PER_CHAR = 3;
+    private static final int MAXIMUM_UTF8_BYTES_PER_CHAR = Utf8.width(Character.MAX_VALUE);
+    private static final int MAXIMUM_ARRAY_LENGTH = Integer.MAX_VALUE - 8;
 
     private static final int CIPHER_BLOCK_BYTES = 16;
     private static final int KEYSTREAM_BLOCKS = 64;
@@ -69,10 +73,10 @@ final class AesEntryEncryption implements EntryEncryption {
     }
 
     static AesEntryEncryption start(char[] password, SecureRandom random) {
-        byte[] passwordBytes = new byte[password.length * MAXIMUM_UTF8_BYTES_PER_CHAR];
+        byte[] passwordBytes = new byte[passwordByteCapacity(password.length)];
         byte[] derived = new byte[DERIVED_BYTES];
         try {
-            int passwordLength = encodeUtf8(password, passwordBytes);
+            int passwordLength = encodeValidatedPasswordUtf8(password, passwordBytes);
             byte[] salt = new byte[SALT_BYTES];
             random.nextBytes(salt);
             try (HmacSha1 hmac = new HmacSha1(passwordBytes, 0, passwordLength)) {
@@ -154,26 +158,20 @@ final class AesEntryEncryption implements EntryEncryption {
         keystreamPosition = 0;
     }
 
-    static boolean isWellFormed(char[] password) {
-        for (int index = 0; index < password.length; index++) {
-            char character = password[index];
-            if (Character.isHighSurrogate(character)) {
-                if (index + 1 == password.length || !Character.isLowSurrogate(password[index + 1])) {
-                    return false;
-                }
-                index++;
-            } else if (Character.isLowSurrogate(character)) {
-                return false;
-            }
+    private static int passwordByteCapacity(int characterCount) {
+        if (characterCount > MAXIMUM_ARRAY_LENGTH / MAXIMUM_UTF8_BYTES_PER_CHAR) {
+            throw ZipWriteRefusal.AES_PASSWORD_UTF8_CAPACITY.exception(
+                    ADD, "The UTF-8 password buffer exceeds the Java array length bound");
         }
-        return true;
+        return characterCount * MAXIMUM_UTF8_BYTES_PER_CHAR;
     }
 
-    private static int encodeUtf8(char[] password, byte[] destination) {
+    private static int encodeValidatedPasswordUtf8(char[] password, byte[] destination) {
         ByteBuffer encoded = ByteBuffer.wrap(destination);
-        CoderResult result = StandardCharsets.UTF_8.newEncoder().encode(CharBuffer.wrap(password), encoded, true);
-        if (result.isError()) {
-            throw new IllegalArgumentException(WELL_FORMED_PASSWORD_MESSAGE);
+        CharsetEncoder encoder = StandardCharsets.UTF_8.newEncoder();
+        if (!encoder.encode(CharBuffer.wrap(password), encoded, true).isUnderflow()
+                || !encoder.flush(encoded).isUnderflow()) {
+            throw ZipWriteRefusal.AES_PASSWORD_UNICODE.exception(ADD, WELL_FORMED_PASSWORD_MESSAGE);
         }
         return encoded.position();
     }

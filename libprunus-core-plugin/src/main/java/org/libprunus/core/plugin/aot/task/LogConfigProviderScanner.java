@@ -6,27 +6,19 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipFile;
 import org.jspecify.annotations.Nullable;
-import org.libprunus.core.plugin.aot.PrunusPluginConstants;
+import org.libprunus.core.plugin.aot.configuration.PrunusPluginConstants;
 
 final class LogConfigProviderScanner {
-
-    // WHY: build-scoped shared cache; JarCacheKey (path + mtime + size) self-invalidates on jar overwrite,
-    // so daemon-long lifetime can safely reuse the index across scan calls and Tasks.
-    private static final ConcurrentHashMap<JarCacheKey, JarEntryIndex> JAR_INDEX_CACHE = new ConcurrentHashMap<>();
 
     private LogConfigProviderScanner() {
         throw new UnsupportedOperationException();
     }
 
-    public static ScannerResult scan(Set<File> classpathEntries, ScanRequest request) {
+    public static ScannerResult scan(AotArchiveTask task, Set<File> classpathEntries, ScanRequest request) {
         Objects.requireNonNull(classpathEntries, "classpathEntries");
         Objects.requireNonNull(request, "request");
 
@@ -43,8 +35,12 @@ final class LogConfigProviderScanner {
         List<File> sortedEntries = PortablePathOrder.sortByPortableTailPath(
                 classpathEntries.stream().toList());
 
+        int matchingEntries = 0;
         for (File entry : sortedEntries) {
-            ScanHit hit = scanEntry(entry, spiPath, classPath);
+            ScanHit hit = scanEntry(task, entry, spiPath, classPath);
+            if (hit.providerSource() || hit.classSource()) {
+                matchingEntries++;
+            }
             if (hit.providerSource()) {
                 providerSources.add(entry.getAbsolutePath());
             }
@@ -53,10 +49,11 @@ final class LogConfigProviderScanner {
             }
         }
 
-        return new ScannerResult(providerSources, classSources);
+        return new ScannerResult(providerSources, classSources, matchingEntries);
     }
 
-    private static ScanHit scanEntry(File entry, @Nullable String spiPath, @Nullable String classPath) {
+    private static ScanHit scanEntry(
+            AotArchiveTask task, File entry, @Nullable String spiPath, @Nullable String classPath) {
         if (!entry.exists()) {
             return ScanHit.NONE;
         }
@@ -64,7 +61,7 @@ final class LogConfigProviderScanner {
             return scanDirectory(entry, spiPath, classPath);
         }
         if (entry.isFile() && entry.getName().endsWith(".jar")) {
-            return scanJar(entry, spiPath, classPath);
+            return scanJar(task, entry, spiPath, classPath);
         }
         return ScanHit.NONE;
     }
@@ -75,41 +72,17 @@ final class LogConfigProviderScanner {
         return new ScanHit(providerSource, classSource);
     }
 
-    private static ScanHit scanJar(File entry, @Nullable String spiPath, @Nullable String classPath) {
-        JarEntryIndex index = loadJarEntryIndex(entry);
-        boolean providerSource = spiPath != null && index.contains(spiPath);
-        boolean classSource = classPath != null && index.contains(classPath);
-        return new ScanHit(providerSource, classSource);
-    }
-
-    private static JarEntryIndex loadJarEntryIndex(File jarFile) {
-        JarCacheKey key = new JarCacheKey(jarFile.getAbsolutePath(), jarFile.lastModified(), jarFile.length());
-        return JAR_INDEX_CACHE.computeIfAbsent(key, k -> buildJarEntryIndex(jarFile));
-    }
-
-    private static JarEntryIndex buildJarEntryIndex(File jarFile) {
-        try (ZipFile zip = new ZipFile(jarFile)) {
-            Set<String> entries = new HashSet<>();
-            zip.stream()
-                    .map(ZipEntry::getName)
-                    .filter(LogConfigProviderScanner::isSafeEntryName)
-                    .forEach(entries::add);
-            return new JarEntryIndex(entries);
-        } catch (IOException e) {
-            throw new UncheckedIOException("Failed to scan JAR file for SPI/metadata: " + jarFile.getAbsolutePath(), e);
+    private static ScanHit scanJar(
+            AotArchiveTask task, File file, @Nullable String spiPath, @Nullable String classPath) {
+        try {
+            var archive = task.archive(file);
+            return new ScanHit(
+                    spiPath != null && archive.fileSize(spiPath).isPresent(),
+                    classPath != null && archive.fileSize(classPath).isPresent());
+        } catch (IOException failure) {
+            throw new UncheckedIOException(
+                    "Failed to scan JAR file for SPI/metadata: " + file.getAbsolutePath(), failure);
         }
-    }
-
-    private static boolean isSafeEntryName(String name) {
-        if (name.startsWith("/") || name.startsWith("\\")) {
-            return false;
-        }
-        for (String segment : name.split("[/\\\\]", -1)) {
-            if ("..".equals(segment)) {
-                return false;
-            }
-        }
-        return true;
     }
 
     private static boolean containsDirectoryResource(File entry, String resourcePath) {
@@ -136,21 +109,17 @@ final class LogConfigProviderScanner {
         }
     }
 
-    public record ScanRequest(String spiServiceName, String binaryClassName) {}
+    public record ScanRequest(String spiServiceName, String binaryClassName) {
 
-    public record ScannerResult(List<String> providerSources, List<String> classSources) {}
+        static ScanRequest forLogConfigBinding(String binaryClassName) {
+            return new ScanRequest(PrunusPluginConstants.ABSTRACT_LOG_CONFIG_FQCN, binaryClassName);
+        }
+    }
+
+    public record ScannerResult(List<String> providerSources, List<String> classSources, int matchingEntries) {}
 
     private record ScanHit(boolean providerSource, boolean classSource) {
 
         private static final ScanHit NONE = new ScanHit(false, false);
-    }
-
-    private record JarCacheKey(String absolutePath, long lastModified, long size) {}
-
-    private record JarEntryIndex(Set<String> entryNames) {
-
-        private boolean contains(String entryName) {
-            return entryNames.contains(entryName);
-        }
     }
 }

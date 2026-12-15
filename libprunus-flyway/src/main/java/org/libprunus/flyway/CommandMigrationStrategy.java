@@ -13,7 +13,7 @@ final class CommandMigrationStrategy implements FlywayMigrationStrategy {
     private final FlywayCommand command;
 
     CommandMigrationStrategy(FlywayCommand command) {
-        this.command = command;
+        this.command = java.util.Objects.requireNonNull(command);
     }
 
     @Override
@@ -29,7 +29,6 @@ final class CommandMigrationStrategy implements FlywayMigrationStrategy {
 
     private static void logInfo(Flyway flyway) {
         for (MigrationInfo migration : flyway.info().all()) {
-            // Version is null for repeatable migrations; slf4j renders that as "null" rather than throwing.
             LOGGER.info("{} {} {}", migration.getVersion(), migration.getState(), migration.getDescription());
         }
     }

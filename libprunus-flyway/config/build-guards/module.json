@@ -1,0 +1,132 @@
+{
+  "schemaVersion": 1,
+  "module": ":libprunus-flyway",
+  "moduleRole": "JAVA_LIBRARY",
+  "partitions": [
+    {
+      "input": "CLASS_FILES",
+      "sourceSet": "MAIN",
+      "origin": "PRODUCTION",
+      "task": "compileJava"
+    },
+    {
+      "input": "TEXT_BUILD",
+      "sourceSet": "TEST",
+      "origin": "TEST",
+      "task": "compileTestGroovy"
+    },
+    {
+      "input": "ARCHIVE",
+      "sourceSet": "MAIN",
+      "origin": "PRODUCTION",
+      "task": "checkPublicationContents"
+    },
+    {
+      "input": "TEXT_BUILD",
+      "sourceSet": "MAIN",
+      "origin": "PRODUCTION",
+      "task": "checkPublicationContents"
+    },
+    {
+      "input": "CLASS_FILES",
+      "sourceSet": "MAIN",
+      "origin": "PRODUCTION",
+      "task": "checkPublicationContents"
+    },
+    {
+      "input": "JAVA_SOURCE",
+      "sourceSet": "TEST",
+      "origin": "TEST",
+      "task": "compileTestJava"
+    }
+  ],
+  "enabledRules": [
+    "release-artifact-data",
+    "production-fixture-references",
+    "test-determinism"
+  ],
+  "taskRoles": {
+    "compileJava": "COMPILE",
+    "compileTestGroovy": "GROOVY_COMPILE",
+    "jar": "PACKAGE",
+    "sourcesJar": "PACKAGE",
+    "javadocJar": "PACKAGE",
+    "generatePomFileForMavenJavaPublication": "PUBLICATION",
+    "generateMetadataFileForMavenJavaPublication": "PUBLICATION",
+    "checkPublicationContents": "GUARD_INPUT",
+    "settleBuildGuardRules": "GUARD_SETTLEMENT",
+    "compileTestJava": "COMPILE"
+  },
+  "factBindings": {
+    "archive-index": [
+      {
+        "input": "ARCHIVE",
+        "sourceSet": "MAIN",
+        "origin": "PRODUCTION",
+        "task": "checkPublicationContents",
+        "schemaId": "final-publication-entries/v1"
+      }
+    ],
+    "publication-provenance": [
+      {
+        "input": "TEXT_BUILD",
+        "sourceSet": "MAIN",
+        "origin": "PRODUCTION",
+        "task": "checkPublicationContents",
+        "schemaId": "object-definitions/v1"
+      }
+    ],
+    "class-index": [
+      {
+        "input": "CLASS_FILES",
+        "sourceSet": "MAIN",
+        "origin": "PRODUCTION",
+        "task": "checkPublicationContents",
+        "schemaId": "resolved-class-references/v1"
+      }
+    ],
+    "javac-symbols": [
+      {
+        "input": "JAVA_SOURCE",
+        "sourceSet": "TEST",
+        "origin": "TEST",
+        "task": "compileTestJava",
+        "schemaId": "compiler-facts/v1"
+      }
+    ],
+    "groovy-symbols": [
+      {
+        "input": "TEXT_BUILD",
+        "sourceSet": "TEST",
+        "origin": "TEST",
+        "task": "compileTestGroovy",
+        "schemaId": "compiler-facts/v1"
+      }
+    ],
+    "test-determinism": [
+      {
+        "input": "JAVA_SOURCE",
+        "sourceSet": "TEST",
+        "origin": "TEST",
+        "task": "compileTestJava",
+        "schemaId": "test-determinism/v1"
+      },
+      {
+        "input": "TEXT_BUILD",
+        "sourceSet": "TEST",
+        "origin": "TEST",
+        "task": "compileTestGroovy",
+        "schemaId": "test-determinism/v1"
+      }
+    ]
+  },
+  "tableBindings": {
+    "RULE_DATA": {
+      "kind": "RULE_DATA",
+      "schemaVersion": 1,
+      "inline": {
+        "seedSources": []
+      }
+    }
+  }
+}

@@ -47,8 +47,8 @@ class StringBuilderPoolSpec extends Specification {
         }.join()
 
         then: "both instances are distinct fresh allocations, never reused from a pool"
-        results[0].builder.capacity() == 512
-        results[1].builder.capacity() == 512
+        results[0].builder.capacity() == StringBuilderPool.@INITIAL_CAPACITY
+        results[1].builder.capacity() == StringBuilderPool.@INITIAL_CAPACITY
         !results[0].is(results[1])
     }
 
@@ -98,7 +98,7 @@ class StringBuilderPoolSpec extends Specification {
         LogRuntime.@boundMaxMessageLength = 4096
         def reacquired = StringBuilderPool.acquire()
 
-        then: "the reused instance is the originally-released one — confirming the test reads from the pool path, not from a fresh allocation"
+        then: "the reused instance is the originally-released one - confirming the test reads from the pool path, not from a fresh allocation"
         reacquired.is(first)
 
         and: "the maxMessageLength reflects the bound that was active at acquire-time, not the bound that was active at release-time"
@@ -141,13 +141,13 @@ class StringBuilderPoolSpec extends Specification {
         when: "a prefix longer than the bound is supplied"
         def context = StringBuilderPool.acquireWithPrefix(longPrefix)
 
-        then: "the builder respects the strict bound — the project-level truncation contract enforced by StringBuilderWithContext.append never exceeds maxMessageLength"
+        then: "the builder respects the strict bound - the project-level truncation contract enforced by StringBuilderWithContext.append never exceeds maxMessageLength"
         context.builder.length() == 8
 
-        and: "the builder ends with the truncation suffix — proving the prefix was actually clipped rather than padded or silently dropped"
+        and: "the builder ends with the truncation suffix - proving the prefix was actually clipped rather than padded or silently dropped"
         context.builder.toString().endsWith("...")
 
-        and: "the visible prefix is the first 5 chars of the original input — triggerTruncation rewinds to (maxLen - 3 = 5) before appending the '...' suffix"
+        and: "the visible prefix matches the start of the original input"
         context.builder.toString().startsWith(longPrefix.substring(0, 5))
 
         and: "the context is flagged truncated by the project-level append cap"
@@ -206,16 +206,16 @@ class StringBuilderPoolSpec extends Specification {
     }
 
     def "release replaces oversized backing StringBuilder with initial capacity"() {
-        given: "capacity beyond 8192 (DEFAULT_MAX_CAPACITY) prevents pooling"
+        given: "the builder exceeds the retention limit"
         def context = StringBuilderPool.acquire()
-        context.builder.ensureCapacity(8193)
+        context.builder.ensureCapacity(StringBuilderPool.@DEFAULT_MAX_CAPACITY + 1)
 
         when:
         StringBuilderPool.release(context)
         def reacquired = StringBuilderPool.acquire()
 
-        then: "not pooled, so a fresh instance with 512 (INITIAL_CAPACITY) is returned"
-        reacquired.builder.capacity() == 512
+        then: "the replacement starts empty at the initial capacity"
+        reacquired.builder.capacity() == StringBuilderPool.@INITIAL_CAPACITY
         reacquired.builder.length() == 0
 
         cleanup:
@@ -245,13 +245,13 @@ class StringBuilderPoolSpec extends Specification {
 
         where:
         bound | extraCapacity || activeBranch
-        1024  | 8192          || "static-equals"
+        1024  | StringBuilderPool.@DEFAULT_MAX_CAPACITY || "static-equals"
         5000  | 9000          || "dynamic-below-ceiling"
         5000  | 10000         || "dynamic-equals"
     }
 
     def "release rejects an instance whose capacity exceeds the dynamic threshold derived from getGlobalMaxMessageLength times two"() {
-        given: "set the global bound to 5000 so the dynamic threshold becomes 10000; capacity is one above the threshold"
+        given: "the builder exceeds the dynamic retention limit"
         def originalBound = LogRuntime.@boundMaxMessageLength
         LogRuntime.@boundMaxMessageLength = 5000
         StringBuilderPool.@POOL.remove()
@@ -262,11 +262,11 @@ class StringBuilderPoolSpec extends Specification {
         StringBuilderPool.release(context)
         def reacquired = StringBuilderPool.acquire()
 
-        then: "10001 is strictly greater than max(8192, 5000*2)=10000, so the instance is rejected"
+        then: "the pool discards the oversized context"
         !reacquired.is(context)
 
-        and: "the freshly-allocated replacement returns to INITIAL_CAPACITY (512), confirming the pool slot wasn't filled"
-        reacquired.builder.capacity() == 512
+        and: "the replacement has the initial capacity"
+        reacquired.builder.capacity() == StringBuilderPool.@INITIAL_CAPACITY
 
         cleanup:
         StringBuilderPool.release(reacquired)
@@ -278,7 +278,7 @@ class StringBuilderPoolSpec extends Specification {
         given: "acquire a context, raise its backing builder past the static capacity limit, and write content"
         StringBuilderPool.@POOL.remove()
         def context = StringBuilderPool.acquire()
-        context.builder.ensureCapacity(8193)
+        context.builder.ensureCapacity(StringBuilderPool.@DEFAULT_MAX_CAPACITY + 1)
         context.builder.append("survives-reject")
 
         when:
@@ -287,7 +287,7 @@ class StringBuilderPoolSpec extends Specification {
         then: "the capacity-gate rejection short-circuits before reset(0); the rejected instance retains its content"
         context.builder.toString() == "survives-reject"
 
-        and: "the next acquire returns a different instance — proving the rejected one was not pooled"
+        and: "the next acquire returns a different instance - proving the rejected one was not pooled"
         def reacquired = StringBuilderPool.acquire()
         !reacquired.is(context)
 
@@ -301,7 +301,7 @@ class StringBuilderPoolSpec extends Specification {
         StringBuilderPool.@POOL.remove()
         def baselineCursor = StringBuilderPool.@POOL.get().cursor
         def context = StringBuilderPool.acquire()
-        context.builder.ensureCapacity(8193)
+        context.builder.ensureCapacity(StringBuilderPool.@DEFAULT_MAX_CAPACITY + 1)
 
         when:
         StringBuilderPool.release(context)
@@ -333,13 +333,13 @@ class StringBuilderPoolSpec extends Specification {
     }
 
     def "release ignores a return beyond the maximum pool depth"() {
-        given: "acquire 9 instances (pool depth limit is 8) so they all come from fresh allocation"
+        given: "acquire one more context than the maximum pool depth"
         StringBuilderPool.@POOL.remove()
         def all = (1..9).collect { StringBuilderPool.acquire() }
         def toPool = all[0..<8]
         def overflow = all[8]
 
-        and: "fill pool to exactly 8"
+        and: "fill the pool to its maximum depth"
         toPool.each { StringBuilderPool.release(it) }
 
         when: "release one more instance with content beyond pool capacity"
@@ -383,13 +383,13 @@ class StringBuilderPoolSpec extends Specification {
     def "release ignores cross-interleaved double free of the same instance"() {
         given:
         StringBuilderPool.@POOL.remove()
-        def sbA = StringBuilderPool.acquire()
-        def sbB = StringBuilderPool.acquire()
+        def firstContext = StringBuilderPool.acquire()
+        def secondContext = StringBuilderPool.acquire()
 
-        when: "A and B are released, then A is released again out of order"
-        StringBuilderPool.release(sbA)
-        StringBuilderPool.release(sbB)
-        StringBuilderPool.release(sbA)
+        when: "release both contexts, then release the first one again"
+        StringBuilderPool.release(firstContext)
+        StringBuilderPool.release(secondContext)
+        StringBuilderPool.release(firstContext)
 
         and: "drain the pool"
         def first = StringBuilderPool.acquire()
@@ -397,9 +397,9 @@ class StringBuilderPoolSpec extends Specification {
         def third = StringBuilderPool.acquire()
 
         then: "only 2 unique instances were pooled; the third acquired is a fresh allocation"
-        [sbA, sbB].any { first.is(it) }
-        [sbA, sbB].any { second.is(it) }
-        !third.is(sbA) && !third.is(sbB)
+        [firstContext, secondContext].any { first.is(it) }
+        [firstContext, secondContext].any { second.is(it) }
+        !third.is(firstContext) && !third.is(secondContext)
 
         cleanup:
         StringBuilderPool.release(first)
@@ -411,7 +411,7 @@ class StringBuilderPoolSpec extends Specification {
     def "release ignores a return whose backing builder is already held by a pooled wrapper"() {
         given:
         StringBuilderPool.@POOL.remove()
-        def sharedBuilder = new StringBuilder(512)
+        def sharedBuilder = new StringBuilder(StringBuilderPool.@INITIAL_CAPACITY)
         def ctx1 = new StringBuilderWithContext(sharedBuilder)
         def ctx2 = new StringBuilderWithContext(sharedBuilder)
 
@@ -450,20 +450,20 @@ class StringBuilderPoolSpec extends Specification {
 
     def "release on a virtual thread does not deposit into the platform-thread pool"() {
         given:
-        def vtSb = new StringBuilderWithContext(new StringBuilder(512))
+        def virtualThreadContext = new StringBuilderWithContext(new StringBuilder(StringBuilderPool.@INITIAL_CAPACITY))
 
         when:
         Thread.ofVirtual().start {
-            StringBuilderPool.release(vtSb)
+            StringBuilderPool.release(virtualThreadContext)
         }.join()
-        def platformSb = StringBuilderPool.acquire()
+        def platformThreadContext = StringBuilderPool.acquire()
 
         then: "the platform-thread pool was not contaminated by the virtual thread's release, and the subsequent platform acquire still returns a normally-reset usable instance"
-        !platformSb.is(vtSb)
-        platformSb.builder.length() == 0
+        !platformThreadContext.is(virtualThreadContext)
+        platformThreadContext.builder.length() == 0
 
         cleanup:
-        StringBuilderPool.release(platformSb)
+        StringBuilderPool.release(platformThreadContext)
     }
 
     def "release on a virtual thread does not reset the content of the released StringBuilder"() {
@@ -472,10 +472,10 @@ class StringBuilderPoolSpec extends Specification {
 
         when:
         Thread.ofVirtual().start {
-            def sb = StringBuilderPool.acquire()
-            sb.builder.append("content")
-            StringBuilderPool.release(sb)
-            holder[0] = sb
+            def pooledContext = StringBuilderPool.acquire()
+            pooledContext.builder.append("content")
+            StringBuilderPool.release(pooledContext)
+            holder[0] = pooledContext
         }.join()
 
         then: "release is a no-op on virtual threads so the content is preserved"

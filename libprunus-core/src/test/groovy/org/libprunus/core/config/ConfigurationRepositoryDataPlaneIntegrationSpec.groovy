@@ -1,39 +1,14 @@
 package org.libprunus.core.config
 
+import java.util.concurrent.atomic.AtomicReference
 import org.libprunus.core.log.runtime.AbstractLogConfig
 import org.libprunus.core.log.runtime.LogRuntime
 import org.libprunus.core.log.runtime.LogRuntimeConfig
 import org.libprunus.core.log.runtime.LogRuntimeTestSupport
 import spock.lang.Specification
 
-/**
- * End-to-end coverage for the data-plane wiring chain documented in
- * docs/usage/data-plane-wiring.md:
- *
- *   new ConfigurationRepository(initialConfig)  →  LogRuntime.isEnabled() reflects initial
- *   repository.refresh(newConfig)               →  LogRuntime.isEnabled() reflects new state
- *
- * Every observable surface is asserted on for every transition, on a complete matrix:
- *
- *   (subject side)               (global side)               (public surface)
- *   repository.getGlobalSnapshot()   LogRuntime.ACTIVE_CONFIG_REF[.get()]   LogRuntime.isEnabled()
- *
- *   For each side, both directions are closed:
- *     positive — resolves by whole-graph identity AND by value to the just-installed graph
- *     negative — does NOT resolve (by identity) to ANY previously-installed graph in the test
- *
- *   On top of that:
- *     - The compile-time binding (LogRuntime.boundConfig + getGlobalMaxMessageLength) is
- *       asserted unchanged after every step — proving the data plane never bleeds into the
- *       compile-time axis.
- *     - The displaced old AtomicReference (the one replaced by linkToDataPlane on construction)
- *       is asserted to retain its original content — proving linkToDataPlane is a pure-replace,
- *       never write-through into the ref it displaces.
- *
- * Cross-surface alignment is asserted by whole-graph identity (.is()) on both CoreRuntimeConfig
- * and the nested LogRuntimeConfig: any field added to either record in the future is covered
- * automatically because the same instance carries all of its fields by definition.
- */
+// Alignment across surfaces is asserted by whole-graph identity (.is()), so a field added to
+// CoreRuntimeConfig or LogRuntimeConfig is covered without a new assertion.
 class ConfigurationRepositoryDataPlaneIntegrationSpec extends Specification {
 
     def setup() {
@@ -44,14 +19,7 @@ class ConfigurationRepositoryDataPlaneIntegrationSpec extends Specification {
         LogRuntimeTestSupport.resetBinding()
     }
 
-    /**
-     * Installs an identifiable non-DEFAULT sentinel into the compile-time binding axis so that the
-     * subsequent "compile-time binding untouched" assertions have a real failure mode. Without
-     * this, the fixture's resetBinding() leaves boundConfig == AbstractLogConfig.DEFAULT and the
-     * captured baseline collapses to "DEFAULT == DEFAULT" — a tautology that would silently pass
-     * even if the production code accidentally reassigned boundConfig to a different DEFAULT-shaped
-     * instance.
-     */
+    /** A non-DEFAULT sentinel, so that "binding untouched" assertions can fail. */
     private static AbstractLogConfig installNonDefaultBoundConfigSentinel(int maxMessageLength) {
         def sentinel = new AbstractLogConfig() {
             @Override
@@ -69,9 +37,8 @@ class ConfigurationRepositoryDataPlaneIntegrationSpec extends Specification {
         given: "initial graph and pre-construction baselines"
         def initialLog = new LogRuntimeConfig(enabled)
         def initial = new CoreRuntimeConfig(initialLog)
-        def refBefore = LogRuntime.ACTIVE_CONFIG_REF
-        def oldRefContent = refBefore.get()
-        def oldRefLog = oldRefContent.log()
+        def supplierBefore = LogRuntime.activeConfigSupplier
+        def oldSupplierLog = supplierBefore.get()
         and: "compile-time baseline pinned to an identifiable non-DEFAULT sentinel so that the post-construction untouched assertions have a real failure mode"
         def sentinelBound = installNonDefaultBoundConfigSentinel(321)
         def boundConfigBefore = LogRuntime.boundConfig
@@ -88,17 +55,15 @@ class ConfigurationRepositoryDataPlaneIntegrationSpec extends Specification {
         repository.getGlobalSnapshot().log().enabled() == enabled
 
         and: "data-plane re-linked"
-        !LogRuntime.ACTIVE_CONFIG_REF.is(refBefore)
+        !LogRuntime.activeConfigSupplier.is(supplierBefore)
 
         and: "data-plane reference alignment"
-        LogRuntime.ACTIVE_CONFIG_REF.get().is(initial)
-        LogRuntime.ACTIVE_CONFIG_REF.get().is(repository.getGlobalSnapshot())
-        LogRuntime.ACTIVE_CONFIG_REF.get().log().is(initialLog)
-        LogRuntime.ACTIVE_CONFIG_REF.get().log().enabled() == enabled
+        LogRuntime.activeConfigSupplier.get().is(repository.getGlobalSnapshot().log())
+        LogRuntime.activeConfigSupplier.get().is(initialLog)
+        LogRuntime.activeConfigSupplier.get().enabled() == enabled
 
         and: "displaced ref isolation"
-        refBefore.get().is(oldRefContent)
-        refBefore.get().log().is(oldRefLog)
+        supplierBefore.get().is(oldSupplierLog)
 
         and: "public API surface alignment"
         LogRuntime.isEnabled() == enabled
@@ -111,12 +76,12 @@ class ConfigurationRepositoryDataPlaneIntegrationSpec extends Specification {
         enabled << [true, false]
     }
 
-    def "refresh writes through the linked AtomicReference on every transition without latching across a disabled-enabled-disabled round trip"() {
+    def "refresh writes through the linked supplier on every transition without latching across a disabled-enabled-disabled round trip"() {
         given: "disabled repository, linked ref, baselines"
         def initialLog = new LogRuntimeConfig(false)
         def initial = new CoreRuntimeConfig(initialLog)
         def repository = new ConfigurationRepository(initial)
-        def linkedRef = LogRuntime.ACTIVE_CONFIG_REF
+        def linkedSupplier = LogRuntime.activeConfigSupplier
         and: "compile-time baseline pinned to an identifiable non-DEFAULT sentinel so that the per-step untouched assertions have a real failure mode"
         def sentinelBound = installNonDefaultBoundConfigSentinel(777)
         def boundConfigBefore = LogRuntime.boundConfig
@@ -126,10 +91,9 @@ class ConfigurationRepositoryDataPlaneIntegrationSpec extends Specification {
 
         expect: "initial preconditions on all surfaces"
         repository.getGlobalSnapshot().is(initial)
-        LogRuntime.ACTIVE_CONFIG_REF.is(linkedRef)
-        LogRuntime.ACTIVE_CONFIG_REF.get().is(initial)
-        LogRuntime.ACTIVE_CONFIG_REF.get().log().is(initialLog)
-        !LogRuntime.ACTIVE_CONFIG_REF.get().log().enabled()
+        LogRuntime.activeConfigSupplier.is(linkedSupplier)
+        LogRuntime.activeConfigSupplier.get().is(initialLog)
+        !LogRuntime.activeConfigSupplier.get().enabled()
         !LogRuntime.isEnabled()
         LogRuntime.boundConfig.is(boundConfigBefore)
         LogRuntime.getGlobalMaxMessageLength() == boundMaxLenBefore
@@ -149,15 +113,13 @@ class ConfigurationRepositoryDataPlaneIntegrationSpec extends Specification {
         !repository.getGlobalSnapshot().log().is(initialLog)
 
         and: "data-plane writes through, no re-link"
-        LogRuntime.ACTIVE_CONFIG_REF.is(linkedRef)
-        LogRuntime.ACTIVE_CONFIG_REF.get().is(enabledConfig)
-        LogRuntime.ACTIVE_CONFIG_REF.get().is(repository.getGlobalSnapshot())
-        LogRuntime.ACTIVE_CONFIG_REF.get().log().is(enabledLog)
-        LogRuntime.ACTIVE_CONFIG_REF.get().log().enabled()
+        LogRuntime.activeConfigSupplier.is(linkedSupplier)
+        LogRuntime.activeConfigSupplier.get().is(repository.getGlobalSnapshot().log())
+        LogRuntime.activeConfigSupplier.get().is(enabledLog)
+        LogRuntime.activeConfigSupplier.get().enabled()
 
         and: "initial unreachable from data plane"
-        !LogRuntime.ACTIVE_CONFIG_REF.get().is(initial)
-        !LogRuntime.ACTIVE_CONFIG_REF.get().log().is(initialLog)
+        !LogRuntime.activeConfigSupplier.get().is(initialLog)
 
         and: "public API flips on"
         LogRuntime.isEnabled()
@@ -183,17 +145,14 @@ class ConfigurationRepositoryDataPlaneIntegrationSpec extends Specification {
         !repository.getGlobalSnapshot().log().is(enabledLog)
 
         and: "data-plane migrated, still write-through"
-        LogRuntime.ACTIVE_CONFIG_REF.is(linkedRef)
-        LogRuntime.ACTIVE_CONFIG_REF.get().is(reDisabled)
-        LogRuntime.ACTIVE_CONFIG_REF.get().is(repository.getGlobalSnapshot())
-        LogRuntime.ACTIVE_CONFIG_REF.get().log().is(reDisabledLog)
-        !LogRuntime.ACTIVE_CONFIG_REF.get().log().enabled()
+        LogRuntime.activeConfigSupplier.is(linkedSupplier)
+        LogRuntime.activeConfigSupplier.get().is(repository.getGlobalSnapshot().log())
+        LogRuntime.activeConfigSupplier.get().is(reDisabledLog)
+        !LogRuntime.activeConfigSupplier.get().enabled()
 
         and: "prior graphs unreachable from data plane"
-        !LogRuntime.ACTIVE_CONFIG_REF.get().is(initial)
-        !LogRuntime.ACTIVE_CONFIG_REF.get().is(enabledConfig)
-        !LogRuntime.ACTIVE_CONFIG_REF.get().log().is(initialLog)
-        !LogRuntime.ACTIVE_CONFIG_REF.get().log().is(enabledLog)
+        !LogRuntime.activeConfigSupplier.get().is(initialLog)
+        !LogRuntime.activeConfigSupplier.get().is(enabledLog)
 
         and: "public API flips back off"
         !LogRuntime.isEnabled()
@@ -206,16 +165,16 @@ class ConfigurationRepositoryDataPlaneIntegrationSpec extends Specification {
     def "sequentially constructing two repositories causes the second to win the data plane and the first's snapshot to remain isolated from the new link"() {
         given: "first repository and its installed ref"
         def first = new ConfigurationRepository(new CoreRuntimeConfig(new LogRuntimeConfig(true)))
-        def firstRef = LogRuntime.ACTIVE_CONFIG_REF
+        def firstSupplier = LogRuntime.activeConfigSupplier
 
         when:
         def second = new ConfigurationRepository(new CoreRuntimeConfig(new LogRuntimeConfig(false)))
 
         then:
-        !LogRuntime.ACTIVE_CONFIG_REF.is(firstRef)
+        !LogRuntime.activeConfigSupplier.is(firstSupplier)
 
         and:
-        LogRuntime.ACTIVE_CONFIG_REF.is(second.@currentSnapshot)
+        LogRuntime.activeConfigSupplier.get().is(second.getGlobalSnapshot().log())
 
         and:
         !LogRuntime.isEnabled()
@@ -224,6 +183,28 @@ class ConfigurationRepositoryDataPlaneIntegrationSpec extends Specification {
         first.getGlobalSnapshot().log().enabled()
 
         and:
-        firstRef.get().log().enabled()
+        firstSupplier.get().enabled()
+    }
+
+    def "a caller-owned reference linked after a repository replaces its link and later caller updates are read while refreshes of the displaced repository are not"() {
+        given: "a displaced enabled repository and a disabled caller-owned reference"
+        def displaced = new ConfigurationRepository(new CoreRuntimeConfig(new LogRuntimeConfig(true)))
+        def callerReference = new AtomicReference<LogRuntimeConfig>(new LogRuntimeConfig(false))
+
+        when: "the caller links its reference, the displaced repository refreshes, then the caller updates its reference"
+        LogRuntime.linkToDataPlane(callerReference.&get)
+        def enabledAfterLink = LogRuntime.isEnabled()
+        displaced.refresh(new CoreRuntimeConfig(new LogRuntimeConfig(true)))
+        def enabledAfterDisplacedRefresh = LogRuntime.isEnabled()
+        callerReference.set(new LogRuntimeConfig(true))
+        def enabledAfterCallerUpdate = LogRuntime.isEnabled()
+
+        then:
+        verifyAll {
+            LogRuntime.activeConfigSupplier.get().is(callerReference.get())
+            !enabledAfterLink
+            !enabledAfterDisplacedRefresh
+            enabledAfterCallerUpdate
+        }
     }
 }

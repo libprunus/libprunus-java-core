@@ -1,0 +1,140 @@
+{
+  "schemaVersion": 1,
+  "module": ":libprunus-core-plugin",
+  "moduleRole": "CORE_PLUGIN",
+  "partitions": [
+    {
+      "input": "JAVA_SOURCE",
+      "sourceSet": "MAIN",
+      "origin": "PRODUCTION",
+      "task": "compileJava"
+    },
+    {
+      "input": "JAVA_SOURCE",
+      "sourceSet": "TEST",
+      "origin": "TEST",
+      "task": "compileTestJava"
+    },
+    {
+      "input": "TEXT_BUILD",
+      "sourceSet": "TEST",
+      "origin": "TEST",
+      "task": "compileTestGroovy"
+    },
+    {
+      "input": "ARCHIVE",
+      "sourceSet": "MAIN",
+      "origin": "PRODUCTION",
+      "task": "checkPublicationContents"
+    },
+    {
+      "input": "TEXT_BUILD",
+      "sourceSet": "MAIN",
+      "origin": "PRODUCTION",
+      "task": "checkPublicationContents"
+    },
+    {
+      "input": "CLASS_FILES",
+      "sourceSet": "MAIN",
+      "origin": "PRODUCTION",
+      "task": "checkPublicationContents"
+    }
+  ],
+  "enabledRules": [
+    "release-artifact-data",
+    "production-fixture-references"
+  ],
+  "taskRoles": {
+    "compileEnumChecker": "COMPILE",
+    "compileJava": "COMPILE",
+    "compileTestGroovy": "GROOVY_COMPILE",
+    "compileTestJava": "COMPILE",
+    "jar": "PACKAGE",
+    "sourcesJar": "PACKAGE",
+    "javadocJar": "PACKAGE",
+    "prepareGuardArchives": "DEPENDENCY_RESOLUTION",
+    "generatePomFileForPluginMavenPublication": "PUBLICATION",
+    "generateMetadataFileForPluginMavenPublication": "PUBLICATION",
+    "generatePomFileForLibprunusCorePluginPluginMarkerMavenPublication": "PUBLICATION",
+    "checkPublicationContents": "GUARD_INPUT"
+  },
+  "tableBindings": {
+    "RULE_DATA": {
+      "kind": "RULE_DATA",
+      "schemaVersion": 1,
+      "inline": {
+        "seedSources": []
+      }
+    }
+  },
+  "factBindings": {
+    "javac-symbols": [
+      {
+        "input": "JAVA_SOURCE",
+        "sourceSet": "MAIN",
+        "origin": "PRODUCTION",
+        "task": "compileJava",
+        "schemaId": "compiler-facts/v1"
+      },
+      {
+        "input": "JAVA_SOURCE",
+        "sourceSet": "TEST",
+        "origin": "TEST",
+        "task": "compileTestJava",
+        "schemaId": "compiler-facts/v1"
+      }
+    ],
+    "groovy-symbols": [
+      {
+        "input": "TEXT_BUILD",
+        "sourceSet": "TEST",
+        "origin": "TEST",
+        "task": "compileTestGroovy",
+        "schemaId": "compiler-facts/v1"
+      }
+    ],
+    "enum-switch-missing-cases": [
+      {
+        "input": "JAVA_SOURCE",
+        "sourceSet": "MAIN",
+        "origin": "PRODUCTION",
+        "task": "compileJava",
+        "schemaId": "enum-switch-missing-cases/v1"
+      },
+      {
+        "input": "JAVA_SOURCE",
+        "sourceSet": "TEST",
+        "origin": "TEST",
+        "task": "compileTestJava",
+        "schemaId": "enum-switch-missing-cases/v1"
+      }
+    ],
+    "archive-index": [
+      {
+        "input": "ARCHIVE",
+        "sourceSet": "MAIN",
+        "origin": "PRODUCTION",
+        "task": "checkPublicationContents",
+        "schemaId": "final-publication-entries/v1"
+      }
+    ],
+    "publication-provenance": [
+      {
+        "input": "TEXT_BUILD",
+        "sourceSet": "MAIN",
+        "origin": "PRODUCTION",
+        "task": "checkPublicationContents",
+        "schemaId": "object-definitions/v1"
+      }
+    ],
+    "class-index": [
+      {
+        "input": "CLASS_FILES",
+        "sourceSet": "MAIN",
+        "origin": "PRODUCTION",
+        "task": "checkPublicationContents",
+        "schemaId": "resolved-class-references/v1"
+      }
+    ]
+  }
+}

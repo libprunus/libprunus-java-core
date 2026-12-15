@@ -60,7 +60,7 @@ class SyntheticMethodEmitterSpec extends Specification {
     def "emitEnrichMethod with no extractors emits only ALOAD0 and ARETURN"() {
         given:
         def instructions = []
-        def cv = new ClassVisitor(Opcodes.ASM9) {
+        def classVisitor = new ClassVisitor(Opcodes.ASM9) {
             @Override
             MethodVisitor visitMethod(int access, String name, String descriptor, String signature, String[] exceptions) {
                 new MethodVisitor(Opcodes.ASM9) {
@@ -79,7 +79,7 @@ class SyntheticMethodEmitterSpec extends Specification {
         }
 
         when:
-        SyntheticMethodEmitter.emitEnrichMethod(cv, [])
+        SyntheticMethodEmitter.emitEnrichMethod(classVisitor, [])
 
         then:
         instructions.findAll { it[0] == 'ldc' }.size() == 0
@@ -282,7 +282,6 @@ class SyntheticMethodEmitterSpec extends Specification {
         }
     }
 
-    @SuppressWarnings("unused")
     static class Fixture {
         void voidNoArgs() {}
 

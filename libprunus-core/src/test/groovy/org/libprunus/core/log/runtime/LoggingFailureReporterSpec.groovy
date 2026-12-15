@@ -30,10 +30,10 @@ class LoggingFailureReporterSpec extends Specification {
         output.contains("libprunus logging failure at Sync.method")
         output.contains("sync-cause")
 
-        and: "the non-SOE non-null throwable branch went through printStackTrace — the stack-frame marker proves it, symmetric to the SOE/null negative assertions which exclude it"
+        and: "the non-SOE non-null throwable branch went through printStackTrace - the stack-frame marker proves it, symmetric to the SOE/null negative assertions which exclude it"
         output.contains("\tat ")
 
-        and: "the same-second CAS consumed exactly one slot — count advanced 0 to 1"
+        and: "the same-second CAS consumed exactly one slot - count advanced 0 to 1"
         (reporter.@rateLimiter.get() & 0xFFFFFFFFL) == 1L
 
         and: "happy path did not increment dropped counter"
@@ -54,10 +54,10 @@ class LoggingFailureReporterSpec extends Specification {
         then: "the VME is rethrown unchanged and the early-throw branch leaves all reporter state untouched"
         thrown(expected)
 
-        and: "the rate limiter state is untouched — early throw did not consume a slot"
+        and: "the rate limiter state is untouched - early throw did not consume a slot"
         reporter.@rateLimiter.get() == rateLimiterBefore
 
-        and: "no drop was recorded — the early throw fired before tryAcquire"
+        and: "no drop was recorded - the early throw fired before tryAcquire"
         reporter.@droppedCount.sum() == 0L
 
         and: "no flush was advanced"
@@ -86,7 +86,7 @@ class LoggingFailureReporterSpec extends Specification {
         !output.contains("stack trace omitted due to StackOverflowError")
         !output.contains("\tat ")
 
-        and: "no dropped-flush line was written — droppedCount=0 so reportDroppedIfNeeded must be a no-op"
+        and: "no dropped-flush line was written - droppedCount=0 so reportDroppedIfNeeded must be a no-op"
         !output.contains("libprunus: ")
 
         cleanup:
@@ -109,13 +109,13 @@ class LoggingFailureReporterSpec extends Specification {
         output.contains("stack trace omitted due to StackOverflowError")
         !output.contains("\tat ")
 
-        and: "the SOE branch consumed exactly one rate-limit slot — count advanced 0 to 1"
+        and: "the SOE branch consumed exactly one rate-limit slot - count advanced 0 to 1"
         (reporter.@rateLimiter.get() & 0xFFFFFFFFL) == 1L
 
-        and: "no drop was recorded — the SOE was admitted, not rate-limited"
+        and: "no drop was recorded - the SOE was admitted, not rate-limited"
         reporter.@droppedCount.sum() == 0L
 
-        and: "no flush advanced — droppedCount was 0 when reportDroppedIfNeeded ran"
+        and: "no flush advanced - droppedCount was 0 when reportDroppedIfNeeded ran"
         reporter.@lastReportedDropCount.get() == 0L
 
         cleanup:
@@ -141,10 +141,10 @@ class LoggingFailureReporterSpec extends Specification {
         captured.toString().findAll("libprunus logging failure at").size() == 0
         reporter.@droppedCount.sum() == 3L
 
-        and: "the rate-limiter state is byte-identical to the seeded future-second value — branch returned without CAS"
+        and: "the rate-limiter state is byte-identical to the seeded future-second value - branch returned without CAS"
         reporter.@rateLimiter.get() == stateBefore
 
-        and: "no flush advanced — the future-second branch fires before report()"
+        and: "no flush advanced - the future-second branch fires before report()"
         reporter.@lastReportedDropCount.get() == 0L
 
         cleanup:
@@ -171,10 +171,10 @@ class LoggingFailureReporterSpec extends Specification {
         reporter.@droppedCount.sum() == 1L
         reporter.@rateLimiter.get() == stateBefore
 
-        and: "the dropped branch returned before report() — reportDroppedIfNeeded never ran, lastReportedDropCount untouched"
+        and: "the dropped branch returned before report() - reportDroppedIfNeeded never ran, lastReportedDropCount untouched"
         reporter.@lastReportedDropCount.get() == 0L
 
-        and: "no dropped-flush line was emitted — confirms the same-second-cap branch returned before any stderr write"
+        and: "no dropped-flush line was emitted - confirms the same-second-cap branch returned before any stderr write"
         !captured.toString().contains("libprunus: ")
 
         cleanup:
@@ -185,11 +185,8 @@ class LoggingFailureReporterSpec extends Specification {
         given: "a fresh reporter; wait until currentSecond is at least 1 so the seeded past-second value can legitimately be smaller"
         def reporter = new LoggingFailureReporter()
         long startNanos = reporter.@startNanos
-        // Wait until at least one full wall-clock second has elapsed since reporter construction,
-        // so a storedSecond of 0 is unambiguously older than the offer's computed currentSecond.
-        // Without this wait the offer may compute currentSecond=0 and fall into the same-second
-        // branch (count already at cap → drop), turning this test into a redundant duplicate of
-        // the "drops immediately when same-second cap is reached" case.
+        // Wait one full second so storedSecond 0 is older than the offer's currentSecond; otherwise
+        // the offer lands in the same-second branch and duplicates another case.
         while (TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - startNanos) < 1L) {
             Thread.sleep(50L)
         }
@@ -202,17 +199,17 @@ class LoggingFailureReporterSpec extends Specification {
         when: "an offer arrives while the bucket is from a prior second (stored=0, current>=1)"
         reporter.offer("new.second.event", new RuntimeException("ok"))
 
-        then: "the offer is reported synchronously — the cross-second branch reset the bucket"
+        then: "the offer is reported synchronously - the cross-second branch reset the bucket"
         captured.toString().contains("libprunus logging failure at new.second.event")
 
         and: "the stored second has advanced to at least the offer's currentSecond"
         long after = reporter.@rateLimiter.get()
         (after >>> 32) >= offerCurrentSecond
 
-        and: "the count was reset to 1 — proving the cross-second branch installed a fresh bucket"
+        and: "the count was reset to 1 - proving the cross-second branch installed a fresh bucket"
         (after & 0xFFFFFFFFL) == 1L
 
-        and: "no drop was recorded — the offer was admitted, not dropped"
+        and: "no drop was recorded - the offer was admitted, not dropped"
         reporter.@droppedCount.sum() == 0L
 
         cleanup:
@@ -232,14 +229,14 @@ class LoggingFailureReporterSpec extends Specification {
         when: "11 offers are issued back-to-back in the same second"
         11.times { reporter.offer("bucket.fill.${it}", new RuntimeException("e${it}")) }
 
-        then: "exactly 10 detailed lines were emitted — the documented cap"
+        then: "exactly 10 detailed lines were emitted - the documented cap"
         def detailedLines = captured.toString().findAll("libprunus logging failure at bucket.fill.").size()
         detailedLines == 10
 
-        and: "the 11th offer was dropped — the cap rejected exactly one extra"
+        and: "the 11th offer was dropped - the cap rejected exactly one extra"
         reporter.@droppedCount.sum() == 1L
 
-        and: "the rate-limiter bucket settled at exactly 10 — the count never drifted past the cap"
+        and: "the rate-limiter bucket settled at exactly 10 - the count never drifted past the cap"
         (reporter.@rateLimiter.get() & 0xFFFFFFFFL) == 10L
 
         cleanup:
@@ -304,19 +301,19 @@ class LoggingFailureReporterSpec extends Specification {
         when: "an offer triggers a primary write (which fails) and then a degraded fallback (which either succeeds or also fails)"
         reporter.offer("io.failure.method", new RuntimeException("trigger"))
 
-        then: "no exception propagates to the caller — the outer catch-Throwable swallows both primary and degraded write failures"
+        then: "no exception propagates to the caller - the outer catch-Throwable swallows both primary and degraded write failures"
         noExceptionThrown()
 
         and: "captured output reflects the per-mode contract: degraded line on transient failure, empty on permanent failure"
         capture.toString() == expectedCapturedOutput
 
-        and: "the primary detail line was NOT emitted — the first write failed before printing it"
+        and: "the primary detail line was NOT emitted - the first write failed before printing it"
         !capture.toString().contains("libprunus logging failure at io.failure.method")
 
-        and: "no drop was recorded — the offer was admitted by tryAcquire, the degraded path does not mutate dropped state"
+        and: "no drop was recorded - the offer was admitted by tryAcquire, the degraded path does not mutate dropped state"
         reporter.@droppedCount.sum() == 0L
 
-        and: "no flush advanced — the degraded fallback runs after reportDroppedIfNeeded was a no-op for droppedCount=0"
+        and: "no flush advanced - the degraded fallback runs after reportDroppedIfNeeded was a no-op for droppedCount=0"
         reporter.@lastReportedDropCount.get() == 0L
 
         cleanup:
@@ -335,23 +332,23 @@ class LoggingFailureReporterSpec extends Specification {
         def captured = new ByteArrayOutputStream()
         System.setErr(new PrintStream(captured, true))
 
-        when: "a single offer succeeds with droppedCount=lastReported=0 — reportDroppedIfNeeded must take the early-return guard"
+        when: "a single offer succeeds with droppedCount=lastReported=0 - reportDroppedIfNeeded must take the early-return guard"
         reporter.offer("first.success", new RuntimeException("e"))
 
-        then: "the primary failure line was written — the offer was admitted"
+        then: "the primary failure line was written - the offer was admitted"
         def output = captured.toString()
         output.contains("libprunus logging failure at first.success")
 
-        and: "no dropped-flush line was emitted — the guard fired before any stderr write"
+        and: "no dropped-flush line was emitted - the guard fired before any stderr write"
         !output.contains("libprunus: ")
 
-        and: "lastReportedDropCount remained at 0 — the guard returned before the CAS advancement"
+        and: "lastReportedDropCount remained at 0 - the guard returned before the CAS advancement"
         reporter.@lastReportedDropCount.get() == 0L
 
-        and: "droppedCount remained at 0 — happy path does not increment the dropped counter"
+        and: "droppedCount remained at 0 - happy path does not increment the dropped counter"
         reporter.@droppedCount.sum() == 0L
 
-        and: "the offer still consumed exactly one rate-limit slot — proves tryAcquire ran to completion rather than the offer being short-circuited as dropped"
+        and: "the offer still consumed exactly one rate-limit slot - proves tryAcquire ran to completion rather than the offer being short-circuited as dropped"
         (reporter.@rateLimiter.get() & 0xFFFFFFFFL) == 1L
 
         cleanup:
@@ -375,10 +372,10 @@ class LoggingFailureReporterSpec extends Specification {
         output.contains("libprunus logging failure at after.drops")
         reporter.@lastReportedDropCount.get() == 7L
 
-        and: "the successful offer consumed exactly one rate-limit slot — proves the report() path admitted, not dropped"
+        and: "the successful offer consumed exactly one rate-limit slot - proves the report() path admitted, not dropped"
         (reporter.@rateLimiter.get() & 0xFFFFFFFFL) == 1L
 
-        and: "the degraded fallback line was NOT emitted — confirms report() completed via the primary path, not the catch-Throwable branch"
+        and: "the degraded fallback line was NOT emitted - confirms report() completed via the primary path, not the catch-Throwable branch"
         !output.contains("libprunus logging failure and failed to report it")
 
         cleanup:
@@ -404,10 +401,10 @@ class LoggingFailureReporterSpec extends Specification {
         def output = captured.toString()
         output.contains("libprunus: 3 logging failure event(s) dropped (rate-limited)")
 
-        and: "the second flush line reports exactly 4 newly accumulated drops — not 7"
+        and: "the second flush line reports exactly 4 newly accumulated drops - not 7"
         output.contains("libprunus: 4 logging failure event(s) dropped (rate-limited)")
 
-        and: "no aggregate 7-drop line was written — CAS advancement is incremental, not a re-flush from zero"
+        and: "no aggregate 7-drop line was written - CAS advancement is incremental, not a re-flush from zero"
         !output.contains("libprunus: 7 logging failure event(s) dropped (rate-limited)")
 
         and: "the cumulative reported counter has advanced to the full 7"
@@ -443,14 +440,14 @@ class LoggingFailureReporterSpec extends Specification {
         }, true)
         System.setErr(faultingStream)
 
-        when: "an offer arrives — the dropped-flush write throws (and is swallowed) but the primary report continues"
+        when: "an offer arrives - the dropped-flush write throws (and is swallowed) but the primary report continues"
         reporter.offer("after.flush.failure", new RuntimeException("primary"))
 
-        then: "the primary failure line was still written — the swallowed flush exception did not abort report()"
+        then: "the primary failure line was still written - the swallowed flush exception did not abort report()"
         def out = writes.toString()
         out.contains("libprunus logging failure at after.flush.failure")
 
-        and: "the lastReportedDropCount was still advanced — the CAS succeeded before the swallowed write attempt"
+        and: "the lastReportedDropCount was still advanced - the CAS succeeded before the swallowed write attempt"
         reporter.@lastReportedDropCount.get() == 2L
 
         cleanup:
@@ -478,11 +475,11 @@ class LoggingFailureReporterSpec extends Specification {
         when:
         reporter.reportDroppedIfNeeded()
 
-        then: "the VME propagates unchanged — the new catch (VirtualMachineError) branch rethrows it instead of letting catch (Throwable) swallow it"
+        then: "the VirtualMachineError propagates unchanged"
         def ex = thrown(OutOfMemoryError)
         ex.message == "synthetic for spec"
 
-        and: "the CAS still advanced before the throwing write attempt — the failure happened mid-print, not before the bookkeeping"
+        and: "the CAS still advanced before the throwing write attempt - the failure happened mid-print, not before the bookkeeping"
         reporter.@lastReportedDropCount.get() == 1L
 
         cleanup:

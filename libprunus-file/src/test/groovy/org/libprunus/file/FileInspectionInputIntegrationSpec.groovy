@@ -109,7 +109,7 @@ class FileInspectionInputIntegrationSpec extends Specification {
         input.close()
     }
 
-    def "physical rereads stop at eight file traversals without spending expansion allowance"() {
+    def "physical rereads stop at the traversal limit without spending expansion allowance"() {
         given:
         byte[] bytes = 'abcdefghij'.bytes
         Path file = Files.write(directory.resolve('sample.txt'), bytes)
@@ -445,7 +445,7 @@ class FileInspectionInputIntegrationSpec extends Specification {
         def failure = thrown(IllegalArgumentException)
         verifyAll {
             failure.message.contains('one file')
-            budget.remainingPhysicalBytes() == 7L * firstBytes.length
+            budget.remainingPhysicalBytes() == (PASSES - 1L) * firstBytes.length
             budget.remainingExpandedBytes() == budget.maximumExpandedBytes()
             Files.readAllBytes(first) == firstBytes
             Files.readAllBytes(second) == secondBytes

@@ -21,6 +21,7 @@ class EncryptedZipWriterLargeEntryIntegrationSpec extends Specification {
 
     private static final String ENTRY_NAME = "zeros.bin"
     private static final long BEYOND_FOUR_GIBIBYTES = (1L << 32) + 12_345L
+    private static final long ZERO_ENTRY_CRC32 = 0x1E83_137DL
     private static final int TIMEOUT_MINUTES = 20
 
     @TempDir
@@ -30,8 +31,6 @@ class EncryptedZipWriterLargeEntryIntegrationSpec extends Specification {
     def "add streams one AES_256 entry beyond 4 GiB of zeros that zip4j reads back with the exact size, checksum and data region"() {
         given:
         def archive = directory.resolve("large.zip")
-        def expected = new Tally()
-        new ZeroInputStream(BEYOND_FOUR_GIBIBYTES).transferTo(expected)
         def password = SecretText.adopt(PASSWORD.toCharArray())
         def output = new BufferedOutputStream(Files.newOutputStream(archive))
         def actual = new Tally()
@@ -61,7 +60,7 @@ class EncryptedZipWriterLargeEntryIntegrationSpec extends Specification {
             dataRegion.descriptorCompressedSize == dataRegion.dataLength
             dataRegion.descriptorUncompressedSize == BEYOND_FOUR_GIBIBYTES
             actual.length == BEYOND_FOUR_GIBIBYTES
-            actual.checksum == expected.checksum
+            actual.checksum == ZERO_ENTRY_CRC32
         }
 
         cleanup:

@@ -6,7 +6,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import net.bytebuddy.dynamic.ClassFileLocator;
 import net.bytebuddy.pool.TypePool;
-import org.libprunus.core.plugin.aot.AotClassFileLocatorFactory;
+import org.libprunus.core.plugin.aot.classfile.AotClassFileLocatorFactory;
 
 public final class FinalRegistryAggregator {
 
@@ -24,8 +24,7 @@ public final class FinalRegistryAggregator {
         try {
             TypePool typePool = new TypePool.Default(
                     new TypePool.CacheProvider.Simple(), parserLocator, TypePool.Default.ReaderMode.EXTENDED);
-            RegistryRouteGraph graph =
-                    new RegistryRouteGraphBuilder().build(registryClassName, parserLocator, typePool);
+            RegistryRouteGraph graph = new RegistryRouteGraphBuilder().build(registryClassName, typePool);
             return aggregate(
                     graph.globalMaxMessageLength(),
                     graph.directToStringWhitelist(),

@@ -14,6 +14,7 @@ import org.springframework.context.aot.AbstractAotProcessor;
 @ConditionalOnClass(FlywayMigrationInitializer.class)
 @ConditionalOnBooleanProperty(name = "spring.flyway.enabled", matchIfMissing = true)
 public final class FlywayMigrationGuardAutoConfiguration {
+    public FlywayMigrationGuardAutoConfiguration() {}
 
     // An application-defined Flyway bean suppresses Boot's flywayInitializer, leaving any migration
     // strategy uncalled. Must stay static, or Spring instantiates the whole class too early.

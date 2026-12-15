@@ -53,7 +53,7 @@ class CompoundFileHeaderSpec extends Specification {
         CompoundFileHeader.read(input)
 
         then:
-        def failure = thrown(EOFException)
+        def failure = thrown(CompoundFileHeader.InvalidStructure)
         failure.message == 'Invalid compound file structure'
 
         where:
@@ -138,7 +138,7 @@ class CompoundFileHeaderSpec extends Specification {
         CompoundFileHeader.read(input)
 
         then:
-        def failure = thrown(EOFException)
+        def failure = thrown(CompoundFileHeader.InvalidStructure)
         failure.message == 'Invalid compound file structure'
 
         where:
@@ -158,7 +158,7 @@ class CompoundFileHeaderSpec extends Specification {
         CompoundFileHeader.read(input)
 
         then:
-        def failure = thrown(EOFException)
+        def failure = thrown(CompoundFileHeader.InvalidStructure)
         failure.message == 'Invalid compound file structure'
     }
 }

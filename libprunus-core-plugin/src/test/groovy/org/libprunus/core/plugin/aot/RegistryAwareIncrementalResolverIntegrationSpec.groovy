@@ -3,7 +3,8 @@ package org.libprunus.core.plugin.aot
 import org.gradle.testkit.runner.BuildResult
 import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
-import org.libprunus.core.plugin.testutil.IntegrationTestRepo
+import org.libprunus.core.log.runtime.LogRuntime
+import org.libprunus.core.plugin.aot.fixture.IntegrationTestRepo
 import spock.lang.Specification
 import spock.lang.TempDir
 
@@ -85,7 +86,7 @@ public class Bystander {
     }
 
     private int weavingMarkers(String relativePath) {
-        new String(classFile(relativePath).bytes, 'ISO-8859-1').count('libprunus')
+        new String(classFile(relativePath).bytes, 'ISO-8859-1').count(LogRuntime.name.replace('.', '/'))
     }
 
     private void writeRegistry(String routedSuffix) {
@@ -105,7 +106,6 @@ public final class AppRegistry {
     }
 
     private void writeProject() {
-        def escapedRepo = IntegrationTestRepo.escapedPath()
         def coreVersion = IntegrationTestRepo.CORE_VERSION
         new File(testProjectDir, 'settings.gradle').text = "rootProject.name = 'incremental-weaving'\n"
         new File(testProjectDir, 'build.gradle').text = """
@@ -121,7 +121,7 @@ prunus {
 }
 
 repositories {
-    maven { url '${escapedRepo}'; metadataSources { artifact() } }
+${IntegrationTestRepo.repositoryBlock(4)}
     mavenCentral()
 }
 

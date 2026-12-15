@@ -1,7 +1,0 @@
-# Restates the whole list: a profile replaces spring.flyway.locations, it never appends to it.
-# Scripts here are repeatable, dev-prefixed and idempotent, e.g. R__dev_seed.sql.
-spring:
-  flyway:
-    locations:
-      - classpath:db/migration/common
-      - classpath:db/migration/dev

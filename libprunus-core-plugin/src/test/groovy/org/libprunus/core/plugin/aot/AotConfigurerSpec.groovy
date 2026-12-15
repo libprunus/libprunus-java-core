@@ -9,6 +9,7 @@ import org.gradle.api.plugins.JavaLibraryPlugin
 import org.gradle.api.plugins.JavaPluginExtension
 import org.gradle.api.tasks.SourceSet
 import org.gradle.testfixtures.ProjectBuilder
+import org.libprunus.core.plugin.aot.configuration.PrunusPluginConstants
 import org.libprunus.core.plugin.buildlogic.JavaBuildExtension
 import spock.lang.Specification
 
@@ -177,6 +178,35 @@ class AotConfigurerSpec extends Specification {
         def ex = thrown(ProjectConfigurationException)
         ex.cause instanceof UnknownDomainObjectException
         ex.cause.message.contains("main") || (ex.cause.cause != null && ex.cause.cause.message.contains("main"))
+    }
+
+    def "apply wires sibling class and resource producers without the sibling JAR for the provider conflict scan"() {
+        given:
+        def root = ProjectBuilder.builder().withName("provider-conflict-producers").build()
+        def consumer = ProjectBuilder.builder().withName("consumer").withParent(root).build()
+        def provider = ProjectBuilder.builder().withName("provider").withParent(root).build()
+        consumer.pluginManager.apply(JavaLibraryPlugin)
+        provider.pluginManager.apply(JavaLibraryPlugin)
+        provider.evaluate()
+
+        consumer.dependencies.add("runtimeOnly", consumer.dependencies.project(path: provider.path))
+        def aot = consumer.objects.newInstance(AotExtension)
+        aot.enabled.set(true)
+        aot.logRegistryClass.set("sample.Registry")
+        def javaBuild = consumer.objects.newInstance(JavaBuildExtension)
+
+        when:
+        new AotConfigurer(consumer, aot, javaBuild).apply()
+        consumer.evaluate()
+        def task = consumer.tasks.getByName(PrunusPluginConstants.RESOLVE_LOG_CONFIG_PROVIDER_CONFLICT_TASK)
+        def dependencyPaths = task.taskDependencies.getDependencies(task)*.path
+
+        then:
+        verifyAll {
+            ":provider:compileJava" in dependencyPaths
+            ":provider:processResources" in dependencyPaths
+            !(":provider:jar" in dependencyPaths)
+        }
     }
 
     def "portableRelativePath returns forward-slash relative path on POSIX"() {

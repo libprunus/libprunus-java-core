@@ -33,30 +33,30 @@ final class MethodOverloadResolver {
     }
 
     static String buildOverloadSuffix(MethodDescription method) {
-        StringBuilder sb = new StringBuilder();
+        StringBuilder suffixBuilder = new StringBuilder();
         for (ParameterDescription param : method.getParameters()) {
-            sb.append('$');
+            suffixBuilder.append('$');
             TypeDescription erasure = param.getType().asErasure();
-            sb.append(sanitizeTypeName(erasure.getName()));
+            suffixBuilder.append(sanitizeTypeName(erasure.getName()));
         }
         if (method.getParameters().isEmpty()) {
-            sb.append("$void");
+            suffixBuilder.append("$void");
         }
-        sb.append('$');
-        sb.append(sanitizeTypeName(method.getReturnType().asErasure().getName()));
-        return sb.toString();
+        suffixBuilder.append('$');
+        suffixBuilder.append(sanitizeTypeName(method.getReturnType().asErasure().getName()));
+        return suffixBuilder.toString();
     }
 
     private static String sanitizeTypeName(String typeName) {
-        StringBuilder sb = new StringBuilder(typeName.length());
+        StringBuilder sanitizedName = new StringBuilder(typeName.length());
         for (int i = 0; i < typeName.length(); i++) {
             char c = typeName.charAt(i);
-            sb.append(
+            sanitizedName.append(
                     switch (c) {
                         case '.', '[', ']', ';', '$' -> '_';
                         default -> c;
                     });
         }
-        return sb.toString();
+        return sanitizedName.toString();
     }
 }

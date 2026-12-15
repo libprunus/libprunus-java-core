@@ -57,7 +57,7 @@ class SecurityHandOffAutoConfigurationIntegrationSpec extends Specification {
 
         where:
         // Without the filter there is nothing downstream to hand an exception back to, and without
-        // Spring MVC there is no catch-all to beat — either way the advice has to stand down.
+        // Spring MVC there is no catch-all to beat - either way the advice has to stand down.
         hidden << [AccessDeniedException, ExceptionTranslationFilter, ResponseEntityExceptionHandler]
     }
 

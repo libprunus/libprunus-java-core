@@ -1,18 +1,23 @@
 package org.libprunus.core.plugin.aot.task
 
+import static org.libprunus.core.plugin.aot.configuration.PrunusPluginConstants.ABSTRACT_LOG_CONFIG_FQCN
+import static org.libprunus.core.plugin.aot.configuration.PrunusPluginConstants.ABSTRACT_LOG_CONFIG_SERVICE_PATH
+import static org.libprunus.core.plugin.aot.configuration.PrunusPluginConstants.MODULE_DESCRIPTOR_PATH
+
+import java.lang.module.InvalidModuleDescriptorException
 import java.util.jar.JarEntry
 import java.util.jar.JarOutputStream
 import org.gradle.api.GradleException
 import org.gradle.testfixtures.ProjectBuilder
-import org.libprunus.core.plugin.aot.BindingIdSanitizer
-import org.libprunus.core.plugin.aot.PrunusPluginConstants
-import org.libprunus.core.plugin.aot.util.ResourceLimitExceededException
+import org.libprunus.core.plugin.aot.binding.BindingIdSanitizer
+import org.libprunus.core.plugin.aot.fixture.PackagedModuleFixture
+import org.libprunus.core.plugin.aot.io.ResourceLimitExceededException
 import spock.lang.Specification
 import spock.lang.TempDir
 
 class VerifyPackagedProviderBindingTaskSpec extends Specification {
 
-    private static final String SPI_PATH = "META-INF/services/" + PrunusPluginConstants.ABSTRACT_LOG_CONFIG_FQCN
+    private static final int OVERSIZED_MODULE_DESCRIPTOR_BYTES = 1024 * 1024 + 1
 
     @TempDir
     File tempDir
@@ -41,8 +46,7 @@ class VerifyPackagedProviderBindingTaskSpec extends Specification {
         def bindingClass = BindingClassSelector.defaultBindingClassName("b123")
         def jar = createJar("blank-explicit.jar", [
                 (bindingClass.replace('.', '/') + ".class"): "",
-                (callsiteClassPath("b123")): "",
-                (SPI_PATH): "${bindingClass}\n"
+                (ABSTRACT_LOG_CONFIG_SERVICE_PATH): "${bindingClass}\n"
         ])
         def task = createTask("verifyBlankExplicit", jar, "b123", "   ")
 
@@ -58,8 +62,7 @@ class VerifyPackagedProviderBindingTaskSpec extends Specification {
         def explicitBinding = "org.example.CustomBinding"
         def jar = createJar("spi-match.jar", [
                 (explicitBinding.replace('.', '/') + ".class"): "",
-                (callsiteClassPath("b123")): "",
-                (SPI_PATH): "org.example.CustomBinding\n"
+                (ABSTRACT_LOG_CONFIG_SERVICE_PATH): "org.example.CustomBinding\n"
         ])
         def task = createTask("verifyExplicitMatch", jar, "b123", explicitBinding)
 
@@ -73,11 +76,9 @@ class VerifyPackagedProviderBindingTaskSpec extends Specification {
     def "verify passes when selected default binding class exists once and SPI contains exactly that class"() {
         given:
         def bindingClass = BindingClassSelector.defaultBindingClassName("b123")
-        def callsiteClass = callsiteClassPath("b123")
         def jar = createJar("ok.jar", [
                 (bindingClass.replace('.', '/') + ".class"): "",
-                (callsiteClass): "",
-                (SPI_PATH): "${bindingClass}\n"
+                (ABSTRACT_LOG_CONFIG_SERVICE_PATH): "${bindingClass}\n"
         ])
         def task = createTask("verifyOk", jar, "b123", "")
 
@@ -88,12 +89,151 @@ class VerifyPackagedProviderBindingTaskSpec extends Specification {
         noExceptionThrown()
     }
 
+    def "verify accepts an authored module provider distinct from the service entry in #layout"() {
+        given:
+        def bindingClass = BindingClassSelector.defaultBindingClassName("b123")
+        def authoredProvider = "sample.AuthoredBinding"
+        def descriptor = PackagedModuleFixture.descriptor("sample.application",
+                [(ABSTRACT_LOG_CONFIG_FQCN): [authoredProvider]])
+        def jar = createJar("named-provider.jar", [
+                (prefix + bindingClass.replace('.', '/') + ".class"): "",
+                (prefix + authoredProvider.replace('.', '/') + ".class"): "",
+                (prefix + ABSTRACT_LOG_CONFIG_SERVICE_PATH): "${bindingClass}\n"
+        ], [(prefix + MODULE_DESCRIPTOR_PATH): descriptor])
+        def task = createTask("verifyNamedProvider", jar, "b123", "")
+
+        when:
+        task.verify()
+
+        then:
+        noExceptionThrown()
+
+        where:
+        layout                 | prefix
+        "a regular module jar" | ""
+        "BOOT-INF/classes"     | "BOOT-INF/classes/"
+    }
+
+    def "verify refuses a module whose declared provider is packaged outside the descriptor layout"() {
+        given:
+        def bindingClass = BindingClassSelector.defaultBindingClassName("b123")
+        def authoredProvider = "sample.AuthoredBinding"
+        def prefix = "BOOT-INF/classes/"
+        def descriptor = PackagedModuleFixture.descriptor("sample.application",
+                [(ABSTRACT_LOG_CONFIG_FQCN): [authoredProvider]])
+        def jar = createJar("provider-outside-module-layout.jar", [
+                (prefix + bindingClass.replace('.', '/') + ".class"): "",
+                (authoredProvider.replace('.', '/') + ".class"): "",
+                (prefix + ABSTRACT_LOG_CONFIG_SERVICE_PATH): "${bindingClass}\n"
+        ], [(prefix + MODULE_DESCRIPTOR_PATH): descriptor])
+        def task = createTask("verifyProviderOutsideModuleLayout", jar, "b123", "")
+
+        when:
+        task.verify()
+
+        then:
+        def failure = thrown(GradleException)
+        failure.message.contains(jar.name)
+        failure.message.contains("must declare a provider belonging to the module")
+        failure.message.contains(ABSTRACT_LOG_CONFIG_FQCN)
+        failure.message.contains(prefix + MODULE_DESCRIPTOR_PATH)
+    }
+
+    def "verify accepts an explicit provider packaged in a runtime dependency of a named application"() {
+        given:
+        def bindingClass = "sample.dependency.ExternalBinding"
+        def descriptor = PackagedModuleFixture.descriptor("sample.application", [:])
+        def jar = createJar("named-external-provider.jar", [
+                (ABSTRACT_LOG_CONFIG_SERVICE_PATH): "${bindingClass}\n"
+        ], [(MODULE_DESCRIPTOR_PATH): descriptor])
+        def dependency = createJar("provider-dependency.jar", [(bindingClass.replace('.', '/') + ".class"): ""])
+        def task = createTask("verifyNamedExternalProvider", jar, "b123", bindingClass)
+        task.runtimeClasspath.from(dependency)
+
+        when:
+        task.verify()
+
+        then:
+        noExceptionThrown()
+    }
+
+    def "verify refuses an explicit provider absent from the named application and its runtime dependencies"() {
+        given:
+        def bindingClass = "sample.dependency.ExternalBinding"
+        def descriptor = PackagedModuleFixture.descriptor("sample.application", [:])
+        def jar = createJar("named-missing-provider.jar", [
+                (ABSTRACT_LOG_CONFIG_SERVICE_PATH): "${bindingClass}\n"
+        ], [(MODULE_DESCRIPTOR_PATH): descriptor])
+        def dependency = createJar("other-dependency.jar", ["sample/dependency/Other.class": ""])
+        def task = createTask("verifyNamedMissingExternalProvider", jar, "b123", bindingClass)
+        task.runtimeClasspath.from(dependency)
+        def originalArchive = jar.bytes
+
+        when:
+        task.verify()
+
+        then:
+        def failure = thrown(GradleException)
+        verifyAll {
+            failure.message.contains(jar.name)
+            failure.message.contains("Binding class ${bindingClass} not found in classpath")
+            originalArchive.length > 0
+            jar.length() == originalArchive.length
+            Arrays.equals(jar.bytes, originalArchive)
+        }
+    }
+
+    def "verify refuses a module descriptor larger than the archive read limit"() {
+        given:
+        def bindingClass = BindingClassSelector.defaultBindingClassName("b123")
+        def descriptor = PackagedModuleFixture.descriptor("sample.application",
+                [(ABSTRACT_LOG_CONFIG_FQCN): [bindingClass]])
+        def oversizedDescriptor = Arrays.copyOf(descriptor, OVERSIZED_MODULE_DESCRIPTOR_BYTES)
+        def jar = createJar("oversized-module-descriptor.jar", [
+                (bindingClass.replace('.', '/') + ".class"): "",
+                (ABSTRACT_LOG_CONFIG_SERVICE_PATH): "${bindingClass}\n"
+        ], [(MODULE_DESCRIPTOR_PATH): oversizedDescriptor])
+        def task = createTask("verifyOversizedModuleDescriptor", jar, "b123", "")
+        def originalArchive = jar.bytes
+
+        when:
+        task.verify()
+
+        then:
+        def failure = thrown(IOException)
+        verifyAll {
+            failure.message.contains("Missing or oversized required archive entry")
+            originalArchive.length > 0
+            jar.length() == originalArchive.length
+            Arrays.equals(jar.bytes, originalArchive)
+        }
+    }
+
+    def "verify refuses a corrupt module descriptor in a readable archive"() {
+        given:
+        def bindingClass = BindingClassSelector.defaultBindingClassName("b123")
+        def corruptDescriptor = "corrupt descriptor".getBytes("UTF-8")
+        def jar = createJar("corrupt-module-descriptor.jar", [
+                (bindingClass.replace('.', '/') + ".class"): "",
+                (ABSTRACT_LOG_CONFIG_SERVICE_PATH): "${bindingClass}\n"
+        ], [(MODULE_DESCRIPTOR_PATH): corruptDescriptor])
+        def task = createTask("verifyCorruptModuleDescriptor", jar, "b123", "")
+        def originalArchive = jar.bytes
+
+        when:
+        task.verify()
+
+        then:
+        thrown(InvalidModuleDescriptorException)
+        originalArchive.length > 0
+        jar.length() == originalArchive.length
+        Arrays.equals(jar.bytes, originalArchive)
+    }
+
     def "verify fails with structured GradleException when selected binding class is missing"() {
         given:
         def archiveName = "verify-missing-selected-binding.jar"
-        def archive = createJar(archiveName, [
-                (callsiteClassPath("b123")): ""
-        ])
+        def archive = createJar(archiveName, [:])
         def task = createTask("verifyMissingSelectedBinding", archive, "b123", "")
 
         when:
@@ -112,11 +252,9 @@ class VerifyPackagedProviderBindingTaskSpec extends Specification {
     def "verify fails with original detail message when binding class is absent from both flat and BOOT-INF classes layouts"() {
         given:
         def bindingClass = BindingClassSelector.defaultBindingClassName("b123")
-        def callsiteClass = callsiteClassPath("b123")
         def archiveName = "verify-neither-layout-has-binding.jar"
         def archive = createJar(archiveName, [
-                ("BOOT-INF/classes/" + callsiteClass): "",
-                ("BOOT-INF/classes/" + SPI_PATH): "${bindingClass}\n"
+                ("BOOT-INF/classes/" + ABSTRACT_LOG_CONFIG_SERVICE_PATH): "${bindingClass}\n"
         ])
         def task = createTask("verifyNeitherLayoutHasBinding", archive, "b123", "")
 
@@ -133,14 +271,12 @@ class VerifyPackagedProviderBindingTaskSpec extends Specification {
         ex.message.contains("detail=Packaged binding class must be present")
     }
 
-    def "verify passes when archive nests all three entries under BOOT-INF classes prefix"() {
+    def "verify passes when the binding and service entry are under BOOT-INF/classes"() {
         given:
         def bindingClass = BindingClassSelector.defaultBindingClassName("b123")
-        def callsiteClass = callsiteClassPath("b123")
         def jar = createJar("boot-inf-layout.jar", [
                 ("BOOT-INF/classes/" + bindingClass.replace('.', '/') + ".class"): "",
-                ("BOOT-INF/classes/" + callsiteClass): "",
-                ("BOOT-INF/classes/" + SPI_PATH): "${bindingClass}\n"
+                ("BOOT-INF/classes/" + ABSTRACT_LOG_CONFIG_SERVICE_PATH): "${bindingClass}\n"
         ])
         def task = createTask("verifyBootInfLayout", jar, "b123", "")
 
@@ -151,44 +287,18 @@ class VerifyPackagedProviderBindingTaskSpec extends Specification {
         noExceptionThrown()
     }
 
-    def "verify fails when runtime binding callsite class is missing"() {
-        given:
-        def bindingClass = BindingClassSelector.defaultBindingClassName("b123")
-        def jarName = "missing-callsite.jar"
-        def jar = createJar(jarName, [
-                (bindingClass.replace('.', '/') + ".class"): "",
-                (SPI_PATH): "${bindingClass}\n"
-        ])
-        def task = createTask("verifyMissingCallsite", jar, "b123", "")
-
-        when:
-        task.verify()
-
-        then:
-        def ex = thrown(GradleException)
-        ex.message.contains("Packaged provider binding verification failed")
-        ex.message.contains("archive=")
-        ex.message.contains(jarName)
-        ex.message.contains("bindingId=b123")
-        ex.message.contains("selectedBinding=${BindingClassSelector.defaultBindingClassName('b123')}")
-        ex.message.contains("runtime binding callsite class")
-    }
-
-    def "verify resolves callsite entry path through binding id sanitizer when raw binding id contains characters illegal as package segment"() {
+    def "verify finds the generated binding from a binding id containing a space"() {
         given:
         def rawBindingId = "my id"
         def sanitized = BindingIdSanitizer.sanitizeForPackageSegment(rawBindingId)
         assert sanitized != rawBindingId
         def bindingClass = BindingClassSelector.defaultBindingClassName(rawBindingId)
-        def callsiteClass = callsiteClassPath(rawBindingId)
-        assert callsiteClass.contains(sanitized)
-        assert !callsiteClass.contains("my id")
-        def jar = createJar("callsite-sanitized.jar", [
+        assert bindingClass.contains(".${sanitized}.")
+        def jar = createJar("sanitized-binding.jar", [
                 (bindingClass.replace('.', '/') + ".class"): "",
-                (callsiteClass): "",
-                (SPI_PATH): "${bindingClass}\n"
+                (ABSTRACT_LOG_CONFIG_SERVICE_PATH): "${bindingClass}\n"
         ])
-        def task = createTask("verifyCallsiteSanitized", jar, rawBindingId, "")
+        def task = createTask("verifySanitizedBinding", jar, rawBindingId, "")
 
         when:
         task.verify()
@@ -202,7 +312,6 @@ class VerifyPackagedProviderBindingTaskSpec extends Specification {
         def bindingClass = BindingClassSelector.defaultBindingClassName("b123")
         def jarName = "spi-missing.jar"
         def jar = createJar(jarName, [
-                (callsiteClassPath("b123")): "",
                 (bindingClass.replace('.', '/') + ".class"): ""
         ])
         def task = createTask("verifyMissingSpi", jar, "b123", "")
@@ -223,11 +332,9 @@ class VerifyPackagedProviderBindingTaskSpec extends Specification {
     def "verify passes when SPI file contains comments and blank lines around selected provider"() {
         given:
         def bindingClass = BindingClassSelector.defaultBindingClassName("b123")
-        def callsiteClass = callsiteClassPath("b123")
         def jar = createJar("spi-with-comments-and-blanks.jar", [
                 (bindingClass.replace('.', '/') + ".class"): "",
-                (callsiteClass): "",
-                (SPI_PATH): "\n# provider list\n  ${bindingClass}   \n\n"
+                (ABSTRACT_LOG_CONFIG_SERVICE_PATH): "\n# provider list\n  ${bindingClass}   \n\n"
         ])
         def task = createTask("verifySpiWithCommentsAndBlanks", jar, "b123", "")
 
@@ -241,11 +348,9 @@ class VerifyPackagedProviderBindingTaskSpec extends Specification {
     def "verify passes when SPI provider line contains inline comment suffix"() {
         given:
         def bindingClass = BindingClassSelector.defaultBindingClassName("b123")
-        def callsiteClass = callsiteClassPath("b123")
         def jar = createJar("spi-inline-comment.jar", [
                 (bindingClass.replace('.', '/') + ".class"): "",
-                (callsiteClass): "",
-                (SPI_PATH): "${bindingClass} # generated by tool\n"
+                (ABSTRACT_LOG_CONFIG_SERVICE_PATH): "${bindingClass} # generated by tool\n"
         ])
         def task = createTask("verifySpiInlineComment", jar, "b123", "")
 
@@ -259,7 +364,6 @@ class VerifyPackagedProviderBindingTaskSpec extends Specification {
     def "verify passes when SPI entry size equals MAX_SPI_ENTRY_BYTES"() {
         given:
         def bindingClass = BindingClassSelector.defaultBindingClassName("b123")
-        def callsiteClass = callsiteClassPath("b123")
         def maxBytes = 1024 * 1024
         def header = bindingClass + "\n"
         def padding = "\n" * (maxBytes - header.length())
@@ -267,8 +371,7 @@ class VerifyPackagedProviderBindingTaskSpec extends Specification {
         assert spiContent.getBytes("UTF-8").length == maxBytes
         def jar = createJar("spi-entry-at-max.jar", [
                 (bindingClass.replace('.', '/') + ".class"): "",
-                (callsiteClass): "",
-                (SPI_PATH): spiContent
+                (ABSTRACT_LOG_CONFIG_SERVICE_PATH): spiContent
         ])
         def task = createTask("verifySpiEntryAtMax", jar, "b123", "")
 
@@ -282,12 +385,10 @@ class VerifyPackagedProviderBindingTaskSpec extends Specification {
     def "verify fails with structured GradleException when SPI entry size exceeds limit"() {
         given:
         def bindingClass = BindingClassSelector.defaultBindingClassName("b123")
-        def callsiteClass = callsiteClassPath("b123")
         def archiveName = "verify-spi-oversize-entry.jar"
         def archive = createJar(archiveName, [
                 (bindingClass.replace('.', '/') + ".class"): "",
-                (callsiteClass): "",
-                (SPI_PATH): "x" * (1024 * 1024 + 64)
+                (ABSTRACT_LOG_CONFIG_SERVICE_PATH): "x" * (1024 * 1024 + 64)
         ])
         def task = createTask("verifyOversizeSpiEntry", archive, "b123", "")
 
@@ -308,16 +409,14 @@ class VerifyPackagedProviderBindingTaskSpec extends Specification {
     def "verify wraps ResourceLimitExceededException as structured GradleException when SPI stream exceeds limit despite small declared size"() {
         given:
         def bindingClass = BindingClassSelector.defaultBindingClassName("b123")
-        def callsiteClass = callsiteClassPath("b123")
         def archiveName = "verify-spi-stream-overflow.jar"
         def maxBytes = 1024 * 1024
         def actualPayload = "x" * (maxBytes + 64)
         def archive = createJar(archiveName, [
                 (bindingClass.replace('.', '/') + ".class"): "",
-                (callsiteClass): "",
-                (SPI_PATH): actualPayload
+                (ABSTRACT_LOG_CONFIG_SERVICE_PATH): actualPayload
         ])
-        forgeUncompressedSizeField(archive, SPI_PATH, maxBytes)
+        forgeUncompressedSizeField(archive, ABSTRACT_LOG_CONFIG_SERVICE_PATH, maxBytes)
         def task = createTask("verifySpiStreamOverflow", archive, "b123", "")
 
         when:
@@ -338,14 +437,12 @@ class VerifyPackagedProviderBindingTaskSpec extends Specification {
     def "verify passes when SPI provider line length equals MAX_SPI_LINE_LENGTH"() {
         given:
         def bindingClass = BindingClassSelector.defaultBindingClassName("b123")
-        def callsiteClass = callsiteClassPath("b123")
         def maxLineLength = 8192
         def paddedLine = bindingClass + (" " * (maxLineLength - bindingClass.length()))
         assert paddedLine.length() == maxLineLength
         def jar = createJar("spi-line-at-max.jar", [
                 (bindingClass.replace('.', '/') + ".class"): "",
-                (callsiteClass): "",
-                (SPI_PATH): paddedLine + "\n"
+                (ABSTRACT_LOG_CONFIG_SERVICE_PATH): paddedLine + "\n"
         ])
         def task = createTask("verifySpiLineAtMax", jar, "b123", "")
 
@@ -359,12 +456,10 @@ class VerifyPackagedProviderBindingTaskSpec extends Specification {
     def "verify fails with structured GradleException when SPI provider line exceeds max length"() {
         given:
         def bindingClass = BindingClassSelector.defaultBindingClassName("b123")
-        def callsiteClass = callsiteClassPath("b123")
         def archiveName = "verify-spi-oversize-line.jar"
         def archive = createJar(archiveName, [
                 (bindingClass.replace('.', '/') + ".class"): "",
-                (callsiteClass): "",
-                (SPI_PATH): ("a" * 9000) + "\n"
+                (ABSTRACT_LOG_CONFIG_SERVICE_PATH): ("a" * 9000) + "\n"
         ])
         def task = createTask("verifyOversizeSpiLine", archive, "b123", "")
 
@@ -385,14 +480,12 @@ class VerifyPackagedProviderBindingTaskSpec extends Specification {
     def "verify rethrows non-ResourceLimitExceededException IOException from SPI read without wrapping in GradleException"() {
         given:
         def bindingClass = BindingClassSelector.defaultBindingClassName("b123")
-        def callsiteClass = callsiteClassPath("b123")
         def archiveName = "verify-corrupt-spi-deflate.jar"
         def jar = createJar(archiveName, [
                 (bindingClass.replace('.', '/') + ".class"): "",
-                (callsiteClass): "",
-                (SPI_PATH): "${bindingClass}\n"
+                (ABSTRACT_LOG_CONFIG_SERVICE_PATH): "${bindingClass}\n"
         ])
-        corruptZipEntryPayload(jar, SPI_PATH)
+        corruptZipEntryPayload(jar, ABSTRACT_LOG_CONFIG_SERVICE_PATH)
         def task = createTask("verifyCorruptSpiDeflate", jar, "b123", "")
 
         when:
@@ -412,8 +505,7 @@ class VerifyPackagedProviderBindingTaskSpec extends Specification {
         def jarName = "spi-multi-provider.jar"
         def jar = createJar(jarName, [
                 (bindingClass.replace('.', '/') + ".class"): "",
-                (callsiteClassPath("b123")): "",
-                (SPI_PATH): "${bindingClass}\norg.example.OtherBinding\n"
+                (ABSTRACT_LOG_CONFIG_SERVICE_PATH): "${bindingClass}\norg.example.OtherBinding\n"
         ])
         def task = createTask("verifyMultiProvider", jar, "b123", "")
 
@@ -435,8 +527,7 @@ class VerifyPackagedProviderBindingTaskSpec extends Specification {
         def jarName = "spi-zero-providers.jar"
         def jar = createJar(jarName, [
                 (bindingClass.replace('.', '/') + ".class"): "",
-                (callsiteClassPath("b123")): "",
-                (SPI_PATH): "# only a comment\n\n# another\n   \n"
+                (ABSTRACT_LOG_CONFIG_SERVICE_PATH): "# only a comment\n\n# another\n   \n"
         ])
         def task = createTask("verifyZeroProviders", jar, "b123", "")
 
@@ -460,8 +551,7 @@ class VerifyPackagedProviderBindingTaskSpec extends Specification {
         def jarName = "spi-mismatch.jar"
         def jar = createJar(jarName, [
                 (explicitBinding.replace('.', '/') + ".class"): "",
-                (callsiteClassPath("b123")): "",
-                (SPI_PATH): "org.example.OtherBinding\n"
+                (ABSTRACT_LOG_CONFIG_SERVICE_PATH): "org.example.OtherBinding\n"
         ])
         def task = createTask("verifyExplicitMismatch", jar, "b123", explicitBinding)
 
@@ -477,33 +567,30 @@ class VerifyPackagedProviderBindingTaskSpec extends Specification {
         ex.message.contains("providers=[org.example.OtherBinding]")
     }
 
-    private static String callsiteClassPath(String bindingId) {
-        def sanitized = BindingIdSanitizer.sanitizeForPackageSegment(bindingId)
-        return (PrunusPluginConstants.GENERATED_AOT_PACKAGE
-                + "."
-                + sanitized
-                + "."
-                + PrunusPluginConstants.GENERATED_AOT_RUNTIME_CALLSITE_SIMPLE_NAME).replace('.', '/') + ".class"
-    }
-
     private VerifyPackagedProviderBindingTask createTask(String name, File archiveFile, String bindingId, String explicitBinding) {
         def project = ProjectBuilder.builder().withName(name).build()
-        project.tasks.register(name, VerifyPackagedProviderBindingTask) { t ->
+        def task = project.tasks.register(name, VerifyPackagedProviderBindingTask, project.providers.provider { explicitBinding })
+        task.configure { t ->
             t.archiveFile.set(archiveFile)
             t.bindingId.set(bindingId)
-            t.explicitBindingClass.set(explicitBinding)
-        }.get() as VerifyPackagedProviderBindingTask
+        }
+        task.get()
     }
 
-    private File createJar(String name, Map<String, String> entries) {
+    private File createJar(String name, Map<String, String> entries, Map<String, byte[]> binaryEntries = [:]) {
         def jar = new File(tempDir, name)
-        new JarOutputStream(new FileOutputStream(jar)).withCloseable { jos ->
+        new JarOutputStream(new FileOutputStream(jar)).withCloseable { jarOutputStream ->
             entries.each { path, content ->
-                jos.putNextEntry(new JarEntry(path))
+                jarOutputStream.putNextEntry(new JarEntry(path))
                 if (content != null && !content.isEmpty()) {
-                    jos.write(content.getBytes("UTF-8"))
+                    jarOutputStream.write(content.getBytes("UTF-8"))
                 }
-                jos.closeEntry()
+                jarOutputStream.closeEntry()
+            }
+            binaryEntries.each { path, bytes ->
+                jarOutputStream.putNextEntry(new JarEntry(path))
+                jarOutputStream.write(bytes)
+                jarOutputStream.closeEntry()
             }
         }
         jar

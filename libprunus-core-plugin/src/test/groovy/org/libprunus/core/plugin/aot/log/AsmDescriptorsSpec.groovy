@@ -144,12 +144,12 @@ class AsmDescriptorsSpec extends Specification {
 
     def "ENRICH_METHOD_DESCRIPTOR is the shape (LoggingEventBuilder)LoggingEventBuilder"() {
         given:
-        def lebType = Type.getObjectType(AsmDescriptors.LOGGING_EVENT_BUILDER_INTERNAL_NAME)
-        def lebDesc = lebType.getDescriptor()
+        def loggingEventBuilderType = Type.getObjectType(AsmDescriptors.LOGGING_EVENT_BUILDER_INTERNAL_NAME)
+        def loggingEventBuilderDescriptor = loggingEventBuilderType.getDescriptor()
 
         expect:
-        AsmDescriptors.ENRICH_METHOD_DESCRIPTOR == Type.getMethodDescriptor(lebType, lebType)
-        AsmDescriptors.ENRICH_METHOD_DESCRIPTOR == "(" + lebDesc + ")" + lebDesc
+        AsmDescriptors.ENRICH_METHOD_DESCRIPTOR == Type.getMethodDescriptor(loggingEventBuilderType, loggingEventBuilderType)
+        AsmDescriptors.ENRICH_METHOD_DESCRIPTOR == "(" + loggingEventBuilderDescriptor + ")" + loggingEventBuilderDescriptor
     }
 
     def "RUNTIME_IS_ENABLED_DESCRIPTOR equals descriptor derived from LogRuntime#isEnabled signature"() {

@@ -11,13 +11,14 @@ final class AsmGenSupport {
     }
 
     static ClassWriter beginPublicFinalClass(int classFileVersion, String internalName, String superInternal) {
-        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
-        cw.visit(classFileVersion, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, internalName, null, superInternal, null);
-        return cw;
+        ClassWriter classWriter = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        classWriter.visit(
+                classFileVersion, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, internalName, null, superInternal, null);
+        return classWriter;
     }
 
-    static void emitDefaultCtor(ClassWriter cw, String superInternal, int access) {
-        MethodVisitor init = cw.visitMethod(access, "<init>", "()V", null, null);
+    static void emitDefaultCtor(ClassWriter classWriter, String superInternal, int access) {
+        MethodVisitor init = classWriter.visitMethod(access, "<init>", "()V", null, null);
         init.visitCode();
         init.visitVarInsn(Opcodes.ALOAD, 0);
         init.visitMethodInsn(Opcodes.INVOKESPECIAL, superInternal, "<init>", "()V", false);
@@ -26,15 +27,15 @@ final class AsmGenSupport {
         init.visitEnd();
     }
 
-    static void pushInt(MethodVisitor mv, int value) {
+    static void pushInt(MethodVisitor methodVisitor, int value) {
         if (value >= 0 && value <= 5) {
-            mv.visitInsn(Opcodes.ICONST_0 + value);
+            methodVisitor.visitInsn(Opcodes.ICONST_0 + value);
         } else if (value >= Byte.MIN_VALUE && value <= Byte.MAX_VALUE) {
-            mv.visitIntInsn(Opcodes.BIPUSH, value);
+            methodVisitor.visitIntInsn(Opcodes.BIPUSH, value);
         } else if (value >= Short.MIN_VALUE && value <= Short.MAX_VALUE) {
-            mv.visitIntInsn(Opcodes.SIPUSH, value);
+            methodVisitor.visitIntInsn(Opcodes.SIPUSH, value);
         } else {
-            mv.visitLdcInsn(value);
+            methodVisitor.visitLdcInsn(value);
         }
     }
 }

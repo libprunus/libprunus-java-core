@@ -23,7 +23,7 @@ class IdentityRendererSpec extends Specification {
         and: "no audit/value-cut marker leaked into the buffer alongside the canonical identity form"
         !builder.toString().contains('...')
 
-        and: "builder length is exactly className + '@' + hex — no extra bytes written"
+        and: "builder length is exactly className + '@' + hex - no extra bytes written"
         builder.length() == target.getClass().getName().length() + 1 + expectedHex.length()
     }
 
@@ -63,7 +63,7 @@ class IdentityRendererSpec extends Specification {
         builder.toString() == 'java.lang.String@' + expectedHex
         !context.isTruncated()
 
-        and: "toString() / CharSequence path never engaged — payload 'xyz' (non-hex chars) cannot appear in the output"
+        and: "toString() / CharSequence path never engaged - payload 'xyz' (non-hex chars) cannot appear in the output"
         !builder.toString().contains('xyz')
     }
 

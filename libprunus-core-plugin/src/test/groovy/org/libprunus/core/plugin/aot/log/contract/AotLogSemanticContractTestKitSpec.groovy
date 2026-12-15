@@ -714,47 +714,47 @@ class AotLogSemanticContractTestKitSpec extends Specification {
 
         where:
         childAnno | parentAnno | grandparentAnno | childClass
-        'Plain' | 'Plain' | 'Plain' | 'Inh3CPlainFromPPlainGpPlainSubject'
-        'Plain' | 'Plain' | 'Sensitive' | 'Inh3CPlainFromPPlainGpSensitiveSubject'
-        'Plain' | 'Plain' | 'DoLog' | 'Inh3CPlainFromPPlainGpDoLogSubject'
-        'Plain' | 'Sensitive' | 'Plain' | 'Inh3CPlainFromPSensitiveGpPlainSubject'
-        'Plain' | 'Sensitive' | 'Sensitive' | 'Inh3CPlainFromPSensitiveGpSensitiveSubject'
-        'Plain' | 'Sensitive' | 'DoNotLog' | 'Inh3CPlainFromPSensitiveGpDoNotLogSubject'
-        'Plain' | 'Sensitive' | 'DoLog' | 'Inh3CPlainFromPSensitiveGpDoLogSubject'
-        'Plain' | 'DoLog' | 'Plain' | 'Inh3CPlainFromPDoLogGpPlainSubject'
-        'Plain' | 'DoLog' | 'DoLog' | 'Inh3CPlainFromPDoLogGpDoLogSubject'
-        'Sensitive' | 'Plain' | 'Plain' | 'Inh3CSensitiveFromPPlainGpPlainSubject'
-        'Sensitive' | 'Plain' | 'Sensitive' | 'Inh3CSensitiveFromPPlainGpSensitiveSubject'
-        'Sensitive' | 'Plain' | 'DoNotLog' | 'Inh3CSensitiveFromPPlainGpDoNotLogSubject'
-        'Sensitive' | 'Plain' | 'DoLog' | 'Inh3CSensitiveFromPPlainGpDoLogSubject'
-        'Sensitive' | 'Sensitive' | 'Plain' | 'Inh3CSensitiveFromPSensitiveGpPlainSubject'
-        'Sensitive' | 'Sensitive' | 'Sensitive' | 'Inh3CSensitiveFromPSensitiveGpSensitiveSubject'
-        'Sensitive' | 'Sensitive' | 'DoNotLog' | 'Inh3CSensitiveFromPSensitiveGpDoNotLogSubject'
-        'Sensitive' | 'Sensitive' | 'DoLog' | 'Inh3CSensitiveFromPSensitiveGpDoLogSubject'
-        'Sensitive' | 'DoNotLog' | 'Plain' | 'Inh3CSensitiveFromPDoNotLogGpPlainSubject'
-        'Sensitive' | 'DoNotLog' | 'Sensitive' | 'Inh3CSensitiveFromPDoNotLogGpSensitiveSubject'
-        'Sensitive' | 'DoNotLog' | 'DoNotLog' | 'Inh3CSensitiveFromPDoNotLogGpDoNotLogSubject'
-        'Sensitive' | 'DoNotLog' | 'DoLog' | 'Inh3CSensitiveFromPDoNotLogGpDoLogSubject'
-        'Sensitive' | 'DoLog' | 'Plain' | 'Inh3CSensitiveFromPDoLogGpPlainSubject'
-        'Sensitive' | 'DoLog' | 'Sensitive' | 'Inh3CSensitiveFromPDoLogGpSensitiveSubject'
-        'Sensitive' | 'DoLog' | 'DoNotLog' | 'Inh3CSensitiveFromPDoLogGpDoNotLogSubject'
-        'Sensitive' | 'DoLog' | 'DoLog' | 'Inh3CSensitiveFromPDoLogGpDoLogSubject'
-        'DoLog' | 'Plain' | 'Plain' | 'Inh3CDoLogFromPPlainGpPlainSubject'
-        'DoLog' | 'Plain' | 'Sensitive' | 'Inh3CDoLogFromPPlainGpSensitiveSubject'
-        'DoLog' | 'Plain' | 'DoNotLog' | 'Inh3CDoLogFromPPlainGpDoNotLogSubject'
-        'DoLog' | 'Plain' | 'DoLog' | 'Inh3CDoLogFromPPlainGpDoLogSubject'
-        'DoLog' | 'Sensitive' | 'Plain' | 'Inh3CDoLogFromPSensitiveGpPlainSubject'
-        'DoLog' | 'Sensitive' | 'Sensitive' | 'Inh3CDoLogFromPSensitiveGpSensitiveSubject'
-        'DoLog' | 'Sensitive' | 'DoNotLog' | 'Inh3CDoLogFromPSensitiveGpDoNotLogSubject'
-        'DoLog' | 'Sensitive' | 'DoLog' | 'Inh3CDoLogFromPSensitiveGpDoLogSubject'
-        'DoLog' | 'DoNotLog' | 'Plain' | 'Inh3CDoLogFromPDoNotLogGpPlainSubject'
-        'DoLog' | 'DoNotLog' | 'Sensitive' | 'Inh3CDoLogFromPDoNotLogGpSensitiveSubject'
-        'DoLog' | 'DoNotLog' | 'DoNotLog' | 'Inh3CDoLogFromPDoNotLogGpDoNotLogSubject'
-        'DoLog' | 'DoNotLog' | 'DoLog' | 'Inh3CDoLogFromPDoNotLogGpDoLogSubject'
-        'DoLog' | 'DoLog' | 'Plain' | 'Inh3CDoLogFromPDoLogGpPlainSubject'
-        'DoLog' | 'DoLog' | 'Sensitive' | 'Inh3CDoLogFromPDoLogGpSensitiveSubject'
-        'DoLog' | 'DoLog' | 'DoNotLog' | 'Inh3CDoLogFromPDoLogGpDoNotLogSubject'
-        'DoLog' | 'DoLog' | 'DoLog' | 'Inh3CDoLogFromPDoLogGpDoLogSubject'
+        'Plain' | 'Plain' | 'Plain' | 'ThreeLevelChildPlainFromParentPlainGrandparentPlainSubject'
+        'Plain' | 'Plain' | 'Sensitive' | 'ThreeLevelChildPlainFromParentPlainGrandparentSensitiveSubject'
+        'Plain' | 'Plain' | 'DoLog' | 'ThreeLevelChildPlainFromParentPlainGrandparentDoLogSubject'
+        'Plain' | 'Sensitive' | 'Plain' | 'ThreeLevelChildPlainFromParentSensitiveGrandparentPlainSubject'
+        'Plain' | 'Sensitive' | 'Sensitive' | 'ThreeLevelChildPlainFromParentSensitiveGrandparentSensitiveSubject'
+        'Plain' | 'Sensitive' | 'DoNotLog' | 'ThreeLevelChildPlainFromParentSensitiveGrandparentDoNotLogSubject'
+        'Plain' | 'Sensitive' | 'DoLog' | 'ThreeLevelChildPlainFromParentSensitiveGrandparentDoLogSubject'
+        'Plain' | 'DoLog' | 'Plain' | 'ThreeLevelChildPlainFromParentDoLogGrandparentPlainSubject'
+        'Plain' | 'DoLog' | 'DoLog' | 'ThreeLevelChildPlainFromParentDoLogGrandparentDoLogSubject'
+        'Sensitive' | 'Plain' | 'Plain' | 'ThreeLevelChildSensitiveFromParentPlainGrandparentPlainSubject'
+        'Sensitive' | 'Plain' | 'Sensitive' | 'ThreeLevelChildSensitiveFromParentPlainGrandparentSensitiveSubject'
+        'Sensitive' | 'Plain' | 'DoNotLog' | 'ThreeLevelChildSensitiveFromParentPlainGrandparentDoNotLogSubject'
+        'Sensitive' | 'Plain' | 'DoLog' | 'ThreeLevelChildSensitiveFromParentPlainGrandparentDoLogSubject'
+        'Sensitive' | 'Sensitive' | 'Plain' | 'ThreeLevelChildSensitiveFromParentSensitiveGrandparentPlainSubject'
+        'Sensitive' | 'Sensitive' | 'Sensitive' | 'ThreeLevelChildSensitiveFromParentSensitiveGrandparentSensitiveSubject'
+        'Sensitive' | 'Sensitive' | 'DoNotLog' | 'ThreeLevelChildSensitiveFromParentSensitiveGrandparentDoNotLogSubject'
+        'Sensitive' | 'Sensitive' | 'DoLog' | 'ThreeLevelChildSensitiveFromParentSensitiveGrandparentDoLogSubject'
+        'Sensitive' | 'DoNotLog' | 'Plain' | 'ThreeLevelChildSensitiveFromParentDoNotLogGrandparentPlainSubject'
+        'Sensitive' | 'DoNotLog' | 'Sensitive' | 'ThreeLevelChildSensitiveFromParentDoNotLogGrandparentSensitiveSubject'
+        'Sensitive' | 'DoNotLog' | 'DoNotLog' | 'ThreeLevelChildSensitiveFromParentDoNotLogGrandparentDoNotLogSubject'
+        'Sensitive' | 'DoNotLog' | 'DoLog' | 'ThreeLevelChildSensitiveFromParentDoNotLogGrandparentDoLogSubject'
+        'Sensitive' | 'DoLog' | 'Plain' | 'ThreeLevelChildSensitiveFromParentDoLogGrandparentPlainSubject'
+        'Sensitive' | 'DoLog' | 'Sensitive' | 'ThreeLevelChildSensitiveFromParentDoLogGrandparentSensitiveSubject'
+        'Sensitive' | 'DoLog' | 'DoNotLog' | 'ThreeLevelChildSensitiveFromParentDoLogGrandparentDoNotLogSubject'
+        'Sensitive' | 'DoLog' | 'DoLog' | 'ThreeLevelChildSensitiveFromParentDoLogGrandparentDoLogSubject'
+        'DoLog' | 'Plain' | 'Plain' | 'ThreeLevelChildDoLogFromParentPlainGrandparentPlainSubject'
+        'DoLog' | 'Plain' | 'Sensitive' | 'ThreeLevelChildDoLogFromParentPlainGrandparentSensitiveSubject'
+        'DoLog' | 'Plain' | 'DoNotLog' | 'ThreeLevelChildDoLogFromParentPlainGrandparentDoNotLogSubject'
+        'DoLog' | 'Plain' | 'DoLog' | 'ThreeLevelChildDoLogFromParentPlainGrandparentDoLogSubject'
+        'DoLog' | 'Sensitive' | 'Plain' | 'ThreeLevelChildDoLogFromParentSensitiveGrandparentPlainSubject'
+        'DoLog' | 'Sensitive' | 'Sensitive' | 'ThreeLevelChildDoLogFromParentSensitiveGrandparentSensitiveSubject'
+        'DoLog' | 'Sensitive' | 'DoNotLog' | 'ThreeLevelChildDoLogFromParentSensitiveGrandparentDoNotLogSubject'
+        'DoLog' | 'Sensitive' | 'DoLog' | 'ThreeLevelChildDoLogFromParentSensitiveGrandparentDoLogSubject'
+        'DoLog' | 'DoNotLog' | 'Plain' | 'ThreeLevelChildDoLogFromParentDoNotLogGrandparentPlainSubject'
+        'DoLog' | 'DoNotLog' | 'Sensitive' | 'ThreeLevelChildDoLogFromParentDoNotLogGrandparentSensitiveSubject'
+        'DoLog' | 'DoNotLog' | 'DoNotLog' | 'ThreeLevelChildDoLogFromParentDoNotLogGrandparentDoNotLogSubject'
+        'DoLog' | 'DoNotLog' | 'DoLog' | 'ThreeLevelChildDoLogFromParentDoNotLogGrandparentDoLogSubject'
+        'DoLog' | 'DoLog' | 'Plain' | 'ThreeLevelChildDoLogFromParentDoLogGrandparentPlainSubject'
+        'DoLog' | 'DoLog' | 'Sensitive' | 'ThreeLevelChildDoLogFromParentDoLogGrandparentSensitiveSubject'
+        'DoLog' | 'DoLog' | 'DoNotLog' | 'ThreeLevelChildDoLogFromParentDoLogGrandparentDoNotLogSubject'
+        'DoLog' | 'DoLog' | 'DoLog' | 'ThreeLevelChildDoLogFromParentDoLogGrandparentDoLogSubject'
     }
 
     def "3-layer inheritance toString contract: SUPPRESS class short-circuit and PASS_THROUGH BFS gap cases"() {
@@ -764,29 +764,29 @@ class AotLogSemanticContractTestKitSpec extends Specification {
 
         where:
         childAnno | parentAnno | grandparentAnno | childClass
-        'Plain' | 'Plain' | 'DoNotLog' | 'Inh3CPlainFromPPlainGpDoNotLogSubject'
-        'Plain' | 'DoNotLog' | 'Plain' | 'Inh3CPlainFromPDoNotLogGpPlainSubject'
-        'Plain' | 'DoNotLog' | 'Sensitive' | 'Inh3CPlainFromPDoNotLogGpSensitiveSubject'
-        'Plain' | 'DoNotLog' | 'DoNotLog' | 'Inh3CPlainFromPDoNotLogGpDoNotLogSubject'
-        'Plain' | 'DoNotLog' | 'DoLog' | 'Inh3CPlainFromPDoNotLogGpDoLogSubject'
-        'Plain' | 'DoLog' | 'Sensitive' | 'Inh3CPlainFromPDoLogGpSensitiveSubject'
-        'Plain' | 'DoLog' | 'DoNotLog' | 'Inh3CPlainFromPDoLogGpDoNotLogSubject'
-        'DoNotLog' | 'Plain' | 'Plain' | 'Inh3CDoNotLogFromPPlainGpPlainSubject'
-        'DoNotLog' | 'Plain' | 'Sensitive' | 'Inh3CDoNotLogFromPPlainGpSensitiveSubject'
-        'DoNotLog' | 'Plain' | 'DoNotLog' | 'Inh3CDoNotLogFromPPlainGpDoNotLogSubject'
-        'DoNotLog' | 'Plain' | 'DoLog' | 'Inh3CDoNotLogFromPPlainGpDoLogSubject'
-        'DoNotLog' | 'Sensitive' | 'Plain' | 'Inh3CDoNotLogFromPSensitiveGpPlainSubject'
-        'DoNotLog' | 'Sensitive' | 'Sensitive' | 'Inh3CDoNotLogFromPSensitiveGpSensitiveSubject'
-        'DoNotLog' | 'Sensitive' | 'DoNotLog' | 'Inh3CDoNotLogFromPSensitiveGpDoNotLogSubject'
-        'DoNotLog' | 'Sensitive' | 'DoLog' | 'Inh3CDoNotLogFromPSensitiveGpDoLogSubject'
-        'DoNotLog' | 'DoNotLog' | 'Plain' | 'Inh3CDoNotLogFromPDoNotLogGpPlainSubject'
-        'DoNotLog' | 'DoNotLog' | 'Sensitive' | 'Inh3CDoNotLogFromPDoNotLogGpSensitiveSubject'
-        'DoNotLog' | 'DoNotLog' | 'DoNotLog' | 'Inh3CDoNotLogFromPDoNotLogGpDoNotLogSubject'
-        'DoNotLog' | 'DoNotLog' | 'DoLog' | 'Inh3CDoNotLogFromPDoNotLogGpDoLogSubject'
-        'DoNotLog' | 'DoLog' | 'Plain' | 'Inh3CDoNotLogFromPDoLogGpPlainSubject'
-        'DoNotLog' | 'DoLog' | 'Sensitive' | 'Inh3CDoNotLogFromPDoLogGpSensitiveSubject'
-        'DoNotLog' | 'DoLog' | 'DoNotLog' | 'Inh3CDoNotLogFromPDoLogGpDoNotLogSubject'
-        'DoNotLog' | 'DoLog' | 'DoLog' | 'Inh3CDoNotLogFromPDoLogGpDoLogSubject'
+        'Plain' | 'Plain' | 'DoNotLog' | 'ThreeLevelChildPlainFromParentPlainGrandparentDoNotLogSubject'
+        'Plain' | 'DoNotLog' | 'Plain' | 'ThreeLevelChildPlainFromParentDoNotLogGrandparentPlainSubject'
+        'Plain' | 'DoNotLog' | 'Sensitive' | 'ThreeLevelChildPlainFromParentDoNotLogGrandparentSensitiveSubject'
+        'Plain' | 'DoNotLog' | 'DoNotLog' | 'ThreeLevelChildPlainFromParentDoNotLogGrandparentDoNotLogSubject'
+        'Plain' | 'DoNotLog' | 'DoLog' | 'ThreeLevelChildPlainFromParentDoNotLogGrandparentDoLogSubject'
+        'Plain' | 'DoLog' | 'Sensitive' | 'ThreeLevelChildPlainFromParentDoLogGrandparentSensitiveSubject'
+        'Plain' | 'DoLog' | 'DoNotLog' | 'ThreeLevelChildPlainFromParentDoLogGrandparentDoNotLogSubject'
+        'DoNotLog' | 'Plain' | 'Plain' | 'ThreeLevelChildDoNotLogFromParentPlainGrandparentPlainSubject'
+        'DoNotLog' | 'Plain' | 'Sensitive' | 'ThreeLevelChildDoNotLogFromParentPlainGrandparentSensitiveSubject'
+        'DoNotLog' | 'Plain' | 'DoNotLog' | 'ThreeLevelChildDoNotLogFromParentPlainGrandparentDoNotLogSubject'
+        'DoNotLog' | 'Plain' | 'DoLog' | 'ThreeLevelChildDoNotLogFromParentPlainGrandparentDoLogSubject'
+        'DoNotLog' | 'Sensitive' | 'Plain' | 'ThreeLevelChildDoNotLogFromParentSensitiveGrandparentPlainSubject'
+        'DoNotLog' | 'Sensitive' | 'Sensitive' | 'ThreeLevelChildDoNotLogFromParentSensitiveGrandparentSensitiveSubject'
+        'DoNotLog' | 'Sensitive' | 'DoNotLog' | 'ThreeLevelChildDoNotLogFromParentSensitiveGrandparentDoNotLogSubject'
+        'DoNotLog' | 'Sensitive' | 'DoLog' | 'ThreeLevelChildDoNotLogFromParentSensitiveGrandparentDoLogSubject'
+        'DoNotLog' | 'DoNotLog' | 'Plain' | 'ThreeLevelChildDoNotLogFromParentDoNotLogGrandparentPlainSubject'
+        'DoNotLog' | 'DoNotLog' | 'Sensitive' | 'ThreeLevelChildDoNotLogFromParentDoNotLogGrandparentSensitiveSubject'
+        'DoNotLog' | 'DoNotLog' | 'DoNotLog' | 'ThreeLevelChildDoNotLogFromParentDoNotLogGrandparentDoNotLogSubject'
+        'DoNotLog' | 'DoNotLog' | 'DoLog' | 'ThreeLevelChildDoNotLogFromParentDoNotLogGrandparentDoLogSubject'
+        'DoNotLog' | 'DoLog' | 'Plain' | 'ThreeLevelChildDoNotLogFromParentDoLogGrandparentPlainSubject'
+        'DoNotLog' | 'DoLog' | 'Sensitive' | 'ThreeLevelChildDoNotLogFromParentDoLogGrandparentSensitiveSubject'
+        'DoNotLog' | 'DoLog' | 'DoNotLog' | 'ThreeLevelChildDoNotLogFromParentDoLogGrandparentDoNotLogSubject'
+        'DoNotLog' | 'DoLog' | 'DoLog' | 'ThreeLevelChildDoNotLogFromParentDoLogGrandparentDoLogSubject'
     }
 
     def "3-layer inheritance callsite contract: methods follow declaring class policy; super chain emits LIFO"() {
@@ -796,61 +796,61 @@ class AotLogSemanticContractTestKitSpec extends Specification {
 
         where:
         childAnno | parentAnno | grandparentAnno | childClass
-        'Plain' | 'Plain' | 'Plain' | 'Inh3CPlainFromPPlainGpPlainSubject'
-        'Plain' | 'Plain' | 'DoNotLog' | 'Inh3CPlainFromPPlainGpDoNotLogSubject'
-        'Plain' | 'Plain' | 'DoLog' | 'Inh3CPlainFromPPlainGpDoLogSubject'
-        'Plain' | 'DoNotLog' | 'Plain' | 'Inh3CPlainFromPDoNotLogGpPlainSubject'
-        'Plain' | 'DoNotLog' | 'Sensitive' | 'Inh3CPlainFromPDoNotLogGpSensitiveSubject'
-        'Plain' | 'DoNotLog' | 'DoNotLog' | 'Inh3CPlainFromPDoNotLogGpDoNotLogSubject'
-        'Plain' | 'DoNotLog' | 'DoLog' | 'Inh3CPlainFromPDoNotLogGpDoLogSubject'
-        'Plain' | 'DoLog' | 'Plain' | 'Inh3CPlainFromPDoLogGpPlainSubject'
-        'Plain' | 'DoLog' | 'Sensitive' | 'Inh3CPlainFromPDoLogGpSensitiveSubject'
-        'Plain' | 'DoLog' | 'DoLog' | 'Inh3CPlainFromPDoLogGpDoLogSubject'
-        'Sensitive' | 'Plain' | 'Plain' | 'Inh3CSensitiveFromPPlainGpPlainSubject'
-        'Sensitive' | 'Plain' | 'DoNotLog' | 'Inh3CSensitiveFromPPlainGpDoNotLogSubject'
-        'Sensitive' | 'Plain' | 'DoLog' | 'Inh3CSensitiveFromPPlainGpDoLogSubject'
-        'Sensitive' | 'Sensitive' | 'Plain' | 'Inh3CSensitiveFromPSensitiveGpPlainSubject'
-        'Sensitive' | 'Sensitive' | 'Sensitive' | 'Inh3CSensitiveFromPSensitiveGpSensitiveSubject'
-        'Sensitive' | 'Sensitive' | 'DoNotLog' | 'Inh3CSensitiveFromPSensitiveGpDoNotLogSubject'
-        'Sensitive' | 'Sensitive' | 'DoLog' | 'Inh3CSensitiveFromPSensitiveGpDoLogSubject'
-        'Sensitive' | 'DoNotLog' | 'Plain' | 'Inh3CSensitiveFromPDoNotLogGpPlainSubject'
-        'Sensitive' | 'DoNotLog' | 'Sensitive' | 'Inh3CSensitiveFromPDoNotLogGpSensitiveSubject'
-        'Sensitive' | 'DoNotLog' | 'DoNotLog' | 'Inh3CSensitiveFromPDoNotLogGpDoNotLogSubject'
-        'Sensitive' | 'DoNotLog' | 'DoLog' | 'Inh3CSensitiveFromPDoNotLogGpDoLogSubject'
-        'Sensitive' | 'DoLog' | 'Plain' | 'Inh3CSensitiveFromPDoLogGpPlainSubject'
-        'Sensitive' | 'DoLog' | 'Sensitive' | 'Inh3CSensitiveFromPDoLogGpSensitiveSubject'
-        'Sensitive' | 'DoLog' | 'DoNotLog' | 'Inh3CSensitiveFromPDoLogGpDoNotLogSubject'
-        'Sensitive' | 'DoLog' | 'DoLog' | 'Inh3CSensitiveFromPDoLogGpDoLogSubject'
-        'DoNotLog' | 'Plain' | 'Plain' | 'Inh3CDoNotLogFromPPlainGpPlainSubject'
-        'DoNotLog' | 'Plain' | 'DoNotLog' | 'Inh3CDoNotLogFromPPlainGpDoNotLogSubject'
-        'DoNotLog' | 'Plain' | 'DoLog' | 'Inh3CDoNotLogFromPPlainGpDoLogSubject'
-        'DoNotLog' | 'Sensitive' | 'Plain' | 'Inh3CDoNotLogFromPSensitiveGpPlainSubject'
-        'DoNotLog' | 'Sensitive' | 'Sensitive' | 'Inh3CDoNotLogFromPSensitiveGpSensitiveSubject'
-        'DoNotLog' | 'Sensitive' | 'DoNotLog' | 'Inh3CDoNotLogFromPSensitiveGpDoNotLogSubject'
-        'DoNotLog' | 'Sensitive' | 'DoLog' | 'Inh3CDoNotLogFromPSensitiveGpDoLogSubject'
-        'DoNotLog' | 'DoNotLog' | 'Plain' | 'Inh3CDoNotLogFromPDoNotLogGpPlainSubject'
-        'DoNotLog' | 'DoNotLog' | 'Sensitive' | 'Inh3CDoNotLogFromPDoNotLogGpSensitiveSubject'
-        'DoNotLog' | 'DoNotLog' | 'DoNotLog' | 'Inh3CDoNotLogFromPDoNotLogGpDoNotLogSubject'
-        'DoNotLog' | 'DoNotLog' | 'DoLog' | 'Inh3CDoNotLogFromPDoNotLogGpDoLogSubject'
-        'DoNotLog' | 'DoLog' | 'Plain' | 'Inh3CDoNotLogFromPDoLogGpPlainSubject'
-        'DoNotLog' | 'DoLog' | 'Sensitive' | 'Inh3CDoNotLogFromPDoLogGpSensitiveSubject'
-        'DoNotLog' | 'DoLog' | 'DoNotLog' | 'Inh3CDoNotLogFromPDoLogGpDoNotLogSubject'
-        'DoNotLog' | 'DoLog' | 'DoLog' | 'Inh3CDoNotLogFromPDoLogGpDoLogSubject'
-        'DoLog' | 'Plain' | 'Plain' | 'Inh3CDoLogFromPPlainGpPlainSubject'
-        'DoLog' | 'Plain' | 'DoNotLog' | 'Inh3CDoLogFromPPlainGpDoNotLogSubject'
-        'DoLog' | 'Plain' | 'DoLog' | 'Inh3CDoLogFromPPlainGpDoLogSubject'
-        'DoLog' | 'Sensitive' | 'Plain' | 'Inh3CDoLogFromPSensitiveGpPlainSubject'
-        'DoLog' | 'Sensitive' | 'Sensitive' | 'Inh3CDoLogFromPSensitiveGpSensitiveSubject'
-        'DoLog' | 'Sensitive' | 'DoNotLog' | 'Inh3CDoLogFromPSensitiveGpDoNotLogSubject'
-        'DoLog' | 'Sensitive' | 'DoLog' | 'Inh3CDoLogFromPSensitiveGpDoLogSubject'
-        'DoLog' | 'DoNotLog' | 'Plain' | 'Inh3CDoLogFromPDoNotLogGpPlainSubject'
-        'DoLog' | 'DoNotLog' | 'Sensitive' | 'Inh3CDoLogFromPDoNotLogGpSensitiveSubject'
-        'DoLog' | 'DoNotLog' | 'DoNotLog' | 'Inh3CDoLogFromPDoNotLogGpDoNotLogSubject'
-        'DoLog' | 'DoNotLog' | 'DoLog' | 'Inh3CDoLogFromPDoNotLogGpDoLogSubject'
-        'DoLog' | 'DoLog' | 'Plain' | 'Inh3CDoLogFromPDoLogGpPlainSubject'
-        'DoLog' | 'DoLog' | 'Sensitive' | 'Inh3CDoLogFromPDoLogGpSensitiveSubject'
-        'DoLog' | 'DoLog' | 'DoNotLog' | 'Inh3CDoLogFromPDoLogGpDoNotLogSubject'
-        'DoLog' | 'DoLog' | 'DoLog' | 'Inh3CDoLogFromPDoLogGpDoLogSubject'
+        'Plain' | 'Plain' | 'Plain' | 'ThreeLevelChildPlainFromParentPlainGrandparentPlainSubject'
+        'Plain' | 'Plain' | 'DoNotLog' | 'ThreeLevelChildPlainFromParentPlainGrandparentDoNotLogSubject'
+        'Plain' | 'Plain' | 'DoLog' | 'ThreeLevelChildPlainFromParentPlainGrandparentDoLogSubject'
+        'Plain' | 'DoNotLog' | 'Plain' | 'ThreeLevelChildPlainFromParentDoNotLogGrandparentPlainSubject'
+        'Plain' | 'DoNotLog' | 'Sensitive' | 'ThreeLevelChildPlainFromParentDoNotLogGrandparentSensitiveSubject'
+        'Plain' | 'DoNotLog' | 'DoNotLog' | 'ThreeLevelChildPlainFromParentDoNotLogGrandparentDoNotLogSubject'
+        'Plain' | 'DoNotLog' | 'DoLog' | 'ThreeLevelChildPlainFromParentDoNotLogGrandparentDoLogSubject'
+        'Plain' | 'DoLog' | 'Plain' | 'ThreeLevelChildPlainFromParentDoLogGrandparentPlainSubject'
+        'Plain' | 'DoLog' | 'Sensitive' | 'ThreeLevelChildPlainFromParentDoLogGrandparentSensitiveSubject'
+        'Plain' | 'DoLog' | 'DoLog' | 'ThreeLevelChildPlainFromParentDoLogGrandparentDoLogSubject'
+        'Sensitive' | 'Plain' | 'Plain' | 'ThreeLevelChildSensitiveFromParentPlainGrandparentPlainSubject'
+        'Sensitive' | 'Plain' | 'DoNotLog' | 'ThreeLevelChildSensitiveFromParentPlainGrandparentDoNotLogSubject'
+        'Sensitive' | 'Plain' | 'DoLog' | 'ThreeLevelChildSensitiveFromParentPlainGrandparentDoLogSubject'
+        'Sensitive' | 'Sensitive' | 'Plain' | 'ThreeLevelChildSensitiveFromParentSensitiveGrandparentPlainSubject'
+        'Sensitive' | 'Sensitive' | 'Sensitive' | 'ThreeLevelChildSensitiveFromParentSensitiveGrandparentSensitiveSubject'
+        'Sensitive' | 'Sensitive' | 'DoNotLog' | 'ThreeLevelChildSensitiveFromParentSensitiveGrandparentDoNotLogSubject'
+        'Sensitive' | 'Sensitive' | 'DoLog' | 'ThreeLevelChildSensitiveFromParentSensitiveGrandparentDoLogSubject'
+        'Sensitive' | 'DoNotLog' | 'Plain' | 'ThreeLevelChildSensitiveFromParentDoNotLogGrandparentPlainSubject'
+        'Sensitive' | 'DoNotLog' | 'Sensitive' | 'ThreeLevelChildSensitiveFromParentDoNotLogGrandparentSensitiveSubject'
+        'Sensitive' | 'DoNotLog' | 'DoNotLog' | 'ThreeLevelChildSensitiveFromParentDoNotLogGrandparentDoNotLogSubject'
+        'Sensitive' | 'DoNotLog' | 'DoLog' | 'ThreeLevelChildSensitiveFromParentDoNotLogGrandparentDoLogSubject'
+        'Sensitive' | 'DoLog' | 'Plain' | 'ThreeLevelChildSensitiveFromParentDoLogGrandparentPlainSubject'
+        'Sensitive' | 'DoLog' | 'Sensitive' | 'ThreeLevelChildSensitiveFromParentDoLogGrandparentSensitiveSubject'
+        'Sensitive' | 'DoLog' | 'DoNotLog' | 'ThreeLevelChildSensitiveFromParentDoLogGrandparentDoNotLogSubject'
+        'Sensitive' | 'DoLog' | 'DoLog' | 'ThreeLevelChildSensitiveFromParentDoLogGrandparentDoLogSubject'
+        'DoNotLog' | 'Plain' | 'Plain' | 'ThreeLevelChildDoNotLogFromParentPlainGrandparentPlainSubject'
+        'DoNotLog' | 'Plain' | 'DoNotLog' | 'ThreeLevelChildDoNotLogFromParentPlainGrandparentDoNotLogSubject'
+        'DoNotLog' | 'Plain' | 'DoLog' | 'ThreeLevelChildDoNotLogFromParentPlainGrandparentDoLogSubject'
+        'DoNotLog' | 'Sensitive' | 'Plain' | 'ThreeLevelChildDoNotLogFromParentSensitiveGrandparentPlainSubject'
+        'DoNotLog' | 'Sensitive' | 'Sensitive' | 'ThreeLevelChildDoNotLogFromParentSensitiveGrandparentSensitiveSubject'
+        'DoNotLog' | 'Sensitive' | 'DoNotLog' | 'ThreeLevelChildDoNotLogFromParentSensitiveGrandparentDoNotLogSubject'
+        'DoNotLog' | 'Sensitive' | 'DoLog' | 'ThreeLevelChildDoNotLogFromParentSensitiveGrandparentDoLogSubject'
+        'DoNotLog' | 'DoNotLog' | 'Plain' | 'ThreeLevelChildDoNotLogFromParentDoNotLogGrandparentPlainSubject'
+        'DoNotLog' | 'DoNotLog' | 'Sensitive' | 'ThreeLevelChildDoNotLogFromParentDoNotLogGrandparentSensitiveSubject'
+        'DoNotLog' | 'DoNotLog' | 'DoNotLog' | 'ThreeLevelChildDoNotLogFromParentDoNotLogGrandparentDoNotLogSubject'
+        'DoNotLog' | 'DoNotLog' | 'DoLog' | 'ThreeLevelChildDoNotLogFromParentDoNotLogGrandparentDoLogSubject'
+        'DoNotLog' | 'DoLog' | 'Plain' | 'ThreeLevelChildDoNotLogFromParentDoLogGrandparentPlainSubject'
+        'DoNotLog' | 'DoLog' | 'Sensitive' | 'ThreeLevelChildDoNotLogFromParentDoLogGrandparentSensitiveSubject'
+        'DoNotLog' | 'DoLog' | 'DoNotLog' | 'ThreeLevelChildDoNotLogFromParentDoLogGrandparentDoNotLogSubject'
+        'DoNotLog' | 'DoLog' | 'DoLog' | 'ThreeLevelChildDoNotLogFromParentDoLogGrandparentDoLogSubject'
+        'DoLog' | 'Plain' | 'Plain' | 'ThreeLevelChildDoLogFromParentPlainGrandparentPlainSubject'
+        'DoLog' | 'Plain' | 'DoNotLog' | 'ThreeLevelChildDoLogFromParentPlainGrandparentDoNotLogSubject'
+        'DoLog' | 'Plain' | 'DoLog' | 'ThreeLevelChildDoLogFromParentPlainGrandparentDoLogSubject'
+        'DoLog' | 'Sensitive' | 'Plain' | 'ThreeLevelChildDoLogFromParentSensitiveGrandparentPlainSubject'
+        'DoLog' | 'Sensitive' | 'Sensitive' | 'ThreeLevelChildDoLogFromParentSensitiveGrandparentSensitiveSubject'
+        'DoLog' | 'Sensitive' | 'DoNotLog' | 'ThreeLevelChildDoLogFromParentSensitiveGrandparentDoNotLogSubject'
+        'DoLog' | 'Sensitive' | 'DoLog' | 'ThreeLevelChildDoLogFromParentSensitiveGrandparentDoLogSubject'
+        'DoLog' | 'DoNotLog' | 'Plain' | 'ThreeLevelChildDoLogFromParentDoNotLogGrandparentPlainSubject'
+        'DoLog' | 'DoNotLog' | 'Sensitive' | 'ThreeLevelChildDoLogFromParentDoNotLogGrandparentSensitiveSubject'
+        'DoLog' | 'DoNotLog' | 'DoNotLog' | 'ThreeLevelChildDoLogFromParentDoNotLogGrandparentDoNotLogSubject'
+        'DoLog' | 'DoNotLog' | 'DoLog' | 'ThreeLevelChildDoLogFromParentDoNotLogGrandparentDoLogSubject'
+        'DoLog' | 'DoLog' | 'Plain' | 'ThreeLevelChildDoLogFromParentDoLogGrandparentPlainSubject'
+        'DoLog' | 'DoLog' | 'Sensitive' | 'ThreeLevelChildDoLogFromParentDoLogGrandparentSensitiveSubject'
+        'DoLog' | 'DoLog' | 'DoNotLog' | 'ThreeLevelChildDoLogFromParentDoLogGrandparentDoNotLogSubject'
+        'DoLog' | 'DoLog' | 'DoLog' | 'ThreeLevelChildDoLogFromParentDoLogGrandparentDoLogSubject'
     }
 
     def "3-layer inheritance callsite contract: method-side BFS gap cases"() {
@@ -860,22 +860,22 @@ class AotLogSemanticContractTestKitSpec extends Specification {
 
         where:
         childAnno | parentAnno | grandparentAnno | childClass
-        'Plain' | 'Plain' | 'Sensitive' | 'Inh3CPlainFromPPlainGpSensitiveSubject'
-        'Plain' | 'Sensitive' | 'Plain' | 'Inh3CPlainFromPSensitiveGpPlainSubject'
-        'Plain' | 'Sensitive' | 'Sensitive' | 'Inh3CPlainFromPSensitiveGpSensitiveSubject'
-        'Plain' | 'Sensitive' | 'DoNotLog' | 'Inh3CPlainFromPSensitiveGpDoNotLogSubject'
-        'Plain' | 'Sensitive' | 'DoLog' | 'Inh3CPlainFromPSensitiveGpDoLogSubject'
-        'Plain' | 'DoLog' | 'DoNotLog' | 'Inh3CPlainFromPDoLogGpDoNotLogSubject'
-        'Sensitive' | 'Plain' | 'Sensitive' | 'Inh3CSensitiveFromPPlainGpSensitiveSubject'
-        'DoNotLog' | 'Plain' | 'Sensitive' | 'Inh3CDoNotLogFromPPlainGpSensitiveSubject'
-        'DoLog' | 'Plain' | 'Sensitive' | 'Inh3CDoLogFromPPlainGpSensitiveSubject'
+        'Plain' | 'Plain' | 'Sensitive' | 'ThreeLevelChildPlainFromParentPlainGrandparentSensitiveSubject'
+        'Plain' | 'Sensitive' | 'Plain' | 'ThreeLevelChildPlainFromParentSensitiveGrandparentPlainSubject'
+        'Plain' | 'Sensitive' | 'Sensitive' | 'ThreeLevelChildPlainFromParentSensitiveGrandparentSensitiveSubject'
+        'Plain' | 'Sensitive' | 'DoNotLog' | 'ThreeLevelChildPlainFromParentSensitiveGrandparentDoNotLogSubject'
+        'Plain' | 'Sensitive' | 'DoLog' | 'ThreeLevelChildPlainFromParentSensitiveGrandparentDoLogSubject'
+        'Plain' | 'DoLog' | 'DoNotLog' | 'ThreeLevelChildPlainFromParentDoLogGrandparentDoNotLogSubject'
+        'Sensitive' | 'Plain' | 'Sensitive' | 'ThreeLevelChildSensitiveFromParentPlainGrandparentSensitiveSubject'
+        'DoNotLog' | 'Plain' | 'Sensitive' | 'ThreeLevelChildDoNotLogFromParentPlainGrandparentSensitiveSubject'
+        'DoLog' | 'Plain' | 'Sensitive' | 'ThreeLevelChildDoLogFromParentPlainGrandparentSensitiveSubject'
     }
 
     @Shared
     @TempDir
     File familyResolutionProjectDir
 
-    private static final List<String> FAMILY_RESOLUTION_SERVICE_FQCNS = [
+    private static final List<String> FAMILY_RESOLUTION_SERVICE_CLASS_NAMES = [
             'contract.SensitiveInterfaceSubject',
             'contract.SameLayerSensitiveSubject',
             'contract.AbstractParentInheritingSubject',
@@ -931,21 +931,20 @@ class AotLogSemanticContractTestKitSpec extends Specification {
         then:
         assertBuildFailureMentions(result,
                 ['mutually exclusive', 'conflict', 'multiple family', 'configuration error'],
-                ['SameLayerConflictSubject', 'SameLayerConflictSensitiveInterface', 'SameLayerConflictDoLogParent'],
+                ['SameLayerConflictSubject', interfaceName, parentName],
                 ['@Sensitive', '@DoNotLog', '@DoLog'])
 
         cleanup:
         variantProjectDir?.deleteDir()
 
         where:
-        variantFixtureDir << [
-                '/contract/fixtures-family-resolution-buildfail-same-layer-conflict-iface-sensitive-parent-dolog',
-                '/contract/fixtures-family-resolution-buildfail-same-layer-conflict-iface-dolog-parent-sensitive',
-                '/contract/fixtures-family-resolution-buildfail-same-layer-conflict-iface-sensitive-parent-donotlog',
-        ]
+        variantFixtureDir                                                                                  | interfaceName                         | parentName
+        '/contract/fixtures-family-resolution-buildfail-same-layer-conflict-iface-sensitive-parent-dolog'    | 'SameLayerConflictSensitiveInterface' | 'SameLayerConflictDoLogParent'
+        '/contract/fixtures-family-resolution-buildfail-same-layer-conflict-iface-dolog-parent-sensitive'    | 'SameLayerConflictDoLogInterface'     | 'SameLayerConflictSensitiveParent'
+        '/contract/fixtures-family-resolution-buildfail-same-layer-conflict-iface-sensitive-parent-donotlog' | 'SameLayerConflictSensitiveInterface' | 'SameLayerConflictDoNotLogParent'
     }
 
-    def "family resolution: abstract parent's concrete method inherited without override emits with the parent's SimpleName"() {
+    def "family resolution: abstract parent's concrete method inherited without override emits no enter or exit logs"() {
         given:
         ensureFamilyResolutionCaptureReady()
 
@@ -1045,7 +1044,7 @@ class AotLogSemanticContractTestKitSpec extends Specification {
         ContractProjectHarness.writeBaseProjectWithFixtures(
                 familyResolutionProjectDir,
                 [] as List<String>,
-                FAMILY_RESOLUTION_SERVICE_FQCNS,
+                FAMILY_RESOLUTION_SERVICE_CLASS_NAMES,
                 ['/contract/fixtures-family-resolution'])
         ContractProjectHarness.runCapture(familyResolutionProjectDir)
     }
@@ -1054,7 +1053,7 @@ class AotLogSemanticContractTestKitSpec extends Specification {
     @TempDir
     File profileMatchingMatrixProjectDir
 
-    private static final List<String> PROFILE_MATCHING_MATRIX_DTO_FQCNS = [
+    private static final List<String> PROFILE_MATCHING_MATRIX_DTO_CLASS_NAMES = [
             'com.example.ProfileMatchExampleDto',
             'com.example.sub.ProfileMatchSubpackageDto',
             'com.example.internal.ProfileMatchInternalDto',
@@ -1064,22 +1063,27 @@ class AotLogSemanticContractTestKitSpec extends Specification {
             'com.example.ProfileMatchUnmatchedSubject',
     ]
 
-    private static final List<String> PROFILE_MATCHING_MATRIX_SERVICE_FQCNS = [
+    private static final List<String> PROFILE_MATCHING_MATRIX_SERVICE_CLASS_NAMES = [
             'com.example.ProfileMatchExampleService',
             'com.beta.ProfileMatchBetaService',
     ]
+    private static final String PROFILE_MATCHING_MATRIX_REGISTRY = 'com.example.registry.LogContextRegistry'
 
     private void ensureProfileMatchingMatrixCaptureReady() {
         if (new File(profileMatchingMatrixProjectDir, 'build/contract-results').isDirectory()) {
             return
         }
-        ContractProjectHarness.writeBaseProjectWithMultiPackageFixtures(
-                profileMatchingMatrixProjectDir,
-                PROFILE_MATCHING_MATRIX_DTO_FQCNS,
-                PROFILE_MATCHING_MATRIX_SERVICE_FQCNS,
-                ['/contract/fixtures-profile-matching-positive-matrix'],
-                'com.example.registry.LogContextRegistry')
+        writeProfileMatchingMatrixProject(profileMatchingMatrixProjectDir)
         ContractProjectHarness.runCapture(profileMatchingMatrixProjectDir)
+    }
+
+    private static void writeProfileMatchingMatrixProject(File projectDir) {
+        ContractProjectHarness.writeBaseProjectWithMultiPackageFixtures(
+                projectDir,
+                PROFILE_MATCHING_MATRIX_DTO_CLASS_NAMES,
+                PROFILE_MATCHING_MATRIX_SERVICE_CLASS_NAMES,
+                ['/contract/fixtures-profile-matching-positive-matrix'],
+                PROFILE_MATCHING_MATRIX_REGISTRY)
     }
 
     def "profile matching: includePackages prefix does not match a sibling package with a longer name"() {
@@ -1176,6 +1180,39 @@ class AotLogSemanticContractTestKitSpec extends Specification {
         ContractResultReader.readLoggable(profileMatchingMatrixProjectDir, 'ProfileMatchBetaDto')
         ContractResultReader.readToString(profileMatchingMatrixProjectDir, 'ProfileMatchBetaDto')
                 .startsWith('ProfileMatchBetaDto(')
+    }
+
+    @Shared
+    @TempDir
+    File reversedProfileMatchingProjectDir
+
+    def "profile matching: declaration order reversed preserves both matches and leaves the excluded class unmatched"() {
+        given:
+        ensureProfileMatchingMatrixCaptureReady()
+        writeProfileMatchingMatrixProject(reversedProfileMatchingProjectDir)
+        String registryPath = PROFILE_MATCHING_MATRIX_REGISTRY.replace('.', '/') + '.java'
+        def registry = new File(reversedProfileMatchingProjectDir, "src/main/java/${registryPath}")
+        String source = registry.getText('UTF-8')
+        def profiles = source.findAll(/(?ms)^@ToStringProfile\(.*?\)\R/)
+        assert profiles.size() == 2
+        String originalOrder = profiles.join()
+        assert source.contains(originalOrder)
+        registry.setText(source.replace(originalOrder, profiles.reverse().join()), 'UTF-8')
+        def matchedTypes = ['ProfileMatchExampleDto', 'ProfileMatchBetaDto']
+
+        when:
+        ContractProjectHarness.runCapture(reversedProfileMatchingProjectDir)
+
+        then:
+        verifyAll {
+            matchedTypes.collect { ContractResultReader.readLoggable(reversedProfileMatchingProjectDir, it) } == [true, true]
+            !ContractResultReader.readLoggable(reversedProfileMatchingProjectDir, 'ProfileMatchInternalDto')
+        }
+        def originalText = matchedTypes.collect { ContractResultReader.readToString(profileMatchingMatrixProjectDir, it) }
+        def reversedText = matchedTypes.collect { ContractResultReader.readToString(reversedProfileMatchingProjectDir, it) }
+        !originalText.isEmpty()
+        reversedText.size() == originalText.size()
+        reversedText == originalText
     }
 
     @Shared
@@ -1375,7 +1412,7 @@ class AotLogSemanticContractTestKitSpec extends Specification {
     @TempDir
     File methodShapeRenderProjectDir
 
-    private static final List<String> METHOD_SHAPE_SERVICE_FQCNS = [
+    private static final List<String> METHOD_SHAPE_SERVICE_CLASS_NAMES = [
             'contract.MethodEligibleShapesService',
             'contract.VoidMethodService',
             'contract.ThrowingMethodService',
@@ -1388,7 +1425,7 @@ class AotLogSemanticContractTestKitSpec extends Specification {
         ContractProjectHarness.writeBaseProjectWithFixtures(
                 methodShapeRenderProjectDir,
                 [] as List<String>,
-                METHOD_SHAPE_SERVICE_FQCNS,
+                METHOD_SHAPE_SERVICE_CLASS_NAMES,
                 ['/contract/fixtures-method-shape-render'])
         ContractProjectHarness.runCapture(methodShapeRenderProjectDir)
     }
@@ -1397,7 +1434,7 @@ class AotLogSemanticContractTestKitSpec extends Specification {
     @TempDir
     File shadowFieldRenderProjectDir
 
-    private static final List<String> SHADOW_FIELD_DTO_FQCNS = [
+    private static final List<String> SHADOW_FIELD_DTO_CLASS_NAMES = [
             'contract.ShadowSameFamilyChildDto',
             'contract.ShadowSameFamilyParentDto',
             'contract.ShadowCrossFamilyChildDto',
@@ -1414,7 +1451,7 @@ class AotLogSemanticContractTestKitSpec extends Specification {
         }
         ContractProjectHarness.writeBaseProjectWithFixtures(
                 shadowFieldRenderProjectDir,
-                SHADOW_FIELD_DTO_FQCNS,
+                SHADOW_FIELD_DTO_CLASS_NAMES,
                 [] as List<String>,
                 ['/contract/fixtures-shadow-field-render'])
         ContractProjectHarness.runCapture(shadowFieldRenderProjectDir)
@@ -1464,7 +1501,7 @@ class AotLogSemanticContractTestKitSpec extends Specification {
         rendered.indexOf('data(ShadowCrossFamilyChildDto)') < rendered.indexOf('data(ShadowCrossFamilyParentDto)')
     }
 
-    def "toString contract on record: record implementing @Sensitive interface masks all components per the interface annotation"() {
+    def "toString contract on record: a type-level @Sensitive on an implemented interface does not mask the record components"() {
         given:
         ensureShadowFieldRenderCaptureReady()
 
@@ -1601,7 +1638,7 @@ class AotLogSemanticContractTestKitSpec extends Specification {
     @TempDir
     File automatedEscapeHatchProjectDir
 
-    private static final List<String> AUTOMATED_ESCAPE_HATCH_DTO_FQCNS = [
+    private static final List<String> AUTOMATED_ESCAPE_HATCH_DTO_CLASS_NAMES = [
             'contract.AutomatedProcessingIgnoreClassSubject',
             'contract.AutomatedProcessingIgnoreMethodSubject',
             'contract.AutomatedProcessingIgnoreNotInheritedChild',
@@ -1609,7 +1646,7 @@ class AotLogSemanticContractTestKitSpec extends Specification {
             'contract.AutomatedMethodIgnoreSiblingFieldsRemainSensitiveSubject',
     ]
 
-    private static final List<String> AUTOMATED_ESCAPE_HATCH_SERVICE_FQCNS = [
+    private static final List<String> AUTOMATED_ESCAPE_HATCH_SERVICE_CLASS_NAMES = [
             'contract.AutomatedProcessingIgnoreClassSubject',
             'contract.AutomatedProcessingIgnoreMethodSubject',
             'contract.AutomatedProcessingIgnoreNotInheritedChild',
@@ -1629,8 +1666,8 @@ class AotLogSemanticContractTestKitSpec extends Specification {
         }
         ContractProjectHarness.writeBaseProjectWithFixturesAndCustomLogback(
                 automatedEscapeHatchProjectDir,
-                AUTOMATED_ESCAPE_HATCH_DTO_FQCNS,
-                AUTOMATED_ESCAPE_HATCH_SERVICE_FQCNS,
+                AUTOMATED_ESCAPE_HATCH_DTO_CLASS_NAMES,
+                AUTOMATED_ESCAPE_HATCH_SERVICE_CLASS_NAMES,
                 ['/contract/fixtures-automated-escape-hatch'],
                 'contract.LogContextRegistry',
                 KVP_SUPPRESSED_LOGBACK_XML)
@@ -1641,7 +1678,7 @@ class AotLogSemanticContractTestKitSpec extends Specification {
     @TempDir
     File methodLoggingFieldExtractorsProjectDir
 
-    private static final List<String> METHOD_LOGGING_FIELD_EXTRACTORS_SERVICE_FQCNS = [
+    private static final List<String> METHOD_LOGGING_FIELD_EXTRACTORS_SERVICE_CLASS_NAMES = [
             'contract.ExtractorStringValueService',
             'contract.ExtractorNullValueService',
             'contract.ExtractorPrimitiveValueService',
@@ -1655,7 +1692,7 @@ class AotLogSemanticContractTestKitSpec extends Specification {
         ContractProjectHarness.writeBaseProjectWithFixturesAndCustomLogback(
                 methodLoggingFieldExtractorsProjectDir,
                 [] as List<String>,
-                METHOD_LOGGING_FIELD_EXTRACTORS_SERVICE_FQCNS,
+                METHOD_LOGGING_FIELD_EXTRACTORS_SERVICE_CLASS_NAMES,
                 ['/contract/fixtures-method-logging-field-extractors'],
                 'contract.LogContextRegistry',
                 KVP_SUPPRESSED_LOGBACK_XML)
@@ -1666,7 +1703,7 @@ class AotLogSemanticContractTestKitSpec extends Specification {
     @TempDir
     File unreferencedFieldsProjectDir
 
-    private static final List<String> UNREFERENCED_FIELDS_SERVICE_FQCNS = [
+    private static final List<String> UNREFERENCED_FIELDS_SERVICE_CLASS_NAMES = [
             'contract.UnreferencedFieldService',
     ]
 
@@ -1677,7 +1714,7 @@ class AotLogSemanticContractTestKitSpec extends Specification {
         ContractProjectHarness.writeBaseProjectWithFixturesAndCustomLogback(
                 unreferencedFieldsProjectDir,
                 [] as List<String>,
-                UNREFERENCED_FIELDS_SERVICE_FQCNS,
+                UNREFERENCED_FIELDS_SERVICE_CLASS_NAMES,
                 ['/contract/fixtures-unreferenced-fields'],
                 'contract.LogContextRegistry',
                 KVP_SUPPRESSED_LOGBACK_XML)
@@ -1925,9 +1962,9 @@ class AotLogSemanticContractTestKitSpec extends Specification {
     @TempDir
     File typeDoNotLogMatrixProjectDir
 
-    private static final List<String> TYPE_DONOTLOG_DTO_FQCNS = [] as List<String>
+    private static final List<String> TYPE_DONOTLOG_DTO_CLASS_NAMES = [] as List<String>
 
-    private static final List<String> TYPE_DONOTLOG_SERVICE_FQCNS = [
+    private static final List<String> TYPE_DONOTLOG_SERVICE_CLASS_NAMES = [
             'contract.TypeLevelDoNotLogPlainMethodSubject',
             'contract.TypeLevelDoNotLogMethodDoLogOverrideSubject',
             'contract.TypeLevelDoNotLogMethodSensitiveOverrideSubject',
@@ -1946,8 +1983,8 @@ class AotLogSemanticContractTestKitSpec extends Specification {
         }
         ContractProjectHarness.writeBaseProjectWithFixturesAndCustomLogback(
                 typeDoNotLogMatrixProjectDir,
-                TYPE_DONOTLOG_DTO_FQCNS,
-                TYPE_DONOTLOG_SERVICE_FQCNS,
+                TYPE_DONOTLOG_DTO_CLASS_NAMES,
+                TYPE_DONOTLOG_SERVICE_CLASS_NAMES,
                 ['/contract/fixtures-type-donotlog-matrix'],
                 'contract.LogContextRegistry',
                 KVP_SUPPRESSED_LOGBACK_XML)
@@ -1958,7 +1995,7 @@ class AotLogSemanticContractTestKitSpec extends Specification {
     @TempDir
     File methodEligibilityFamilyMatrixProjectDir
 
-    private static final List<String> METHOD_ELIGIBILITY_FAMILY_MATRIX_SERVICE_FQCNS = [
+    private static final List<String> METHOD_ELIGIBILITY_FAMILY_MATRIX_SERVICE_CLASS_NAMES = [
             'contract.EligibilityStaticMethodWithSensitiveParamSubject',
             'contract.EligibilityStaticFactoryWithSensitiveParamSubject',
             'contract.EligibilityStaticMethodWithMethodLevelDoNotLogSubject',
@@ -1980,7 +2017,7 @@ class AotLogSemanticContractTestKitSpec extends Specification {
         ContractProjectHarness.writeBaseProjectWithFixturesAndCustomLogback(
                 methodEligibilityFamilyMatrixProjectDir,
                 [] as List<String>,
-                METHOD_ELIGIBILITY_FAMILY_MATRIX_SERVICE_FQCNS,
+                METHOD_ELIGIBILITY_FAMILY_MATRIX_SERVICE_CLASS_NAMES,
                 ['/contract/fixtures-method-eligibility-family-matrix'],
                 'contract.LogContextRegistry',
                 KVP_SUPPRESSED_LOGBACK_XML)
@@ -1991,7 +2028,7 @@ class AotLogSemanticContractTestKitSpec extends Specification {
     @TempDir
     File pojoVisibilityProjectDir
 
-    private static final List<String> POJO_VISIBILITY_DTO_FQCNS = [
+    private static final List<String> POJO_VISIBILITY_DTO_CLASS_NAMES = [
             'org.libprunus.core.plugin.aot.log.fixture.pojovisibility.crosspkg.matched.CrossPkgPublicFieldMatchedSubject',
             'org.libprunus.core.plugin.aot.log.fixture.pojovisibility.crosspkg.matched.CrossPkgProtectedFieldMatchedSubject',
             'org.libprunus.core.plugin.aot.log.fixture.pojovisibility.crosspkg.matched.CrossPkgPackagePrivateFieldMatchedSubject',
@@ -2008,7 +2045,7 @@ class AotLogSemanticContractTestKitSpec extends Specification {
         }
         ContractProjectHarness.writeBaseProjectWithMultiPackageFixtures(
                 pojoVisibilityProjectDir,
-                POJO_VISIBILITY_DTO_FQCNS,
+                POJO_VISIBILITY_DTO_CLASS_NAMES,
                 [] as List<String>,
                 ['/contract/fixtures-pojovisibility-profile-mismatch'],
                 'org.libprunus.core.plugin.aot.log.fixture.pojovisibility.registry.LogContextRegistry')

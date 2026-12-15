@@ -6,7 +6,7 @@ import java.util.jar.JarEntry
 import java.util.jar.JarOutputStream
 import org.gradle.api.GradleException
 import org.gradle.testfixtures.ProjectBuilder
-import org.libprunus.core.plugin.aot.PrunusPluginConstants
+import org.libprunus.core.plugin.aot.configuration.PrunusPluginConstants
 import spock.lang.IgnoreIf
 import spock.lang.Specification
 import spock.lang.TempDir
@@ -191,10 +191,10 @@ class GenerateLibraryWhitelistTaskSpec extends Specification {
 
     private File createJarWithEntries(String name, List<String> entryPaths) {
         def jar = new File(tempDir, name)
-        new JarOutputStream(new FileOutputStream(jar)).withCloseable { jos ->
+        new JarOutputStream(new FileOutputStream(jar)).withCloseable { jarOutputStream ->
             entryPaths.each { path ->
-                jos.putNextEntry(new JarEntry(path))
-                jos.closeEntry()
+                jarOutputStream.putNextEntry(new JarEntry(path))
+                jarOutputStream.closeEntry()
             }
         }
         jar

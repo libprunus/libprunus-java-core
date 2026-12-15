@@ -8,6 +8,7 @@ import org.libprunus.core.log.runtime.AbstractLogConfig
 import org.libprunus.core.log.runtime.LogRuntime
 import org.libprunus.core.log.runtime.LogRuntimeConfig
 import org.springframework.core.io.DefaultResourceLoader
+import org.springframework.core.io.ResourceLoader
 import spock.lang.Specification
 import spock.lang.TempDir
 
@@ -45,37 +46,93 @@ class CoreRuntimeConfigAutoConfigurationSpec extends Specification {
         repository.getGlobalSnapshot().is(runtimeConfig)
     }
 
-    def "afterPropertiesSet is a no-op when no AOT callsite resource is present"() {
-        when: "the lifecycle callback runs against a classloader without callsite resource"
-        autoConfiguration.afterPropertiesSet()
+    def "afterPropertiesSet refuses a missing class loader when binding is uninitialized"() {
+        given:
+        resetBindingState()
+        def resourceLoader = Mock(ResourceLoader) {
+            1 * getClassLoader() >> null
+        }
+        def configuration = new CoreRuntimeConfigAutoConfiguration(resourceLoader)
 
-        then: "no exception is thrown"
-        noExceptionThrown()
+        when:
+        configuration.afterPropertiesSet()
+
+        then:
+        0 * resourceLoader._
+        def failure = thrown(NullPointerException)
+        verifyAll {
+            failure.message == 'ResourceLoader must provide a ClassLoader'
+            !LogRuntime.isBindingInitialized()
+        }
+
+        cleanup:
+        resetBindingState()
     }
 
-    def "afterPropertiesSet invokes the callsite binding once then skips it once the slot is already consumed"() {
-        given: "a reset binding slot and a classloader exposing a callsite pointer to a publishing probe"
+    def "afterPropertiesSet accepts a missing class loader when binding is initialized"() {
+        given:
         resetBindingState()
-        def resourceDir = tempDir.resolve("META-INF/prunus/aot")
-        Files.createDirectories(resourceDir)
-        Files.writeString(resourceDir.resolve("runtime-binding-callsite"), BindingProbe.name)
-        BindingProbe.bindCount = 0
-        def loader = new URLClassLoader([tempDir.toUri().toURL()] as URL[], getClass().classLoader)
-        def guardedAutoConfiguration = new CoreRuntimeConfigAutoConfiguration(new DefaultResourceLoader(loader))
+        LogRuntime.initializeBinding(AbstractLogConfig.DEFAULT)
+        def resourceLoader = Stub(ResourceLoader) {
+            getClassLoader() >> null
+        }
+        def configuration = new CoreRuntimeConfigAutoConfiguration(resourceLoader)
 
-        when: "the first context boot runs the lifecycle callback"
-        guardedAutoConfiguration.afterPropertiesSet()
+        when:
+        configuration.afterPropertiesSet()
 
-        then: "the callsite bound exactly once and the slot is now consumed"
-        BindingProbe.bindCount == 1
+        then:
+        noExceptionThrown()
         LogRuntime.isBindingInitialized()
 
-        when: "a second context boot runs the same callback in the same JVM"
+        cleanup:
+        resetBindingState()
+    }
+
+    def "afterPropertiesSet leaves the uninitialized binding state intact when no provider is visible"() {
+        given:
+        resetBindingState()
+        def resourceLoader = new DefaultResourceLoader(ClassLoader.getPlatformClassLoader())
+        def configuration = new CoreRuntimeConfigAutoConfiguration(resourceLoader)
+
+        when:
+        configuration.afterPropertiesSet()
+
+        then:
+        noExceptionThrown()
+        verifyAll {
+            !LogRuntime.isBindingInitialized()
+            LogRuntime.boundConfig.is(AbstractLogConfig.DEFAULT)
+            LogRuntime.getGlobalMaxMessageLength() == AbstractLogConfig.DEFAULT.maxMessageLength
+        }
+
+        cleanup:
+        resetBindingState()
+    }
+
+    def "afterPropertiesSet skips provider construction when the first context has already published its binding"() {
+        given:
+        resetBindingState()
+        def serviceDirectory = Files.createDirectories(tempDir.resolve("META-INF/services"))
+        Files.writeString(serviceDirectory.resolve(AbstractLogConfig.name), BindingProvider.name + "\n")
+        BindingProvider.constructionCount = 0
+        def loader = new URLClassLoader([tempDir.toUri().toURL()] as URL[], getClass().classLoader)
+        def guardedAutoConfiguration = new CoreRuntimeConfigAutoConfiguration(new DefaultResourceLoader(loader))
+        guardedAutoConfiguration.afterPropertiesSet()
+        assert BindingProvider.constructionCount == 1
+        def firstBinding = LogRuntime.boundConfig
+        assert firstBinding instanceof BindingProvider
+
+        when:
         guardedAutoConfiguration.afterPropertiesSet()
 
-        then: "the guard skips the redundant invocation: no exception and no second bind"
+        then:
         noExceptionThrown()
-        BindingProbe.bindCount == 1
+        verifyAll {
+            BindingProvider.constructionCount == 1
+            LogRuntime.isBindingInitialized()
+            LogRuntime.boundConfig.is(firstBinding)
+        }
 
         cleanup:
         loader?.close()
@@ -90,14 +147,14 @@ class CoreRuntimeConfigAutoConfigurationSpec extends Specification {
         LogRuntime.bindingInitialized = false
     }
 
-    static class BindingProbe {
-        static volatile int bindCount = 0
-        static void bind() {
-            bindCount++
-            LogRuntime.initializeBinding(new AbstractLogConfig() {
-                @Override int getMaxMessageLength() { return 512 }
-                @Override boolean isWhitelisted(Class<?> type) { return false }
-            })
+    public static final class BindingProvider extends AbstractLogConfig {
+        static volatile int constructionCount = 0
+
+        public BindingProvider() {
+            constructionCount++
         }
+
+        @Override int getMaxMessageLength() { return 512 }
+        @Override boolean isWhitelisted(Class<?> type) { return false }
     }
 }

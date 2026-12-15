@@ -6,6 +6,10 @@ import static org.libprunus.document.template.TemplateValueMismatch.WRONG_KIND
 
 import org.libprunus.document.template.fixture.SampleValue
 import org.libprunus.document.template.fixture.ValueKind
+import org.libprunus.document.template.syntax.TemplateField
+import org.libprunus.document.template.syntax.TemplateValueMatching
+import org.libprunus.document.template.syntax.ValueCharacterLimits
+import org.libprunus.document.template.syntax.ValuePosition
 import spock.lang.Specification
 
 class TemplateValuesSpec extends Specification {
@@ -39,9 +43,9 @@ class TemplateValuesSpec extends Specification {
         failure.message.contains('spare')
     }
 
-    def "mismatchAgainst finds nothing when each declared field has one value of a compatible kind"() {
+    def "matching finds nothing when each declared field has one value of a compatible kind"() {
         expect:
-        values.mismatchAgainst(fields) == Optional.empty()
+        TemplateValueMatching.mismatch(values, fields) == Optional.empty()
 
         where:
         fields                                                                  | values
@@ -56,9 +60,9 @@ class TemplateValuesSpec extends Specification {
                 TemplateValues.builder().markdown('details', '_beta_').build()]).build()
     }
 
-    def "mismatchAgainst reports a missing, undeclared or wrong-kind value with its reason and its display path"() {
+    def "matching reports a missing, undeclared or wrong-kind value with its reason and its display path"() {
         when:
-        def mismatch = values.mismatchAgainst(fields)
+        def mismatch = TemplateValueMatching.mismatch(values, fields)
 
         then:
         verifyAll {
@@ -78,14 +82,14 @@ class TemplateValuesSpec extends Specification {
         [new TemplateField.Part('batch', [])]                                     | TemplateValues.builder().markdown('batch', 'x').build()                      || WRONG_KIND      | 'batch'
     }
 
-    def "mismatchAgainst names a value inside a part item as part[index].field with a 0-based index"() {
+    def "matching names a value inside a part item as part[index].field with a 0-based index"() {
         given:
         def fields = [new TemplateField.Part('batch', [new TemplateField.Text('details'), new TemplateField.Text('amount')])]
         def values = TemplateValues.builder().part('batch', items).build()
 
         when:
 
-        def mismatch = values.mismatchAgainst(fields)
+        def mismatch = TemplateValueMatching.mismatch(values, fields)
 
 
         then:
@@ -109,9 +113,9 @@ class TemplateValuesSpec extends Specification {
          TemplateValues.builder().text('details', 'beta').build()]                                           || MISSING_VALUE   | 'batch[1].amount'
     }
 
-    def "mismatchAgainst reports the first failure in declaration order, then item order, when several values fail"() {
+    def "matching reports the first failure in declaration order, then item order, when several values fail"() {
         when:
-        def mismatch = values.mismatchAgainst(fields)
+        def mismatch = TemplateValueMatching.mismatch(values, fields)
 
         then:
         verifyAll {
@@ -123,7 +127,7 @@ class TemplateValuesSpec extends Specification {
         where:
         fields                                                                      | values                                                                  || reason         | offender
         [new TemplateField.Text('label'), new TemplateField.Text('code')]           | TemplateValues.builder().build()                                        || MISSING_VALUE  | 'label'
-        [new TemplateField.Text('label'), new TemplateField.Text('code')]           | TemplateValues.builder().part('label', []).build()                      || WRONG_KIND     | 'label'
+        [new TemplateField.Text('label'), new TemplateField.Text('code')]           | TemplateValues.builder().part('label', []).build()                      || MISSING_VALUE  | 'code'
         [new TemplateField.Text('label'), new TemplateField.Text('code')]           | TemplateValues.builder().text('label', 'x').text('spare', 'y').build() || MISSING_VALUE  | 'code'
         [new TemplateField.Text('label')]                                           | TemplateValues.builder().text('spare', 'y').build()                    || MISSING_VALUE  | 'label'
         [new TemplateField.Text('label'), new TemplateField.Part('batch', [new TemplateField.Text('details')])] |
@@ -135,14 +139,14 @@ class TemplateValuesSpec extends Specification {
                 TemplateValues.builder().part('batch', [TemplateValues.builder().build()]).build()                                                       || MISSING_VALUE  | 'batch[0].details'
     }
 
-    def "mismatchAgainst names the first undeclared value in the order the builder received them"() {
+    def "matching names the first undeclared value in the order the builder received them"() {
         given:
         def builder = TemplateValues.builder().text('label', 'x')
         extras.each { builder.text(it, 'y') }
         def values = builder.build()
 
         when:
-        def mismatch = values.mismatchAgainst([new TemplateField.Text('label')])
+        def mismatch = TemplateValueMatching.mismatch(values, [new TemplateField.Text('label')])
 
         then:
         verifyAll {
@@ -164,7 +168,7 @@ class TemplateValuesSpec extends Specification {
 
         then:
         thrown(NullPointerException)
-        builder.build().mismatchAgainst([]) == Optional.empty()
+        TemplateValueMatching.mismatch(builder.build(), []) == Optional.empty()
 
         where:
         kind << ValueKind.values().toList()
@@ -215,6 +219,89 @@ class TemplateValuesSpec extends Specification {
 
         then:
         values.value('batch') == new TemplateValue.Part([batch])
+    }
+
+    def "a visible empty row is missing its values while a hidden row declares none and equals no visible shape"() {
+        given:
+        def fields = [new TemplateField.Part('batch', [new TemplateField.Text('details')])]
+
+        when:
+        def mismatch = TemplateValueMatching.mismatch(TemplateValues.builder().part('batch', [row]).build(), fields)
+
+        then:
+        verifyAll {
+            mismatch.isPresent() == missing
+            mismatch.map { it.reason() }.orElse(null) == (missing ? MISSING_VALUE : null)
+            mismatch.map { it.position().get() }.orElse(null) ==
+                    (missing ? ValuePosition.ROOT.member('batch').index(0).member('details') : null)
+            row.rowState() == state
+        }
+
+        where:
+        row                                  || missing | state
+        TemplateValues.builder().build()     || true    | TemplateValues.RowState.VISIBLE
+        TemplateValues.hiddenRow()           || false   | TemplateValues.RowState.HIDDEN
+    }
+
+    def "a hidden scalar satisfies a text or list field while an empty visible value of another kind is the wrong kind"() {
+        expect:
+        verifyAll {
+            TemplateValueMatching.mismatch(TemplateValues.builder().put('items', new TemplateValue.Scalar.Hidden()).build(), [new TemplateField.ScalarList('items')]) == Optional.empty()
+            TemplateValueMatching.mismatch(TemplateValues.builder().put('label', new TemplateValue.Scalar.Hidden()).build(), [new TemplateField.Text('label')]) == Optional.empty()
+            TemplateValueMatching.mismatch(TemplateValues.builder().text('items', '').build(), [new TemplateField.ScalarList('items')]).get().reason() == WRONG_KIND
+            TemplateValueMatching.mismatch(TemplateValues.builder().textList('label', []).build(), [new TemplateField.Text('label')]).get().reason() == WRONG_KIND
+        }
+    }
+
+    def "a literal dotted or bracketed name is reported as one member and never as an index path"() {
+        given:
+        def values = TemplateValues.builder().part('batch', [TemplateValues.builder().build()]).build()
+        def fields = [new TemplateField.Part('batch', [new TemplateField.Text(name)])]
+
+        when:
+        def mismatch = TemplateValueMatching.mismatch(values, fields).get()
+
+        then:
+        verifyAll {
+            mismatch.reason() == MISSING_VALUE
+            mismatch.position().get().components().last() == new ValuePosition.Component.Member(name)
+            mismatch.position().get().components().size() == 3
+            mismatch.position().get() != ValuePosition.ROOT.member('batch').index(0).member('a').member('b')
+        }
+
+        where:
+        name << ['a.b', 'a[0]']
+    }
+
+    def "the character budget accepts the last value within it and reports the first excess item by its index"() {
+        given:
+        def items = (0..<count).collect { 'x'.repeat(length) }
+        def values = TemplateValues.builder().textList('items', items).build()
+
+        when:
+        def mismatch = TemplateValueMatching.mismatch(values, [new TemplateField.ScalarList('items')])
+
+        then:
+        verifyAll {
+            mismatch.isPresent() == (firstExcess >= 0)
+            mismatch.map { it.reason() }.orElse(null) == (firstExcess >= 0 ? TemplateValueMismatch.VALUE_TOO_LONG : null)
+            mismatch.map { it.position().get() }.orElse(null) ==
+                    (firstExcess >= 0 ? ValuePosition.ROOT.member('items').index(firstExcess) : null)
+        }
+
+        where:
+        count | length                                                  || firstExcess
+        16    | ValueCharacterLimits.MAXIMUM_SINGLE_VALUE_CHARACTERS    || -1
+        17    | ValueCharacterLimits.MAXIMUM_SINGLE_VALUE_CHARACTERS    || 16
+        2     | ValueCharacterLimits.MAXIMUM_SINGLE_VALUE_CHARACTERS + 1 || 0
+    }
+
+    def "many empty items cost no character budget and are all accepted"() {
+        given:
+        def values = TemplateValues.builder().textList('items', [''] * 20_000).build()
+
+        expect:
+        TemplateValueMatching.mismatch(values, [new TemplateField.ScalarList('items')]) == Optional.empty()
     }
 
     private static void refuseNull(TemplateValues.Builder builder, ValueKind kind) {

@@ -121,11 +121,11 @@ class BudgetStateFrameConsistencyIntegrationSpec extends Specification {
         result.contains("..")
 
         where:
-        [render, opening, closing] << [
-            [{ StringBuilderWithContext c -> c.render([12345] as int[]) }, "[", "]"],
-            [{ StringBuilderWithContext c -> c.render([12345]) }, "[", "]"],
-            [{ StringBuilderWithContext c -> c.render([12345] as Object[]) }, "[", "]"],
-            [{ StringBuilderWithContext c -> c.render([12345: 1]) }, "{", "}"],
+        [render, opening] << [
+            [{ StringBuilderWithContext c -> c.render([12345] as int[]) }, "["],
+            [{ StringBuilderWithContext c -> c.render([12345]) }, "["],
+            [{ StringBuilderWithContext c -> c.render([12345] as Object[]) }, "["],
+            [{ StringBuilderWithContext c -> c.render([12345: 1]) }, "{"],
         ]
     }
 

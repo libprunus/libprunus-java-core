@@ -23,12 +23,12 @@ class TypeNodeAlgorithmSpec extends Specification {
 
     private static MethodLoggingRule sampleMethodRule() {
         new MethodLoggingRule(
-                "route", List.of(), List.of(), List.of(),
+                "route", new ProfileSelectors(List.of(), List.of(), List.of()),
                 LogLevel.DEBUG, LogLevel.DEBUG, List.of())
     }
 
     private static ToStringRule sampleToStringRule() {
-        new ToStringRule("route", List.of(), List.of(), List.of())
+        new ToStringRule("route", new ProfileSelectors(List.of(), List.of(), List.of()))
     }
 
     def "constructor defensively copies declaredMethods so later mutations to the source list do not leak into declaredMethods()"() {

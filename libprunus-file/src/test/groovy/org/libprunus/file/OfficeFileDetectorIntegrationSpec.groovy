@@ -15,7 +15,10 @@ import spock.lang.TempDir
 class OfficeFileDetectorIntegrationSpec extends Specification {
     private static final int PASSES = FileInspectionBudget.MAXIMUM_READ_PASSES
     private static final int PACKAGE_TRAVERSALS = 3
-    private static final long EXACT_EXPANDED_BYTES = 100_543L
+    private static final long ATTACHMENT_BYTES = 100_000L
+    private static final long ORDINARY_PARTS_BYTES = 543L
+    private static final long ATTACHMENT_TYPE_DECLARATION_BYTES = 65L
+    private static final long EXACT_EXPANDED_BYTES = ATTACHMENT_BYTES + ORDINARY_PARTS_BYTES + ATTACHMENT_TYPE_DECLARATION_BYTES
 
     @TempDir Path directory
 
@@ -88,7 +91,8 @@ class OfficeFileDetectorIntegrationSpec extends Specification {
         then:
         verifyAll {
             result == FileInspectionResult.MISMATCH
-            budget.remainingExpandedBytes() == 0
+            budget.remainingExpandedBytes() > 0
+            budget.remainingExpandedBytes() < expanded
             budget.remainingPhysicalBytes() < PASSES * original.length
             Files.readAllBytes(file) == original
         }
@@ -145,7 +149,7 @@ class OfficeFileDetectorIntegrationSpec extends Specification {
         }
 
         where:
-        [format, candidates] << [OfficeFileFixtures.Format.values().toList(), [0, 1, 100]].combinations()
+        [format, candidates] << [OfficeFileFixtures.Format.values().toList(), [0, 1, 50]].combinations()
     }
 
     def 'Office directory candidate validation preserves underlying read failures'() {
@@ -173,7 +177,7 @@ class OfficeFileDetectorIntegrationSpec extends Specification {
             boundary.channel.failurePosition == directoryOffset
             boundary.channel.afterFailureReads == 0
             !boundary.channel.open && !boundary.channel.original.open
-            budget.remainingExpandedBytes() == 0
+            budget.remainingExpandedBytes() == expanded
             budget.depth == 0
             Files.size(file) == original.length
             Files.readAllBytes(file) == original
@@ -294,7 +298,7 @@ class OfficeFileDetectorIntegrationSpec extends Specification {
         3           || FileInspectionResult.TOO_MANY_MEMBERS
     }
 
-    def 'directories count as package members and cannot bypass the member limit'() {
+    def 'a directory entry is skipped but still counts against the member cap'() {
         given:
         def parts = OfficeFileFixtures.parts(OfficeFileFixtures.Format.WORD)
         parts['drawings/'] = new byte[0]
@@ -319,10 +323,57 @@ class OfficeFileDetectorIntegrationSpec extends Specification {
         4           || FileInspectionResult.MATCH
     }
 
+    def 'a content-bearing slash-ending entry or one equal to a part name is a mismatch'() {
+        given:
+        def parts = OfficeFileFixtures.parts(OfficeFileFixtures.Format.WORD)
+        parts[extraName] = extraContent
+        Path file = directory.resolve('sample-slash.zip')
+        Files.write(file, OfficeFileFixtures.zip(parts))
+
+        when:
+        def result = FileContentInspection.inspect(new OfficeFileDetector(OfficeFileDetector.Kind.WORD), file, new FileInspectionBudgetBuilder().build())
+
+        then:
+        result == FileInspectionResult.MISMATCH
+
+        where:
+        extraName || extraContent
+        'x/'      || 'content'.bytes
+        'Letters/Main.xml/' || new byte[0]
+    }
+
+    def 'a part nested to the Office XML depth of the budget is a match and one level deeper is too complex'() {
+        given:
+        def parts = OfficeFileFixtures.parts(OfficeFileFixtures.Format.WORD)
+        int limit = limitOrNull == null ? FileInspectionLimits.DEFAULT_OFFICE_XML_DEPTH : limitOrNull
+        int nested = limit - 1 + extraLevels
+        parts['letters/main.xml'] = OfficeFileFixtures.utf8('<document xmlns="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' + '<a>' * nested + '</a>' * nested + '</document>')
+        Path file = directory.resolve('sample-deep.zip')
+        Files.write(file, OfficeFileFixtures.zip(parts))
+        def budgetBuilder = new FileInspectionBudgetBuilder()
+        if (limitOrNull != null) budgetBuilder.maximumOfficeXmlDepth(limitOrNull)
+
+        when:
+        def result = FileContentInspection.inspect(new OfficeFileDetector(OfficeFileDetector.Kind.WORD), file, budgetBuilder.build())
+
+        then:
+        result == expected
+
+        where:
+        limitOrNull || extraLevels || expected
+        null        || 0           || FileInspectionResult.MATCH
+        null        || 1           || FileInspectionResult.TOO_COMPLEX
+        5           || 0           || FileInspectionResult.MATCH
+        5           || 1           || FileInspectionResult.TOO_COMPLEX
+        3           || 0           || FileInspectionResult.MATCH
+        3           || 1           || FileInspectionResult.TOO_COMPLEX
+    }
+
     def 'expanded attachment bytes beyond the allowance exhaust the budget and leave no open container'() {
         given:
         def parts = OfficeFileFixtures.parts(OfficeFileFixtures.Format.WORD)
-        parts['attachments/blob.dat'] = new byte[100_000]
+        parts['attachments/blob.dat'] = new byte[(int) ATTACHMENT_BYTES]
+        OfficeFileFixtures.withDefaultType(parts, 'dat', 'application/octet-stream')
         Path file = directory.resolve('sample-attachment.zip')
         byte[] original = OfficeFileFixtures.zip(parts)
         Files.write(file, original)

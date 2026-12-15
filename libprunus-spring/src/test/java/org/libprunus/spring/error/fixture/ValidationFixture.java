@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
  * Java fixture whose controller carries method-level constraint annotations so that Spring MVC
  * raises a real {@code HandlerMethodValidationException}. It lives in Java (not the Groovy spec)
  * because Spring 7 resolves argument names solely from {@code -parameters} reflection metadata,
- * which only {@code JavaCompile} emits — a Groovy controller would surface null argument names.
+ * which only {@code JavaCompile} emits - a Groovy controller would surface null argument names.
  */
 public final class ValidationFixture {
 

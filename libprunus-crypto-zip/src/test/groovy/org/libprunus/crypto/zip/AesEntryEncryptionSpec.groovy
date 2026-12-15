@@ -19,13 +19,18 @@ import static org.libprunus.crypto.zip.fixture.ZipTestValues.UNPAIRED_LOW_SURROG
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.SecureRandom
+import java.util.logging.Level
 import org.libprunus.crypto.zip.fixture.FixedRandom
+import org.libprunus.crypto.zip.fixture.JulRefusalLog
+import spock.lang.ResourceLock
 import spock.lang.Specification
 
 class AesEntryEncryptionSpec extends Specification {
 
     private static final int CIPHER_BLOCK_BYTES = 16
     private static final int KEYSTREAM_REFILL_BYTES = 1024
+    private static final int MAXIMUM_PASSWORD_CHARACTERS = AesEntryEncryption.MAXIMUM_ARRAY_LENGTH
+            .intdiv(AesEntryEncryption.MAXIMUM_UTF8_BYTES_PER_CHAR)
     private static final int WARM_UP_BYTES = 32
     private static final long COUNTER_BELOW_32_BIT_CARRY = 0xFFFFFFFFL
     private static final long COUNTER_BELOW_40_BIT_CARRY = 0xFFFFFFFFFFL
@@ -91,13 +96,24 @@ class AesEntryEncryptionSpec extends Specification {
         "surrogate pair" || "pass" + EMOJI + "word"
     }
 
-    def "start refuses a password with #label"() {
+    @ResourceLock("org.libprunus.crypto.zip")
+    def "start refuses a password with #label before drawing the salt and emits one redacted debug event"() {
+        given:
+        def refusalLog = new JulRefusalLog()
+        def random = new FixedRandom(new byte[0])
+
         when:
-        AesEntryEncryption.start(password.toCharArray(), new SecureRandom())
+        AesEntryEncryption.start(password.toCharArray(), random)
 
         then:
         def exception = thrown(IllegalArgumentException)
-        exception.message == PASSWORD_UNICODE_MESSAGE
+        verifyAll {
+            exception.message == PASSWORD_UNICODE_MESSAGE
+            refusalLog.events() == [[Level.FINE, "ZIP write refused: rule=aes-password-unicode operation=add", null]]
+        }
+
+        cleanup:
+        refusalLog?.close()
 
         where:
         label                        || password
@@ -178,22 +194,35 @@ class AesEntryEncryptionSpec extends Specification {
         }
     }
 
-    def "isWellFormed of #label is #expected"() {
+    def "passwordByteCapacity fits the maximum UTF-8 encoding width at the character count boundary"() {
         expect:
-        AesEntryEncryption.isWellFormed(text.toCharArray()) == expected
+        AesEntryEncryption.passwordByteCapacity(characterCount) == expected
 
         where:
-        label                                  || text                                              || expected
-        "an empty password"                    || ""                                                || true
-        "plain ASCII"                          || "abc"                                             || true
-        "a valid pair"                         || "a" + EMOJI + "b"                                 || true
-        "two valid pairs"                      || EMOJI + EMOJI                                     || true
-        "a lone high surrogate"                || "ab" + UNPAIRED_HIGH_SURROGATE + "cd"             || false
-        "a lone low surrogate"                 || "ab" + UNPAIRED_LOW_SURROGATE + "cd"              || false
-        "a trailing high surrogate"            || "ab" + UNPAIRED_HIGH_SURROGATE                    || false
-        "a leading low surrogate"              || UNPAIRED_LOW_SURROGATE + "ab"                     || false
-        "a reversed pair"                      || UNPAIRED_LOW_SURROGATE + UNPAIRED_HIGH_SURROGATE  || false
-        "a high surrogate before a valid pair" || UNPAIRED_HIGH_SURROGATE + EMOJI                   || false
-        "a valid pair before a low surrogate"  || EMOJI + UNPAIRED_LOW_SURROGATE                    || false
+        characterCount              || expected
+        0                           || 0
+        MAXIMUM_PASSWORD_CHARACTERS || Integer.MAX_VALUE - 10
+    }
+
+    @ResourceLock("org.libprunus.crypto.zip")
+    def "passwordByteCapacity refuses an unrepresentable buffer before returning a capacity and emits one redacted debug event"() {
+        given:
+        def refusalLog = new JulRefusalLog()
+
+        when:
+        AesEntryEncryption.passwordByteCapacity(characterCount)
+
+        then:
+        def exception = thrown(IllegalArgumentException)
+        verifyAll {
+            exception.message == "The UTF-8 password buffer exceeds the Java array length bound"
+            refusalLog.events() == [[Level.FINE, "ZIP write refused: rule=aes-password-utf8-capacity operation=add", null]]
+        }
+
+        cleanup:
+        refusalLog?.close()
+
+        where:
+        characterCount << [MAXIMUM_PASSWORD_CHARACTERS + 1, Integer.MAX_VALUE]
     }
 }

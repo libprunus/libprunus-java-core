@@ -1,7 +1,7 @@
 # Secrets and generated passwords
 
 `libprunus-crypto` holds secrets as characters that are zeroed after use and generates random passwords.
-`libprunus-crypto-zip` streams password-protected zip archives. Both depend on the JDK only.
+`libprunus-crypto-zip` streams password-protected zip archives. It uses `libprunus-core` and `libprunus-crypto`.
 
 ## Wiring
 
@@ -48,15 +48,36 @@ try (SecretText password = generator.generate()) {
 | `CharacterClass` | `DIGITS`, `LOWERCASE`, `UPPERCASE`, `PUNCTUATION` (`% + - . : = @ _`) |
 | `LookAlikes` | `KEEP`, or `EXCLUDE`, which drops `l B G I O 0 1 6 8`, the letters and digits most often confused with one another in common fonts |
 
-- Every password reaches at least 128 bits of entropy. A password often keys a fast derivation, such as AE-2's
-  1000 PBKDF2 iterations, so its own entropy carries the strength.
-- `shortest` picks the fewest characters that reach the floor. For example, all four classes give 21 characters,
-  lowercase letters alone give 28, and digits without look-alikes give 50.
-- `of(classes, lookAlikes, length)` refuses a length below that minimum or above the fixed ceiling of 128.
-- Characters come from a shared `SecureRandom` with an unbiased bounded draw. A generator is immutable and safe to
-  share between threads.
-- There are no per-class minimums: they would remove passwords from the draw, and a uniform draw over the whole
-  alphabet keeps the entropy exact.
+All three factories require at least 128 bits of entropy and produce at most 128 characters.
+A smaller maximum limits the result further. A higher budget leaves the 128-character ceiling in place.
+A factory refuses a request that cannot meet the floor within its budget.
+
+- `shortest(classes, lookAlikes)` chooses the fewest characters that reach the floor. With all four classes,
+  `LookAlikes.KEEP` gives 21 characters and `LookAlikes.EXCLUDE` gives 22. Lowercase letters alone give 28.
+  Digits with `LookAlikes.EXCLUDE` give 50.
+- `of(classes, lookAlikes, length)` uses exactly the requested length. It refuses a length that exceeds the
+  maximum or falls short of the entropy floor.
+- `hexadecimal(options)` encodes 16 random bytes as 32 lowercase hexadecimal characters. It requires a
+  budget of at least 32 characters.
+
+Pass `PasswordGenerator.Options` as the last argument to set a positive length budget. The default is
+128 characters. With the alphabet below, the shortest password has 23 characters and fits a budget of 32.
+
+```java
+PasswordGenerator.Options options = PasswordGenerator.Options.builder()
+        .maximumLength(32)
+        .build();
+PasswordGenerator boundedGenerator =
+        PasswordGenerator.shortest(EnumSet.of(LOWERCASE, UPPERCASE, DIGITS), LookAlikes.EXCLUDE, options);
+```
+
+The password's own entropy carries the strength when it keys a fast derivation such as WinZip AE-2's
+1000 PBKDF2 iterations. Deliver a one-time password once and mark any HTTP response that carries it
+`Cache-Control: no-store` (RFC 9111).
+
+All three factories use a shared `SecureRandom`. With `shortest` and `of`, each character is drawn independently
+and uniformly from the combined alphabet. There is no minimum count for any character class.
+A generator is immutable and safe to share between threads. Each generated `SecretText` has its own array.
 
 ## EncryptedZipWriter
 
@@ -83,17 +104,37 @@ try (SecretText password = generator.generate();
 | `AES_256` | WinZip AE-2: PBKDF2-HMAC-SHA1 (1000 iterations), AES-256 in counter mode, HMAC-SHA1 authentication, no CRC stored | Readers with WinZip AES support, such as 7-Zip and WinZip |
 | `ZIP_CRYPTO` | Traditional PKWARE encryption | Most readers, but it is weak; use it only where the reader has no AES support |
 
-Refusals throw `IllegalArgumentException` and write nothing:
+The three-argument `open` enables all four policies. Pass a `Set<ZipWriterRule>` to the four-argument `open` to
+select any combination, or pass `Set.of()` to disable all four. The writer takes its selection at `open`.
 
-- `open`: an empty password; an `AES_256` password that is not well-formed Unicode, or a `ZIP_CRYPTO` password that
-  is not ASCII.
-- `add`: an empty name, a name that starts with `/`, contains `\`, a control character or an unpaired surrogate,
-  has an empty, `.` or `..` segment, ends with `/`, is longer than 65535 UTF-8 bytes or repeats an earlier name; a
-  time outside 1980–2107. Seconds are stored rounded down to an even number.
+| `ZipWriterRule` | Refuses |
+| --- | --- |
+| `NONEMPTY_PASSWORD` | An empty password |
+| `UNIQUE_ENTRY_NAMES` | An exact repeat of an earlier entry name in the same writer |
+| `NO_CONTROL_CHARACTERS` | ISO control characters in entry names |
+| `NO_DOT_SEGMENTS` | A `.` or `..` segment in an entry name |
 
-Any other failure inside `add` leaves the writer failed: a later `add` throws `IllegalStateException`, and `close`
-only closes the target. The bytes already written are not a valid archive; discard them, or tell the receiver the
-archive is incomplete. A writer is for one thread.
+For example, to allow repeated names, pass `Set.of(ZipWriterRule.NONEMPTY_PASSWORD,
+ZipWriterRule.NO_CONTROL_CHARACTERS, ZipWriterRule.NO_DOT_SEGMENTS)` as the fourth argument. Reader support for
+relaxed names and empty passwords varies. An extractor must validate each destination before writing files.
+
+Both overloads require well-formed Unicode for `AES_256` passwords and ASCII for `ZIP_CRYPTO` passwords. Entry names
+must be well-formed Unicode and fit in 65,535 UTF-8 bytes. Use `/` between nonempty segments. Backslashes are
+rejected. Both overloads reject entry names that start with an ASCII letter followed by `:`. Entry times must fall
+in 1980-2107. Seconds are stored rounded down to an even number. The AES password encoding buffer must fit in a Java array.
+
+Call `ZipEntryName.check(name, maximumUtf8Bytes)` to check name shape under the default name rules and the supplied
+byte limit, capped at 65,535. It returns a refusal or `null` and has no effect on a writer's admitted names.
+`ZipEntryName.isForbiddenInSegment(codePoint)` identifies separators, backslashes, and ISO control characters.
+
+Policy and entry format refusals throw `EncryptedZipWriter.Refused`, a subtype of `IllegalArgumentException`,
+before consuming content or writing output for the refused operation. If an entry fails after admission, the writer enters the failed state. A later `add` throws
+`IllegalStateException`, and `close` closes the target without writing the directory. Discard any partial archive.
+A writer is for one thread.
+
+Call `abort()` to close the target without writing a central directory or end records. It leaves the borrowed
+password and input streams open. Further calls to `abort()` or `close()` have no effect, even if closing the
+target failed. Discard the output after an abort.
 
 The password bytes, the derived keys, the HMAC pads and the keystream are zeroed after each entry. The AES key copy
 inside the JDK `Cipher` cannot be cleared and stays until garbage collection, as do copies a moving collector made

@@ -3,14 +3,19 @@ package org.libprunus.file;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Objects;
+import org.libprunus.core.annotation.NotApi;
+import org.libprunus.file.FileInspectionRefusalLog.Rule;
+import org.libprunus.file.FileInspectionRefusalLog.Stage;
 
 public final class FileInspectionBudget {
     static final int MAXIMUM_READ_PASSES = 8;
+    private final long maximumInputBytes;
     private final long maximumExpandedBytes;
     private final int maximumMembers;
     private final int maximumDepth;
     private final FileInspectionLimits limits;
     private long expandedBytesRead;
+    private ExpansionState expansionState = ExpansionState.AVAILABLE;
     private long physicalBytesRead;
     private long maximumPhysicalBytes;
     private long fileSize;
@@ -21,23 +26,60 @@ public final class FileInspectionBudget {
     private int depth;
 
     FileInspectionBudget(long maximumBytes, FileInspectionLimits limits) {
-        this.maximumExpandedBytes = maximumBytes;
+        this.maximumInputBytes = maximumBytes;
+        this.maximumExpandedBytes = Math.min(maximumBytes, limits.maximumExpandedBytes());
         this.maximumMembers = limits.maximumMembers();
         this.maximumDepth = limits.maximumDepth();
         this.maximumWork = maximumMembers;
         this.limits = limits;
     }
 
+    @NotApi
+    public long maximumInputBytes() {
+        return maximumInputBytes;
+    }
+
+    @NotApi
+    public int maximumMembers() {
+        return maximumMembers;
+    }
+
+    @NotApi
+    public int maximumDepth() {
+        return maximumDepth;
+    }
+
+    @NotApi
     public long maximumExpandedBytes() {
         return maximumExpandedBytes;
     }
 
-    public long remainingExpandedBytes() {
-        return Math.max(0, maximumExpandedBytes - expandedBytesRead);
+    long remainingExpandedBytes() {
+        return expansionState == ExpansionState.REFUSED ? 0 : maximumExpandedBytes - expandedBytesRead;
     }
 
-    public long remainingPhysicalBytes() {
+    long remainingPhysicalBytes() {
         return maximumPhysicalBytes - physicalBytesRead;
+    }
+
+    int remainingMembers() {
+        return maximumMembers - membersVisited;
+    }
+
+    int maximumOfficeXmlDepth() {
+        return limits.maximumOfficeXmlDepth();
+    }
+
+    int maximumOfficeRelationshipsPerSource() {
+        return limits.maximumOfficeRelationshipsPerSource();
+    }
+
+    int maximumOfficeRelationshipsPerPackage() {
+        return limits.maximumOfficeRelationshipsPerPackage();
+    }
+
+    int maximumOfficeContentTypeEntries() {
+        return limits.maximumOfficeContentTypeEntries();
     }
 
     int jsonMaximumDepth() {
@@ -66,7 +108,7 @@ public final class FileInspectionBudget {
                     physicalBytes = Math.multiplyExact(size, MAXIMUM_READ_PASSES);
                     workItems = Math.addExact(physicalBytes, maximumMembers);
                 } catch (ArithmeticException overflow) {
-                    throw exceeded();
+                    throw complexityExceeded();
                 }
                 maximumPhysicalBytes = physicalBytes;
                 maximumWork = workItems;
@@ -81,15 +123,16 @@ public final class FileInspectionBudget {
 
     void consumePhysicalBytes(long count) {
         if (count < 0) throw new IllegalArgumentException("A physical read count cannot be negative");
-        if (count > remainingPhysicalBytes()) throw exceeded();
+        if (count > remainingPhysicalBytes()) throw complexityExceeded();
         physicalBytesRead += count;
     }
 
+    @NotApi
     public void consumeExpandedBytes(long count) {
         if (count < 0) throw new IllegalArgumentException("An expanded read count cannot be negative");
-        if (count > Long.MAX_VALUE - expandedBytesRead) throw expansionExceeded();
+        if (expansionState == ExpansionState.REFUSED) throw expansionExceeded();
+        if (count > maximumExpandedBytes - expandedBytesRead) throw refuseExpansion();
         expandedBytesRead += count;
-        if (expandedBytesRead > maximumExpandedBytes) throw expansionExceeded();
     }
 
     InputStream expandedStream(InputStream source) {
@@ -98,65 +141,72 @@ public final class FileInspectionBudget {
 
             @Override
             public int read() throws IOException {
-                return read(single, 0, 1) < 0 ? -1 : single[0] & 255;
+                return read(single, 0, 1) < 0 ? -1 : Byte.toUnsignedInt(single[0]);
             }
 
             @Override
             public int read(byte[] bytes, int offset, int length) throws IOException {
                 Objects.checkFromIndexSize(offset, length, bytes.length);
                 if (length == 0) return 0;
-                if (expandedBytesRead > maximumExpandedBytes) throw expansionExceeded();
-                int wanted = (int) Math.min(length, Math.max(1, remainingExpandedBytes()));
-                int read = source.read(bytes, offset, wanted);
-                if (read > 0) consumeExpandedBytes(read);
-                return read;
-            }
-
-            @Override
-            public long skip(long count) throws IOException {
-                if (count <= 0) return 0;
-                byte[] discard = new byte[4096];
-                long skipped = 0;
-                while (skipped < count) {
-                    int read = read(discard, 0, (int) Math.min(discard.length, count - skipped));
-                    if (read < 0) break;
-                    skipped += read;
+                if (expansionState == ExpansionState.REFUSED) throw expansionExceeded();
+                long remaining = maximumExpandedBytes - expandedBytesRead;
+                if (remaining == 0) {
+                    if (source.read() < 0) return -1;
+                    throw refuseExpansion();
                 }
-                return skipped;
+                int count = source.read(bytes, offset, (int) Math.min(length, remaining));
+                if (count > 0) expandedBytesRead += count;
+                return count;
             }
         };
     }
 
-    public void consumeMember() {
-        if (membersVisited >= maximumMembers) throw membersExceeded();
-        membersVisited++;
+    private Exceeded refuseExpansion() {
+        expansionState = ExpansionState.REFUSED;
+        return expansionExceeded();
     }
 
-    public void consumeWork() {
-        if (work >= maximumWork) throw exceeded();
+    @NotApi
+    public void consumeMember() {
+        consumeMembers(1);
+    }
+
+    void consumeMembers(int count) {
+        if (count > remainingMembers()) throw membersExceeded();
+        membersVisited += count;
+    }
+
+    void consumeWork() {
+        if (work >= maximumWork) throw complexityExceeded();
         work++;
     }
 
+    void requireDepth(int nested) {
+        if (nested > maximumDepth - depth) throw complexityExceeded();
+    }
+
+    @NotApi
     public void enterContainer() {
-        if (depth >= maximumDepth) throw exceeded();
+        requireDepth(1);
         depth++;
     }
 
+    @NotApi
     public void leaveContainer() {
         if (depth == 0) throw new IllegalStateException("No inspected container is open");
         depth--;
     }
 
-    static Exceeded exceeded() {
-        return new Exceeded(FileInspectionResult.TOO_COMPLEX);
+    static Exceeded complexityExceeded() {
+        return new Exceeded(Limit.COMPLEXITY);
     }
 
     static Exceeded expansionExceeded() {
-        return new Exceeded(FileInspectionResult.EXPANDED_TOO_LARGE);
+        return new Exceeded(Limit.EXPANDED_BYTES);
     }
 
     private static Exceeded membersExceeded() {
-        return new Exceeded(FileInspectionResult.TOO_MANY_MEMBERS);
+        return new Exceeded(Limit.MEMBERS);
     }
 
     private enum FileState {
@@ -164,16 +214,54 @@ public final class FileInspectionBudget {
         CONFIGURED
     }
 
-    public static final class Exceeded extends RuntimeException {
-        private final FileInspectionResult result;
+    private enum ExpansionState {
+        AVAILABLE,
+        REFUSED
+    }
 
-        private Exceeded(FileInspectionResult result) {
-            super("File inspection limit exceeded", null, false, false);
+    enum Limit {
+        COMPLEXITY(Rule.COMPLEXITY, FileInspectionResult.TOO_COMPLEX, OfficePackageRefusal.TOO_COMPLEX),
+        EXPANDED_BYTES(
+                Rule.EXPANDED_BYTES, FileInspectionResult.EXPANDED_TOO_LARGE, OfficePackageRefusal.EXPANDED_BYTES),
+        MEMBERS(Rule.MEMBERS, FileInspectionResult.TOO_MANY_MEMBERS, OfficePackageRefusal.MEMBERS);
+
+        private final Rule rule;
+        private final FileInspectionResult result;
+        private final OfficePackageRefusal officeRefusal;
+
+        Limit(Rule rule, FileInspectionResult result, OfficePackageRefusal officeRefusal) {
+            this.rule = rule;
             this.result = result;
+            this.officeRefusal = officeRefusal;
+        }
+    }
+
+    @NotApi
+    public static final class Exceeded extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+        private final Limit limit;
+
+        private Exceeded(Limit limit) {
+            super("File inspection limit exceeded", null, false, false);
+            this.limit = limit;
         }
 
+        Limit limit() {
+            return limit;
+        }
+
+        Exceeded refuse(Stage stage) {
+            FileInspectionRefusalLog.log(limit.rule, stage);
+            return this;
+        }
+
+        OfficePackageInspection.Rejected officeResult() {
+            return new OfficePackageInspection.Rejected(limit.officeRefusal);
+        }
+
+        @NotApi
         public FileInspectionResult result() {
-            return result;
+            return limit.result;
         }
     }
 }

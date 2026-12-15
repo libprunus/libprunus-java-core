@@ -66,22 +66,22 @@ class RegistryRouteGraphSpec extends Specification {
     def "methodLoggingRules and toStringRules snapshot the constructor input so later source mutation does not leak in and the returned lists reject mutation"() {
         given:
         def sourceMethodRules = new ArrayList<MethodLoggingRule>()
-        sourceMethodRules.add(new MethodLoggingRule("m1", ["p"], [], ["S"],
+        sourceMethodRules.add(new MethodLoggingRule("m1", new ProfileSelectors(["p"], [], ["S"]),
                 org.libprunus.core.log.runtime.LogLevel.DEBUG,
                 org.libprunus.core.log.runtime.LogLevel.DEBUG,
                 []))
         def sourceToStringRules = new ArrayList<ToStringRule>()
-        sourceToStringRules.add(new ToStringRule("t1", ["p"], [], ["S"]))
+        sourceToStringRules.add(new ToStringRule("t1", new ProfileSelectors(["p"], [], ["S"])))
         def metadata = new RegistryMetadata("test.Registry", 256, List.of())
         def graph = new RegistryRouteGraph(metadata, sourceMethodRules, sourceToStringRules,
                 { RegistryRouteGraph g, TypeDescription type -> bareNode(type, []) } as RegistryRouteGraph.TypeNodeFactory)
 
         when:
-        sourceMethodRules.add(new MethodLoggingRule("m2", ["q"], [], ["S"],
+        sourceMethodRules.add(new MethodLoggingRule("m2", new ProfileSelectors(["q"], [], ["S"]),
                 org.libprunus.core.log.runtime.LogLevel.DEBUG,
                 org.libprunus.core.log.runtime.LogLevel.DEBUG,
                 []))
-        sourceToStringRules.add(new ToStringRule("t2", ["q"], [], ["S"]))
+        sourceToStringRules.add(new ToStringRule("t2", new ProfileSelectors(["q"], [], ["S"])))
 
         then:
         graph.methodLoggingRules().size() == 1
@@ -90,7 +90,7 @@ class RegistryRouteGraphSpec extends Specification {
         graph.toStringRules()[0].routeId() == "t1"
 
         when:
-        graph.methodLoggingRules().add(new MethodLoggingRule("rogue", ["r"], [], ["S"],
+        graph.methodLoggingRules().add(new MethodLoggingRule("rogue", new ProfileSelectors(["r"], [], ["S"]),
                 org.libprunus.core.log.runtime.LogLevel.DEBUG,
                 org.libprunus.core.log.runtime.LogLevel.DEBUG,
                 []))
@@ -99,7 +99,7 @@ class RegistryRouteGraphSpec extends Specification {
         thrown(UnsupportedOperationException)
 
         when:
-        graph.toStringRules().add(new ToStringRule("rogue", ["r"], [], ["S"]))
+        graph.toStringRules().add(new ToStringRule("rogue", new ProfileSelectors(["r"], [], ["S"])))
 
         then:
         thrown(UnsupportedOperationException)
@@ -141,9 +141,8 @@ class RegistryRouteGraphSpec extends Specification {
     }
 
     def "nodeOf is reentrant from within a factory build path without deadlocking on the underlying cache"() {
-        // WHY: locks the production WHY comment at RegistryRouteGraph.java:50-51 - build recurses
-        // through supertype chains via nodeOf, so the cache must use putIfAbsent rather than
-        // computeIfAbsent which rejects same-key reentrant updates.
+        // build recurses through supertype chains via nodeOf, so the cache must tolerate reentrant updates
+        // (putIfAbsent, not computeIfAbsent).
         given:
         def graph = graphFor({ RegistryRouteGraph g, TypeDescription type ->
             if (type.getName() == SUBJECT_TYPE.getName()) {
@@ -429,13 +428,13 @@ class RegistryRouteGraphSpec extends Specification {
         String packageName = type.getPackage() != null ? type.getPackage().getName() : ""
         String className = packageName.isEmpty() ? binaryName : binaryName.substring(packageName.length() + 1)
         Optional<MethodLoggingRule> methodRule = methodRulePresent
-                ? Optional.of(new MethodLoggingRule("r", [packageName], [], [className],
+                ? Optional.of(new MethodLoggingRule("r", new ProfileSelectors([packageName], [], [className]),
                         org.libprunus.core.log.runtime.LogLevel.DEBUG,
                         org.libprunus.core.log.runtime.LogLevel.DEBUG,
                         []))
                 : Optional.empty()
         Optional<ToStringRule> toStringRule = toStringRulePresent
-                ? Optional.of(new ToStringRule("ts", [packageName], [], [className]))
+                ? Optional.of(new ToStringRule("ts", new ProfileSelectors([packageName], [], [className])))
                 : Optional.empty()
         new TypeNode(
                 packageName,
@@ -450,12 +449,10 @@ class RegistryRouteGraphSpec extends Specification {
                 [])
     }
 
-    @SuppressWarnings("unused")
     static class SampleSubject {
         void doWork() {}
     }
 
-    @SuppressWarnings("unused")
     static class SecondarySubject {
     }
 }

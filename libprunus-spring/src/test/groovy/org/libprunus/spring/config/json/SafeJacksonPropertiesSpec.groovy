@@ -13,21 +13,21 @@ class SafeJacksonPropertiesSpec extends Specification {
         def binder = new Binder([source] as ConfigurationPropertySource[])
 
         when:
-        def properties = binder.bindOrCreate("prunus.json", SafeJacksonProperties)
+        def properties = binder.bindOrCreate("libprunus.json", SafeJacksonProperties)
 
         then:
         properties.allowedPackages().isEmpty()
     }
 
-    def "binds prunus.json.allowed-packages from a property source preserving order"() {
+    def "binds libprunus.json.allowed-packages from a property source preserving order"() {
         given:
         def source = new MapConfigurationPropertySource([
-                "prunus.json.allowed-packages[0]": "com.example.one",
-                "prunus.json.allowed-packages[1]": "com.example.two"])
+                "libprunus.json.allowed-packages[0]": "com.example.one",
+                "libprunus.json.allowed-packages[1]": "com.example.two"])
         def binder = new Binder([source] as ConfigurationPropertySource[])
 
         when:
-        def properties = binder.bindOrCreate("prunus.json", SafeJacksonProperties)
+        def properties = binder.bindOrCreate("libprunus.json", SafeJacksonProperties)
 
         then:
         properties.allowedPackages() == ["com.example.one", "com.example.two"]

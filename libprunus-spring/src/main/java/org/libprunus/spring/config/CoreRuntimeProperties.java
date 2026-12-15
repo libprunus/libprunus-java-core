@@ -4,10 +4,11 @@ import org.libprunus.core.config.CoreRuntimeConfig;
 import org.libprunus.core.log.runtime.LogRuntimeConfig;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
-@ConfigurationProperties(prefix = "prunus")
+@ConfigurationProperties(prefix = "libprunus")
 public class CoreRuntimeProperties {
+    public CoreRuntimeProperties() {}
 
-    private LogRuntimeConfig log = new LogRuntimeConfig(true);
+    private LogRuntimeConfig log = LogRuntimeConfig.DEFAULT;
 
     public LogRuntimeConfig getLog() {
         return log;

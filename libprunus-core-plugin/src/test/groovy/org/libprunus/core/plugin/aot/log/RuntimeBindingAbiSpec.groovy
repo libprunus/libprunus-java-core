@@ -3,7 +3,6 @@ package org.libprunus.core.plugin.aot.log
 import java.lang.reflect.Modifier
 import net.bytebuddy.jar.asm.Type
 import org.libprunus.core.log.annotation.DirectToStringWhitelist
-import org.libprunus.core.log.runtime.AbstractLogConfig
 import org.libprunus.core.log.runtime.LogRuntime
 import spock.lang.Specification
 
@@ -43,17 +42,6 @@ class RuntimeBindingAbiSpec extends Specification {
         RuntimeBindingAbi.RUNTIME_IS_WHITELISTED_CACHED_DESCRIPTOR == "(Ljava/lang/Class;Ljava/lang/ClassValue;)Z"
         Type.getMethodDescriptor(method) == RuntimeBindingAbi.RUNTIME_IS_WHITELISTED_CACHED_DESCRIPTOR
         method.returnType == boolean.class
-        Modifier.isStatic(method.modifiers)
-    }
-
-    def "INITIALIZE_BINDING_METHOD names the runtime initialize entry point"() {
-        given:
-        def method = LogRuntime.class.getDeclaredMethod(
-                RuntimeBindingAbi.INITIALIZE_BINDING_METHOD, AbstractLogConfig.class)
-
-        expect:
-        RuntimeBindingAbi.INITIALIZE_BINDING_METHOD == "initializeBinding"
-        method.returnType == void.class
         Modifier.isStatic(method.modifiers)
     }
 

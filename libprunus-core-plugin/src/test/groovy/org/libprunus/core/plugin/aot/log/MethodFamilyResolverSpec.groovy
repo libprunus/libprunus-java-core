@@ -110,7 +110,7 @@ class MethodFamilyResolverSpec extends Specification {
         when:
         def analysis = MethodFamilyResolver.analyzeOverrideChain(method)
         def layerOwnerNames = analysis.layers().collect { layer ->
-            layer.collect { md -> md.getDeclaringType().asErasure().getName() } as Set
+            layer.collect { methodDescription -> methodDescription.getDeclaringType().asErasure().getName() } as Set
         }
 
         then:
@@ -342,13 +342,13 @@ class MethodFamilyResolverSpec extends Specification {
         }
         graphWithFactory({ RegistryRouteGraph graph, TypeDescription type ->
             List<MethodDescription> declared = ancestorsByOwner.getOrDefault(type.getName(), [])
-            List<MethodNode> methodNodes = declared.collect { md ->
+            List<MethodNode> methodNodes = declared.collect { methodDescription ->
                 Family methodLevel = FamilyDetector.detect(
-                        md.getDeclaredAnnotations(),
-                        md.getDeclaringType().asErasure().getName() + "#" + md.getName() + "()")
+                        methodDescription.getDeclaredAnnotations(),
+                        methodDescription.getDeclaringType().asErasure().getName() + "#" + methodDescription.getName() + "()")
                 new MethodNode(
-                        md.getInternalName(),
-                        md.getDescriptor(),
+                        methodDescription.getInternalName(),
+                        methodDescription.getDescriptor(),
                         false,
                         true,
                         methodLevel,
@@ -384,138 +384,114 @@ class MethodFamilyResolverSpec extends Specification {
                 List.of())
     }
 
-    @SuppressWarnings("unused")
     static class StaticHolder {
         static void utility() {}
     }
 
-    @SuppressWarnings("unused")
     static class PrivateHolder {
         private void secret() {}
     }
 
-    @SuppressWarnings("unused")
     static class CtorOnly {
         CtorOnly() {}
     }
 
-    @SuppressWarnings("unused")
     static class NonOverrideSubject {
         void uniquelyOwn() {}
     }
 
-    @SuppressWarnings("unused")
     static class SingleOverrideParent {
         void compute() {}
     }
 
-    @SuppressWarnings("unused")
     static class SingleOverrideChild extends SingleOverrideParent {
         @Override
         void compute() {}
     }
 
-    @SuppressWarnings("unused")
     static class MultiLayerGrandparent {
         void compute() {}
     }
 
-    @SuppressWarnings("unused")
     static class MultiLayerParent extends MultiLayerGrandparent {
         @Override
         void compute() {}
     }
 
-    @SuppressWarnings("unused")
     static class MultiLayerChild extends MultiLayerParent {
         @Override
         void compute() {}
     }
 
-    @SuppressWarnings("unused")
     static class SuppressedAncestor {
         @DoNotLog
         void compute() {}
     }
 
-    @SuppressWarnings("unused")
     static class MethodLevelMaskedOverrideOfSuppressedAncestor extends SuppressedAncestor {
         @Sensitive
         @Override
         void compute() {}
     }
 
-    @SuppressWarnings("unused")
     static class OverrideMaskedParent {
         @Sensitive
         void compute() {}
     }
 
-    @SuppressWarnings("unused")
     static class OverrideMaskedChild extends OverrideMaskedParent {
         @Override
         void compute() {}
     }
 
     @Sensitive
-    @SuppressWarnings("unused")
     static class TypeLevelMaskedParent {
         void compute() {}
     }
 
-    @SuppressWarnings("unused")
     static class TypeLevelMaskedChild extends TypeLevelMaskedParent {
         @Override
         void compute() {}
     }
 
-    @SuppressWarnings("unused")
     static class ParameterAnnotatedHolder {
         void process(@Sensitive String value) {}
     }
 
-    @SuppressWarnings("unused")
     static class ParameterLevelOverridesMethodLevel {
         @DoNotLog
         void process(@Sensitive String value) {}
     }
 
-    @SuppressWarnings("unused")
     static class MultiParamNoFamily {
         void process(String a, int b, Object c) {}
     }
 
-    @SuppressWarnings("unused")
     static class SameLayerSameFamilyParentA {
         @Sensitive
         void compute() {}
     }
 
-    @SuppressWarnings("unused")
     interface SameLayerSameFamilyInterfaceA {
         @Sensitive
         void compute()
     }
 
-    @SuppressWarnings("unused")
     static class SameLayerSameFamilyChild extends SameLayerSameFamilyParentA implements SameLayerSameFamilyInterfaceA {
         @Override
         void compute() {}
     }
 
-    @SuppressWarnings("unused")
     static class SameLayerConflictParent {
         @Sensitive
         void compute() {}
     }
 
-    @SuppressWarnings("unused")
     interface SameLayerConflictInterface {
         @DoNotLog
         void compute()
     }
 
-    @SuppressWarnings("unused")
     static class SameLayerConflictChild extends SameLayerConflictParent implements SameLayerConflictInterface {
         @Override
         void compute() {}

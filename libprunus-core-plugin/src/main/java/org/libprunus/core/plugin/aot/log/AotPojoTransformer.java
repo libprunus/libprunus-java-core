@@ -17,7 +17,7 @@ import net.bytebuddy.jar.asm.Opcodes;
 import net.bytebuddy.jar.asm.Type;
 import net.bytebuddy.pool.TypePool;
 import org.jspecify.annotations.Nullable;
-import org.libprunus.core.plugin.aot.JvmDescriptor;
+import org.libprunus.core.plugin.aot.classfile.JvmDescriptor;
 
 final class AotPojoTransformer extends AsmVisitorWrapper.AbstractBase {
 
@@ -67,109 +67,110 @@ final class AotPojoTransformer extends AsmVisitorWrapper.AbstractBase {
     }
 
     private void writeToStringTrampoline(ClassVisitor visitor, TypeDescription typeDescription) {
-        String ownerFqcn = typeDescription.getName() + "#toString";
-        MethodVisitor mv = visitor.visitMethod(
+        String ownerQualifiedClassName = typeDescription.getName() + "#toString";
+        MethodVisitor methodVisitor = visitor.visitMethod(
                 Opcodes.ACC_PUBLIC | Opcodes.ACC_SYNTHETIC, "toString", "()Ljava/lang/String;", null, null);
-        mv.visitCode();
+        methodVisitor.visitCode();
 
-        mv.visitMethodInsn(
+        methodVisitor.visitMethodInsn(
                 Opcodes.INVOKESTATIC,
                 WeavingInternalNames.STRING_BUILDER_POOL_INTERNAL_NAME,
                 "acquire",
                 AsmDescriptors.STRING_BUILDER_ACQUIRE_DESCRIPTOR,
                 false);
-        mv.visitVarInsn(Opcodes.ASTORE, 1);
+        methodVisitor.visitVarInsn(Opcodes.ASTORE, 1);
 
         Label tryStart = new Label();
         Label tryEnd = new Label();
         Label catchHandler = new Label();
 
-        mv.visitTryCatchBlock(tryStart, tryEnd, catchHandler, "java/lang/Throwable");
+        methodVisitor.visitTryCatchBlock(tryStart, tryEnd, catchHandler, "java/lang/Throwable");
 
-        mv.visitLabel(tryStart);
-        mv.visitVarInsn(Opcodes.ALOAD, 1);
-        mv.visitMethodInsn(
+        methodVisitor.visitLabel(tryStart);
+        methodVisitor.visitVarInsn(Opcodes.ALOAD, 1);
+        methodVisitor.visitMethodInsn(
                 Opcodes.INVOKESTATIC,
                 WeavingInternalNames.AOT_RUNTIME_INTERNAL_NAME,
                 "getGlobalMaxMessageLength",
                 "()I",
                 false);
-        mv.visitMethodInsn(
+        methodVisitor.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
                 AsmDescriptors.STRING_BUILDER_WITH_CONTEXT_INTERNAL_NAME,
                 "setMaxMessageLength",
                 AsmDescriptors.CONTEXT_SET_MAX_MESSAGE_LENGTH_DESCRIPTOR,
                 false);
-        mv.visitVarInsn(Opcodes.ALOAD, 0);
-        mv.visitVarInsn(Opcodes.ALOAD, 1);
-        mv.visitMethodInsn(
+        methodVisitor.visitVarInsn(Opcodes.ALOAD, 0);
+        methodVisitor.visitVarInsn(Opcodes.ALOAD, 1);
+        methodVisitor.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
                 instrumentedType.getInternalName(),
                 WeavingInternalNames.AOT_RENDER_METHOD,
                 WeavingInternalNames.AOT_RENDER_DESCRIPTOR,
                 false);
-        mv.visitVarInsn(Opcodes.ALOAD, 1);
-        mv.visitMethodInsn(
+        methodVisitor.visitVarInsn(Opcodes.ALOAD, 1);
+        methodVisitor.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
                 AsmDescriptors.STRING_BUILDER_WITH_CONTEXT_INTERNAL_NAME,
                 "toString",
                 AsmDescriptors.STRING_BUILDER_TO_STRING_DESCRIPTOR,
                 false);
-        mv.visitVarInsn(Opcodes.ASTORE, 2);
-        mv.visitLabel(tryEnd);
+        methodVisitor.visitVarInsn(Opcodes.ASTORE, 2);
+        methodVisitor.visitLabel(tryEnd);
 
-        mv.visitVarInsn(Opcodes.ALOAD, 1);
-        mv.visitMethodInsn(
+        methodVisitor.visitVarInsn(Opcodes.ALOAD, 1);
+        methodVisitor.visitMethodInsn(
                 Opcodes.INVOKESTATIC,
                 WeavingInternalNames.STRING_BUILDER_POOL_INTERNAL_NAME,
                 "release",
                 AsmDescriptors.STRING_BUILDER_RELEASE_DESCRIPTOR,
                 false);
-        mv.visitVarInsn(Opcodes.ALOAD, 2);
-        mv.visitInsn(Opcodes.ARETURN);
+        methodVisitor.visitVarInsn(Opcodes.ALOAD, 2);
+        methodVisitor.visitInsn(Opcodes.ARETURN);
 
-        mv.visitLabel(catchHandler);
-        mv.visitVarInsn(Opcodes.ASTORE, 3);
-        mv.visitLdcInsn(ownerFqcn);
-        mv.visitVarInsn(Opcodes.ALOAD, 1);
-        mv.visitVarInsn(Opcodes.ALOAD, 3);
-        mv.visitMethodInsn(
+        methodVisitor.visitLabel(catchHandler);
+        methodVisitor.visitVarInsn(Opcodes.ASTORE, 3);
+        methodVisitor.visitLdcInsn(ownerQualifiedClassName);
+        methodVisitor.visitVarInsn(Opcodes.ALOAD, 1);
+        methodVisitor.visitVarInsn(Opcodes.ALOAD, 3);
+        methodVisitor.visitMethodInsn(
                 Opcodes.INVOKESTATIC,
                 AsmDescriptors.STRING_BUILDER_WITH_CONTEXT_INTERNAL_NAME,
                 "recoverToStringFallback",
                 AsmDescriptors.RUNTIME_TO_STRING_FALLBACK_DESCRIPTOR,
                 false);
-        mv.visitInsn(Opcodes.ARETURN);
+        methodVisitor.visitInsn(Opcodes.ARETURN);
 
-        mv.visitMaxs(0, 0);
-        mv.visitEnd();
+        methodVisitor.visitMaxs(0, 0);
+        methodVisitor.visitEnd();
     }
 
     private void writeRenderMethod(ClassVisitor visitor, TypeDescription typeDescription, List<FieldRenderSlot> slots) {
-        MethodVisitor mv = visitor.visitMethod(
+        MethodVisitor methodVisitor = visitor.visitMethod(
                 Opcodes.ACC_PUBLIC | Opcodes.ACC_SYNTHETIC,
                 WeavingInternalNames.AOT_RENDER_METHOD,
                 WeavingInternalNames.AOT_RENDER_DESCRIPTOR,
                 null,
                 null);
-        mv.visitCode();
-        writeRenderMethodBody(mv, typeDescription, slots);
-        mv.visitMaxs(0, 0);
-        mv.visitEnd();
+        methodVisitor.visitCode();
+        writeRenderMethodBody(methodVisitor, typeDescription, slots);
+        methodVisitor.visitMaxs(0, 0);
+        methodVisitor.visitEnd();
     }
 
-    private void writeRenderMethodBody(MethodVisitor mv, TypeDescription typeDescription, List<FieldRenderSlot> slots) {
-        mv.visitVarInsn(Opcodes.ALOAD, 1);
-        mv.visitMethodInsn(
+    private void writeRenderMethodBody(
+            MethodVisitor methodVisitor, TypeDescription typeDescription, List<FieldRenderSlot> slots) {
+        methodVisitor.visitVarInsn(Opcodes.ALOAD, 1);
+        methodVisitor.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
                 AsmDescriptors.STRING_BUILDER_WITH_CONTEXT_INTERNAL_NAME,
                 "isTruncated",
                 AsmDescriptors.CONTEXT_IS_TRUNCATED_DESCRIPTOR,
                 false);
         Label continueLabel = new Label();
-        mv.visitJumpInsn(Opcodes.IFEQ, continueLabel);
-        mv.visitInsn(Opcodes.RETURN);
-        mv.visitLabel(continueLabel);
+        methodVisitor.visitJumpInsn(Opcodes.IFEQ, continueLabel);
+        methodVisitor.visitInsn(Opcodes.RETURN);
+        methodVisitor.visitLabel(continueLabel);
 
         Set<String> shadowedFieldNames = shadowedFieldNames(slots);
         String renderedClassName = routeGraph.classNameOf(typeDescription);
@@ -185,8 +186,8 @@ final class AotPojoTransformer extends AsmVisitorWrapper.AbstractBase {
             switch (slot.family()) {
                 case MASK -> emitMaskedField(slot, shadowedFieldNames, fixedAccumulator);
                 case PASS_THROUGH -> {
-                    emitUnmaskedField(mv, slot, shadowedFieldNames, fixedAccumulator, 1);
-                    emitBudgetGuard(mv, 1, truncationLabel);
+                    emitUnmaskedField(methodVisitor, slot, shadowedFieldNames, fixedAccumulator, 1);
+                    emitBudgetGuard(methodVisitor, 1, truncationLabel);
                 }
                 case SUPPRESS, NONE ->
                     throw new IllegalStateException("SUPPRESS/NONE field leaked into render chain: "
@@ -194,14 +195,14 @@ final class AotPojoTransformer extends AsmVisitorWrapper.AbstractBase {
             }
         }
         fixedAccumulator.append(")");
-        AsmEmitHelper.appendString(mv, 1, fixedAccumulator.toString());
-        emitBudgetGuard(mv, 1, truncationLabel);
+        AsmEmitHelper.appendString(methodVisitor, 1, fixedAccumulator.toString());
+        emitBudgetGuard(methodVisitor, 1, truncationLabel);
 
-        mv.visitInsn(Opcodes.RETURN);
+        methodVisitor.visitInsn(Opcodes.RETURN);
 
-        mv.visitLabel(truncationLabel);
-        AsmEmitHelper.markRenderTruncation(mv, 1);
-        mv.visitInsn(Opcodes.RETURN);
+        methodVisitor.visitLabel(truncationLabel);
+        AsmEmitHelper.markRenderTruncation(methodVisitor, 1);
+        methodVisitor.visitInsn(Opcodes.RETURN);
     }
 
     private static void emitMaskedField(
@@ -213,39 +214,35 @@ final class AotPojoTransformer extends AsmVisitorWrapper.AbstractBase {
     }
 
     private static void emitUnmaskedField(
-            MethodVisitor mv,
+            MethodVisitor methodVisitor,
             FieldRenderSlot slot,
             Set<String> shadowedFieldNames,
             StringBuilder fixedAccumulator,
             int contextSlot) {
         fixedAccumulator.append(fieldLabel(slot, shadowedFieldNames)).append("=");
-        AsmEmitHelper.appendString(mv, contextSlot, fixedAccumulator.toString());
-        emitRenderedFieldValue(mv, slot, contextSlot);
+        AsmEmitHelper.appendString(methodVisitor, contextSlot, fixedAccumulator.toString());
+        emitRenderedFieldValue(methodVisitor, slot, contextSlot);
         fixedAccumulator.setLength(0);
     }
 
-    private static void emitBudgetGuard(MethodVisitor mv, int contextSlot, Label truncationLabel) {
-        AsmEmitHelper.isTruncated(mv, contextSlot);
-        mv.visitJumpInsn(Opcodes.IFNE, truncationLabel);
+    private static void emitBudgetGuard(MethodVisitor methodVisitor, int contextSlot, Label truncationLabel) {
+        AsmEmitHelper.emitIsTruncated(methodVisitor, contextSlot);
+        methodVisitor.visitJumpInsn(Opcodes.IFNE, truncationLabel);
     }
 
-    private static void emitRenderedFieldValue(MethodVisitor mv, FieldRenderSlot slot, int contextSlot) {
+    private static void emitRenderedFieldValue(MethodVisitor methodVisitor, FieldRenderSlot slot, int contextSlot) {
         String descriptor = slot.descriptor();
-        if (isArrayDescriptor(descriptor)) {
-            emitRefAppend(mv, slot, contextSlot);
+        if (isArrayDescriptor(descriptor) || isObjectDescriptor(descriptor)) {
+            emitRefAppend(methodVisitor, slot, contextSlot);
             return;
         }
-        if (isObjectDescriptor(descriptor)) {
-            emitRefAppend(mv, slot, contextSlot);
-            return;
-        }
-        emitPrimitiveAppend(mv, slot, contextSlot);
+        emitPrimitiveAppend(methodVisitor, slot, contextSlot);
     }
 
-    private static void emitRefAppend(MethodVisitor mv, FieldRenderSlot slot, int contextSlot) {
-        mv.visitVarInsn(Opcodes.ALOAD, contextSlot);
-        emitFieldValue(mv, slot);
-        mv.visitMethodInsn(
+    private static void emitRefAppend(MethodVisitor methodVisitor, FieldRenderSlot slot, int contextSlot) {
+        methodVisitor.visitVarInsn(Opcodes.ALOAD, contextSlot);
+        emitFieldValue(methodVisitor, slot);
+        methodVisitor.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
                 AsmDescriptors.STRING_BUILDER_WITH_CONTEXT_INTERNAL_NAME,
                 "render",
@@ -253,21 +250,22 @@ final class AotPojoTransformer extends AsmVisitorWrapper.AbstractBase {
                 false);
     }
 
-    private static void emitPrimitiveAppend(MethodVisitor mv, FieldRenderSlot slot, int contextSlot) {
-        mv.visitVarInsn(Opcodes.ALOAD, contextSlot);
-        emitFieldValue(mv, slot);
-        mv.visitMethodInsn(
+    private static void emitPrimitiveAppend(MethodVisitor methodVisitor, FieldRenderSlot slot, int contextSlot) {
+        methodVisitor.visitVarInsn(Opcodes.ALOAD, contextSlot);
+        emitFieldValue(methodVisitor, slot);
+        methodVisitor.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
                 AsmDescriptors.STRING_BUILDER_WITH_CONTEXT_INTERNAL_NAME,
                 "append",
                 AsmDescriptors.contextAppendPrimitiveDescriptor(descriptorType(slot.descriptor())),
                 false);
-        mv.visitInsn(Opcodes.POP);
+        methodVisitor.visitInsn(Opcodes.POP);
     }
 
-    private static void emitFieldValue(MethodVisitor mv, FieldRenderSlot slot) {
-        mv.visitVarInsn(Opcodes.ALOAD, 0);
-        mv.visitFieldInsn(Opcodes.GETFIELD, slot.declaringClassInternalName(), slot.name(), slot.descriptor());
+    private static void emitFieldValue(MethodVisitor methodVisitor, FieldRenderSlot slot) {
+        methodVisitor.visitVarInsn(Opcodes.ALOAD, 0);
+        methodVisitor.visitFieldInsn(
+                Opcodes.GETFIELD, slot.declaringClassInternalName(), slot.name(), slot.descriptor());
     }
 
     private static Type descriptorType(String descriptor) {

@@ -7,17 +7,20 @@ import org.libprunus.file.fixture.FileInspectionBudgetBuilder
 import org.libprunus.file.fixture.OfficeFileFixtures
 import org.libprunus.file.fixture.OpenedInputs
 import spock.lang.AutoCleanup
+import spock.lang.Shared
 import spock.lang.Specification
 import spock.lang.TempDir
 
 class CompoundFileSectorsSpec extends Specification {
+    @Shared private byte[] compoundImage = OfficeFileFixtures.compound()
+
     @TempDir Path directory
 
     @AutoCleanup final OpenedInputs opened = new OpenedInputs()
 
     def "a well formed file loads its allocation and serves chains reads and lookups"() {
         given:
-        byte[] bytes = OfficeFileFixtures.compound()
+        byte[] bytes = compoundImage
 
         when:
         def sectors = OpenedCompoundFile.open(opened, directory, bytes).sectors
@@ -34,13 +37,13 @@ class CompoundFileSectorsSpec extends Specification {
 
     def "a header or allocation table with one invalid declaration is refused as an invalid structure"() {
         given:
-        byte[] bytes = BinaryPatches.patched(OfficeFileFixtures.compound(), offset, 4, value)
+        byte[] bytes = BinaryPatches.patched(compoundImage.clone(), offset, 4, value)
 
         when:
         OpenedCompoundFile.open(opened, directory, bytes).sectors
 
         then:
-        def failure = thrown(EOFException)
+        def failure = thrown(CompoundFileHeader.InvalidStructure)
         failure.message == 'Invalid compound file structure'
 
         where:
@@ -59,7 +62,7 @@ class CompoundFileSectorsSpec extends Specification {
 
     def "a difat chain that disagrees with the header is refused as an invalid structure"() {
         given:
-        byte[] bytes = BinaryPatches.patched(OfficeFileFixtures.compound(), 68, 4, 3)
+        byte[] bytes = BinaryPatches.patched(compoundImage.clone(), 68, 4, 3)
         bytes = BinaryPatches.patched(bytes, 72, 4, difatCount)
         bytes = CompoundFilePatches.difatSector(bytes, 3, next)
         bytes = CompoundFilePatches.fatEntry(bytes, 3, CompoundFileHeader.DIFAT)
@@ -68,7 +71,7 @@ class CompoundFileSectorsSpec extends Specification {
         OpenedCompoundFile.open(opened, directory, bytes).sectors
 
         then:
-        def failure = thrown(EOFException)
+        def failure = thrown(CompoundFileHeader.InvalidStructure)
         failure.message == 'Invalid compound file structure'
 
         where:
@@ -80,7 +83,7 @@ class CompoundFileSectorsSpec extends Specification {
 
     def "a difat chain that revisits a sector is complexity rather than an invalid structure"() {
         given:
-        byte[] bytes = BinaryPatches.patched(OfficeFileFixtures.compound(), 68, 4, 3)
+        byte[] bytes = BinaryPatches.patched(compoundImage.clone(), 68, 4, 3)
         bytes = BinaryPatches.patched(bytes, 72, 4, 2)
         bytes = CompoundFilePatches.difatSector(bytes, 3, 3)
         bytes = CompoundFilePatches.fatEntry(bytes, 3, CompoundFileHeader.DIFAT)
@@ -99,7 +102,7 @@ class CompoundFileSectorsSpec extends Specification {
 
     def "a difat sector whose allocation entry is not the difat marker is refused as an invalid structure"() {
         given:
-        byte[] bytes = BinaryPatches.patched(OfficeFileFixtures.compound(), 68, 4, 3)
+        byte[] bytes = BinaryPatches.patched(compoundImage.clone(), 68, 4, 3)
         bytes = BinaryPatches.patched(bytes, 72, 4, 1)
         bytes = CompoundFilePatches.difatSector(bytes, 3, -2)
 
@@ -107,26 +110,26 @@ class CompoundFileSectorsSpec extends Specification {
         OpenedCompoundFile.open(opened, directory, bytes).sectors
 
         then:
-        def failure = thrown(EOFException)
+        def failure = thrown(CompoundFileHeader.InvalidStructure)
         failure.message == 'Invalid compound file structure'
     }
 
     def "a file allocation table sector listed twice is refused as an invalid structure"() {
         given:
-        byte[] bytes = BinaryPatches.patched(OfficeFileFixtures.compound(), 44, 4, 2)
+        byte[] bytes = BinaryPatches.patched(compoundImage.clone(), 44, 4, 2)
         bytes = BinaryPatches.patched(bytes, 80, 4, 0)
 
         when:
         OpenedCompoundFile.open(opened, directory, bytes).sectors
 
         then:
-        def failure = thrown(EOFException)
+        def failure = thrown(CompoundFileHeader.InvalidStructure)
         failure.message == 'Invalid compound file structure'
     }
 
     def "an unallocated entry inside the file is a valid link"() {
         given:
-        def sectors = OpenedCompoundFile.open(opened, directory, CompoundFilePatches.fatEntry(OfficeFileFixtures.compound(), 3, CompoundFileHeader.FREE)).sectors
+        def sectors = OpenedCompoundFile.open(opened, directory, CompoundFilePatches.fatEntry(compoundImage.clone(), 3, CompoundFileHeader.FREE)).sectors
 
         when:
         int next = sectors.next(3)
@@ -137,19 +140,19 @@ class CompoundFileSectorsSpec extends Specification {
 
     def "claiming a sector that the allocation tables own as a directory is refused as an invalid structure"() {
         given:
-        def sectors = OpenedCompoundFile.open(opened, directory, OfficeFileFixtures.compound()).sectors
+        def sectors = OpenedCompoundFile.open(opened, directory, compoundImage).sectors
 
         when:
         sectors.claimDirectory(0)
 
         then:
-        def failure = thrown(EOFException)
+        def failure = thrown(CompoundFileHeader.InvalidStructure)
         failure.message == 'Invalid compound file structure'
     }
 
     def "claiming a directory sector twice is complexity"() {
         given:
-        def compound = OpenedCompoundFile.open(opened, directory, OfficeFileFixtures.compound())
+        def compound = OpenedCompoundFile.open(opened, directory, compoundImage)
         def sectors = compound.sectors
         sectors.claimDirectory(1)
         int claimedBefore = sectors.claimed.size()
@@ -168,7 +171,7 @@ class CompoundFileSectorsSpec extends Specification {
 
     def "a chain owner counter that has run out is complexity and issues no further owner"() {
         given:
-        def sectors = OpenedCompoundFile.open(opened, directory, OfficeFileFixtures.compound()).sectors
+        def sectors = OpenedCompoundFile.open(opened, directory, compoundImage).sectors
         sectors.nextChainOwner = Integer.MAX_VALUE
 
         when:
@@ -184,7 +187,7 @@ class CompoundFileSectorsSpec extends Specification {
 
     def "a chain owner counter below its limit issues the next owner and advances"() {
         given:
-        def sectors = OpenedCompoundFile.open(opened, directory, OfficeFileFixtures.compound()).sectors
+        def sectors = OpenedCompoundFile.open(opened, directory, compoundImage).sectors
         sectors.nextChainOwner = Integer.MAX_VALUE - 1
 
         when:
@@ -199,13 +202,13 @@ class CompoundFileSectorsSpec extends Specification {
 
     def "reading the next sector outside the file is refused as an invalid structure"() {
         given:
-        def sectors = OpenedCompoundFile.open(opened, directory, OfficeFileFixtures.compound()).sectors
+        def sectors = OpenedCompoundFile.open(opened, directory, compoundImage).sectors
 
         when:
         sectors.next(sector)
 
         then:
-        def failure = thrown(EOFException)
+        def failure = thrown(CompoundFileHeader.InvalidStructure)
         failure.message == 'Invalid compound file structure'
 
         where:
@@ -214,13 +217,13 @@ class CompoundFileSectorsSpec extends Specification {
 
     def "reading a page outside the file or of the wrong size is refused as an invalid structure"() {
         given:
-        def sectors = OpenedCompoundFile.open(opened, directory, OfficeFileFixtures.compound()).sectors
+        def sectors = OpenedCompoundFile.open(opened, directory, compoundImage).sectors
 
         when:
         sectors.readPage(sector, new byte[size])
 
         then:
-        def failure = thrown(EOFException)
+        def failure = thrown(CompoundFileHeader.InvalidStructure)
         failure.message == 'Invalid compound file structure'
 
         where:
@@ -232,13 +235,13 @@ class CompoundFileSectorsSpec extends Specification {
 
     def "a mini stream with an impossible size is refused as an invalid structure"() {
         given:
-        def sectors = OpenedCompoundFile.open(opened, directory, OfficeFileFixtures.compound()).sectors
+        def sectors = OpenedCompoundFile.open(opened, directory, compoundImage).sectors
 
         when:
         sectors.prepareMiniStream(3, size)
 
         then:
-        def failure = thrown(EOFException)
+        def failure = thrown(CompoundFileHeader.InvalidStructure)
         failure.message == 'Invalid compound file structure'
 
         where:
@@ -247,13 +250,13 @@ class CompoundFileSectorsSpec extends Specification {
 
     def "a mini allocation table entry that points outside the mini stream is refused as an invalid structure"() {
         given:
-        def sectors = OpenedCompoundFile.open(opened, directory, CompoundFilePatches.miniFatEntry(OfficeFileFixtures.compound(), index, value)).sectors
+        def sectors = OpenedCompoundFile.open(opened, directory, CompoundFilePatches.miniFatEntry(compoundImage.clone(), index, value)).sectors
 
         when:
         sectors.prepareMiniStream(3, 64)
 
         then:
-        def failure = thrown(EOFException)
+        def failure = thrown(CompoundFileHeader.InvalidStructure)
         failure.message == 'Invalid compound file structure'
 
         where:
@@ -265,14 +268,14 @@ class CompoundFileSectorsSpec extends Specification {
 
     def "a stream whose size is negative or exceeds the file is refused as an invalid structure"() {
         given:
-        def sectors = OpenedCompoundFile.open(opened, directory, OfficeFileFixtures.compound()).sectors
+        def sectors = OpenedCompoundFile.open(opened, directory, compoundImage).sectors
         sectors.prepareMiniStream(3, 64)
 
         when:
         sectors.stream(0, size)
 
         then:
-        def failure = thrown(EOFException)
+        def failure = thrown(CompoundFileHeader.InvalidStructure)
         failure.message == 'Invalid compound file structure'
 
         where:
@@ -281,14 +284,14 @@ class CompoundFileSectorsSpec extends Specification {
 
     def "a mini stream chain that leaves the mini stream or has the wrong length is refused as an invalid structure"() {
         given:
-        def sectors = OpenedCompoundFile.open(opened, directory, CompoundFilePatches.miniFatEntry(OfficeFileFixtures.compound(), 0, -2)).sectors
+        def sectors = OpenedCompoundFile.open(opened, directory, CompoundFilePatches.miniFatEntry(compoundImage.clone(), 0, -2)).sectors
         sectors.prepareMiniStream(3, 64)
 
         when:
         sectors.stream(start, size)
 
         then:
-        def failure = thrown(EOFException)
+        def failure = thrown(CompoundFileHeader.InvalidStructure)
         failure.message == 'Invalid compound file structure'
 
         where:
@@ -301,7 +304,7 @@ class CompoundFileSectorsSpec extends Specification {
 
     def "a mini stream chain that loops is complexity"() {
         given:
-        def sectors = OpenedCompoundFile.open(opened, directory, CompoundFilePatches.miniFatEntry(OfficeFileFixtures.compound(), 0, 0)).sectors
+        def sectors = OpenedCompoundFile.open(opened, directory, CompoundFilePatches.miniFatEntry(compoundImage.clone(), 0, 0)).sectors
         sectors.prepareMiniStream(3, 64)
         def budget = sectors.budget
 
@@ -318,7 +321,7 @@ class CompoundFileSectorsSpec extends Specification {
 
     def "two streams that share a mini sector are refused as an invalid structure"() {
         given:
-        def sectors = OpenedCompoundFile.open(opened, directory, OfficeFileFixtures.compound()).sectors
+        def sectors = OpenedCompoundFile.open(opened, directory, compoundImage).sectors
         sectors.prepareMiniStream(3, 64)
         sectors.stream(0, 32)
 
@@ -326,7 +329,7 @@ class CompoundFileSectorsSpec extends Specification {
         sectors.stream(0, 32)
 
         then:
-        def failure = thrown(EOFException)
+        def failure = thrown(CompoundFileHeader.InvalidStructure)
         failure.message == 'Invalid compound file structure'
     }
 
@@ -348,7 +351,7 @@ class CompoundFileSectorsSpec extends Specification {
 
     def "an integer is read from four little endian bytes with the high bit preserved"() {
         when:
-        int value = CompoundFileSectors.littleEndianInt(bytes as byte[], 1)
+        int value = LittleEndian.int32(bytes as byte[], 1)
 
         then:
         value == expected

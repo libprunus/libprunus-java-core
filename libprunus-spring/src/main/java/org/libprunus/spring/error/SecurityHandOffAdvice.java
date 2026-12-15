@@ -7,19 +7,11 @@ import org.springframework.security.authentication.AuthenticationCredentialsNotF
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 
-/**
- * Hands a security exception that surfaces inside the dispatcher back to the filter chain, instead of
- * letting {@link ApiErrorHandler}'s {@code Exception} catch-all render it as a generic 500: method
- * security's {@code AuthorizationDeniedException}, an {@link AccessDeniedException} your own code
- * throws, and {@link AuthenticationCredentialsNotFoundException} when the context holds no
- * authentication at all. The response is then Spring Security's decision — a bare 403 or a bearer-token
- * error from an {@code AccessDeniedHandler}, a challenge from an {@code AuthenticationEntryPoint} —
- * neither of which an advice can reach. Ordered just ahead of {@link ApiErrorHandler}'s
- * {@code LOWEST_PRECEDENCE} so its catch-all never wins.
- */
+/** Rethrow security exceptions before the catch-all advice so the filter chain decides the response. */
 @Order(Ordered.LOWEST_PRECEDENCE - 10)
 @ControllerAdvice
 public class SecurityHandOffAdvice {
+    public SecurityHandOffAdvice() {}
 
     @ExceptionHandler({AccessDeniedException.class, AuthenticationCredentialsNotFoundException.class})
     public void handOffToFilterChain(RuntimeException exception) {

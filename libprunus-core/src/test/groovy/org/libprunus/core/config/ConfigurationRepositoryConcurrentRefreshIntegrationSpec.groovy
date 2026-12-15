@@ -1,5 +1,6 @@
 package org.libprunus.core.config
 
+import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -10,25 +11,10 @@ import org.libprunus.core.log.runtime.LogRuntimeConfig
 import org.libprunus.core.log.runtime.LogRuntimeTestSupport
 import spock.lang.Specification
 
-/**
- * Pins the cross-thread observability contract of {@link ConfigurationRepository} on top of
- * {@link LogRuntime}'s data plane: while a writer thread refreshes the global config at high
- * frequency with strictly boolean-valued payloads, any number of reader threads invoking
- * {@code LogRuntime.isEnabled()} must:
- *
- *   - never observe a {@code null} graph (atomic publication is total — the live
- *     {@link java.util.concurrent.atomic.AtomicReference} is never set to {@code null} and
- *     {@link LogRuntime#isEnabled} must never NPE on the {@code .log().enabled()} chain);
- *   - never observe a torn-out non-boolean value (the readers only ever see {@code true} or
- *     {@code false} — the only legal values the writer ever publishes).
- *
- * The "no missed update" stronger property is intentionally <em>not</em> asserted: that property
- * is owned by {@link java.util.concurrent.atomic.AtomicReference} itself (a JDK contract) and
- * falls under the Standard Library Scope Exclusion in docs/contributing/test.md Ch1 §6. What the
- * project owns — and what this spec pins — is the absence of NPE / value tearing under the
- * atomic-publish + synchronized-link pattern that the production code chose.
- */
+/** Readers of {@code LogRuntime.isEnabled()} never observe a null graph while a writer refreshes the config. */
 class ConfigurationRepositoryConcurrentRefreshIntegrationSpec extends Specification {
+
+    private static final long WORKER_BUDGET_SECONDS = 30
 
     def setup() {
         LogRuntimeTestSupport.resetBinding()
@@ -41,11 +27,11 @@ class ConfigurationRepositoryConcurrentRefreshIntegrationSpec extends Specificat
     def "concurrent refresh and isEnabled reads never observe a null graph nor a non-boolean torn value"() {
         given: "repository, observers, and pool"
         def repository = new ConfigurationRepository(new CoreRuntimeConfig(new LogRuntimeConfig(true)))
-        def repoRef = repository.@currentSnapshot
+        def linkedSupplier = LogRuntime.activeConfigSupplier
         def observedEnabled = new AtomicBoolean(false)
         def observedDisabled = new AtomicBoolean(false)
         def observedNullGraph = new AtomicBoolean(false)
-        def sampledRefIsRepoRef = new AtomicBoolean(true)
+        def sampledSupplierIsLinked = new AtomicBoolean(true)
         def unexpected = ConcurrentHashMap.newKeySet()
         def pool = Executors.newFixedThreadPool(9)
         def allReady = new CountDownLatch(9)
@@ -55,7 +41,7 @@ class ConfigurationRepositoryConcurrentRefreshIntegrationSpec extends Specificat
         def writerDone = new AtomicBoolean(false)
         def writer = pool.submit({
             allReady.countDown()
-            startGate.await()
+            assert startGate.await(WORKER_BUDGET_SECONDS, TimeUnit.SECONDS), "start gate never opened"
             try {
                 for (int i = 0; i < 4096; i++) {
                     repository.refresh(new CoreRuntimeConfig(new LogRuntimeConfig(i % 2 == 0)))
@@ -67,14 +53,14 @@ class ConfigurationRepositoryConcurrentRefreshIntegrationSpec extends Specificat
         def readers = (1..8).collect {
             pool.submit({
                 allReady.countDown()
-                startGate.await()
+                assert startGate.await(WORKER_BUDGET_SECONDS, TimeUnit.SECONDS), "start gate never opened"
                 while (!writerDone.get()) {
                     try {
-                        def activeRef = LogRuntime.ACTIVE_CONFIG_REF
-                        if (!activeRef.is(repoRef)) {
-                            sampledRefIsRepoRef.set(false)
+                        def activeSupplier = LogRuntime.activeConfigSupplier
+                        if (!activeSupplier.is(linkedSupplier)) {
+                            sampledSupplierIsLinked.set(false)
                         }
-                        def graph = activeRef.get()
+                        def graph = activeSupplier.get()
                         if (graph == null) {
                             observedNullGraph.set(true)
                             continue
@@ -91,16 +77,16 @@ class ConfigurationRepositoryConcurrentRefreshIntegrationSpec extends Specificat
                 }
             } as Runnable)
         }
-        assert allReady.await(10, TimeUnit.SECONDS), "worker threads failed to reach start gate"
+        assert allReady.await(WORKER_BUDGET_SECONDS, TimeUnit.SECONDS), "worker threads failed to reach start gate"
         startGate.countDown()
-        writer.get(30, TimeUnit.SECONDS)
-        readers*.get(30, TimeUnit.SECONDS)
+        writer.get(WORKER_BUDGET_SECONDS, TimeUnit.SECONDS)
+        readers*.get(WORKER_BUDGET_SECONDS, TimeUnit.SECONDS)
 
         then: "no reader throwables"
         unexpected.isEmpty()
 
-        and: "global ref and repo ref are the same AtomicReference at every sample — collapses the would-be observedNullSnapshot witness into the observedNullGraph one"
-        sampledRefIsRepoRef.get()
+        and: "the linked supplier is the one installed by the repository at every sample"
+        sampledSupplierIsLinked.get()
 
         and: "no null graph observed"
         !observedNullGraph.get()
@@ -110,11 +96,64 @@ class ConfigurationRepositoryConcurrentRefreshIntegrationSpec extends Specificat
         observedDisabled.get()
 
         and: "post-burst final state"
-        LogRuntime.ACTIVE_CONFIG_REF.is(repoRef)
+        LogRuntime.activeConfigSupplier.is(linkedSupplier)
         !LogRuntime.isEnabled()
 
         cleanup: "pool teardown"
         pool?.shutdownNow()
-        pool?.awaitTermination(5, TimeUnit.SECONDS)
+        assert pool == null || pool.awaitTermination(WORKER_BUDGET_SECONDS, TimeUnit.SECONDS), "workers still running after shutdown"
+    }
+
+    def "a running reader thread sees a replacement repository and its later refresh while a refresh of the displaced repository stays invisible"() {
+        given: "a displaced repository that is enabled, and one reader thread"
+        def displaced = new ConfigurationRepository(new CoreRuntimeConfig(new LogRuntimeConfig(true)))
+        def pool = Executors.newSingleThreadExecutor()
+
+        when: "the reader starts waiting for the disabled state, then a disabled replacement is constructed"
+        def sawReplacement = pool.submit(awaitEnabledState(false))
+        def replacement = new ConfigurationRepository(new CoreRuntimeConfig(new LogRuntimeConfig(false)))
+        def replacementObserved = sawReplacement.get(WORKER_BUDGET_SECONDS, TimeUnit.SECONDS)
+
+        and: "the displaced repository refreshes to enabled"
+        displaced.refresh(new CoreRuntimeConfig(new LogRuntimeConfig(true)))
+        def enabledAfterDisplacedRefresh = pool.submit(new Callable<Boolean>() {
+            @Override
+            Boolean call() {
+                LogRuntime.isEnabled()
+            }
+        }).get(WORKER_BUDGET_SECONDS, TimeUnit.SECONDS)
+
+        and: "the reader waits for the enabled state, then the replacement refreshes to enabled"
+        def sawRefresh = pool.submit(awaitEnabledState(true))
+        replacement.refresh(new CoreRuntimeConfig(new LogRuntimeConfig(true)))
+        def refreshObserved = sawRefresh.get(WORKER_BUDGET_SECONDS, TimeUnit.SECONDS)
+
+        then:
+        verifyAll {
+            replacementObserved
+            !enabledAfterDisplacedRefresh
+            refreshObserved
+            LogRuntime.activeConfigSupplier.get().is(replacement.getGlobalSnapshot().log())
+        }
+
+        cleanup: "worker teardown"
+        pool?.shutdownNow()
+        assert pool == null || pool.awaitTermination(WORKER_BUDGET_SECONDS, TimeUnit.SECONDS), "reader still running after shutdown"
+    }
+
+    private static Callable<Boolean> awaitEnabledState(boolean expected) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(WORKER_BUDGET_SECONDS)
+        return new Callable<Boolean>() {
+            @Override
+            Boolean call() {
+                while (LogRuntime.isEnabled() != expected) {
+                    if (System.nanoTime() - deadline > 0) {
+                        return false
+                    }
+                    Thread.onSpinWait()
+                }
+                return true
+            }
+        }
     }
 }

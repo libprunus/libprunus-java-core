@@ -1,0 +1,18 @@
+plugins { id 'application' }
+
+def release = providers.gradleProperty('candidateVersion').get()
+dependencies {
+    implementation "org.libprunus:libprunus-spring:$release"
+    implementation "org.libprunus:libprunus-ai-openai:$release"
+    implementation testFixtures("org.libprunus:libprunus-ai:$release")
+    implementation testFixtures("org.libprunus:libprunus-ai-openai:$release")
+    implementation platform("org.springframework.boot:spring-boot-dependencies:" + providers.gradleProperty('bootVersion').get())
+    implementation 'org.springframework.boot:spring-boot-autoconfigure'
+}
+
+if (providers.gradleProperty('withoutTransport').isPresent()) {
+    configurations.runtimeClasspath.exclude group: 'org.libprunus', module: 'libprunus-ai-http'
+}
+
+application { mainClass = 'consumer.ModelConsumer' }
+tasks.named('run', JavaExec) { enableAssertions = true }

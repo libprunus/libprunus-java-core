@@ -12,6 +12,11 @@ import spock.lang.TempDir
 class OfficeEncryptionIntegrationSpec extends Specification {
     private static final int PASSES = FileInspectionBudget.MAXIMUM_READ_PASSES
     private static final int WORK_MEMBER_LIMIT = 100
+    private static final long PREFIX_BYTES = 8
+    private static final long CONTIGUOUS_MINI_BYTES_AFTER_PREFIX = 16576L
+    private static final long SCATTERED_MINI_BYTES_AFTER_PREFIX = 18496L
+    private static final long DIFAT_BYTES_AFTER_PREFIX = 2176L
+    private static final long HEADER_ONLY_BYTES_AFTER_PREFIX = 512L
 
     @TempDir Path directory
 
@@ -24,7 +29,7 @@ class OfficeEncryptionIntegrationSpec extends Specification {
         Files.write(file, original)
         def budget = new FileInspectionBudgetBuilder().maximumMembers(version == 3 ? 4 : 32).build()
         def detector = new OfficeFileDetector(kind)
-        long signatureBytes = 4
+        long signatureBytes = PREFIX_BYTES
         int sectorSize = version == 3 ? 512 : 4096
         int sectorsRead = miniature ? 4 : 3
         int entryBytesRead = miniature ? 128 : 64
@@ -105,8 +110,8 @@ class OfficeEncryptionIntegrationSpec extends Specification {
 
         where:
         layout                                         || expectedPhysical
-        OfficeFileFixtures.MiniLayout.CONTIGUOUS        || 16580L
-        OfficeFileFixtures.MiniLayout.SCATTERED          || 18500L
+        OfficeFileFixtures.MiniLayout.CONTIGUOUS        || PREFIX_BYTES + CONTIGUOUS_MINI_BYTES_AFTER_PREFIX
+        OfficeFileFixtures.MiniLayout.SCATTERED          || PREFIX_BYTES + SCATTERED_MINI_BYTES_AFTER_PREFIX
     }
 
     enum Damage {
@@ -214,7 +219,7 @@ class OfficeEncryptionIntegrationSpec extends Specification {
         verifyAll {
             result == FileInspectionResult.ENCRYPTED
             budget.remainingExpandedBytes() == limit
-            budget.remainingPhysicalBytes() == PASSES * original.length - 2180
+            budget.remainingPhysicalBytes() == PASSES * original.length - (PREFIX_BYTES + DIFAT_BYTES_AFTER_PREFIX)
             budget.remainingPhysicalBytes() > (PASSES - 3) * original.length
             Files.readAllBytes(file) == original
         }
@@ -264,7 +269,7 @@ class OfficeEncryptionIntegrationSpec extends Specification {
         verifyAll {
             result == FileInspectionResult.TOO_COMPLEX
             budget.work == maximumWork
-            budget.remainingPhysicalBytes() == PASSES * original.length - 516
+            budget.remainingPhysicalBytes() == PASSES * original.length - (PREFIX_BYTES + HEADER_ONLY_BYTES_AFTER_PREFIX)
             budget.remainingExpandedBytes() == budget.maximumExpandedBytes()
             budget.depth == 0
         }

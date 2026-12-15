@@ -10,9 +10,7 @@ class MethodLoggingRuleSpec extends Specification {
         def extractor = new FieldExtractorRef("traceId", "sample/Registry", "trace", "()Ljava/lang/String;", false)
         def rule = new MethodLoggingRule(
                 "route-1",
-                ["com.app"],
-                [],
-                ["Service"],
+                new ProfileSelectors(["com.app"], [], ["Service"]),
                 LogLevel.DEBUG,
                 LogLevel.INFO,
                 [extractor])
@@ -31,9 +29,7 @@ class MethodLoggingRuleSpec extends Specification {
         def mutable = [original] as ArrayList<FieldExtractorRef>
         def rule = new MethodLoggingRule(
                 "route-snapshot",
-                ["com.app"],
-                [],
-                ["Service"],
+                new ProfileSelectors(["com.app"], [], ["Service"]),
                 LogLevel.DEBUG,
                 LogLevel.INFO,
                 mutable)
@@ -61,9 +57,7 @@ class MethodLoggingRuleSpec extends Specification {
         def suffix = ["Service"] as ArrayList<String>
         def rule = new MethodLoggingRule(
                 "route-copy",
-                include,
-                exclude,
-                suffix,
+                new ProfileSelectors(include, exclude, suffix),
                 LogLevel.DEBUG,
                 LogLevel.INFO,
                 [])
@@ -86,9 +80,7 @@ class MethodLoggingRuleSpec extends Specification {
         given:
         def rule = new MethodLoggingRule(
                 "route-levels",
-                ["com.app"],
-                [],
-                ["Service"],
+                new ProfileSelectors(["com.app"], [], ["Service"]),
                 LogLevel.DEBUG,
                 LogLevel.INFO,
                 [])
@@ -106,9 +98,7 @@ class MethodLoggingRuleSpec extends Specification {
         def fieldC = new FieldExtractorRef("fieldC", "sample/Registry", "c", "()Ljava/lang/String;", false)
         def rule = new MethodLoggingRule(
                 "route-order",
-                ["com.app"],
-                [],
-                ["Service"],
+                new ProfileSelectors(["com.app"], [], ["Service"]),
                 LogLevel.DEBUG,
                 LogLevel.INFO,
                 [fieldA, fieldB, fieldC])
@@ -125,9 +115,7 @@ class MethodLoggingRuleSpec extends Specification {
         given:
         def rule = new MethodLoggingRule(
                 "route-positive",
-                ["com.app"],
-                ["com.other"],
-                ["Service"],
+                new ProfileSelectors(["com.app"], ["com.other"], ["Service"]),
                 LogLevel.DEBUG,
                 LogLevel.INFO,
                 [])
@@ -141,9 +129,7 @@ class MethodLoggingRuleSpec extends Specification {
         given:
         def rule = new MethodLoggingRule(
                 "route-include-miss",
-                ["com.app"],
-                [],
-                ["Service"],
+                new ProfileSelectors(["com.app"], [], ["Service"]),
                 LogLevel.DEBUG,
                 LogLevel.INFO,
                 [])
@@ -155,11 +141,13 @@ class MethodLoggingRuleSpec extends Specification {
 
     def "matches short-circuits to false when an exclude prefix hits even though include and suffix would both match, and passes through when exclude misses"() {
         given:
-        def rule = new MethodLoggingRule(
-                "route-exclude",
+        def selectors = new ProfileSelectors(
                 ["com.app"],
                 ["com.app.internal"],
-                ["Service"],
+                ["Service"])
+        def rule = new MethodLoggingRule(
+                "route-exclude",
+                selectors,
                 LogLevel.DEBUG,
                 LogLevel.INFO,
                 [])
@@ -173,9 +161,7 @@ class MethodLoggingRuleSpec extends Specification {
         given:
         def rule = new MethodLoggingRule(
                 "route-suffix-gate",
-                ["com.app"],
-                [],
-                ["Service"],
+                new ProfileSelectors(["com.app"], [], ["Service"]),
                 LogLevel.DEBUG,
                 LogLevel.INFO,
                 [])
@@ -189,9 +175,7 @@ class MethodLoggingRuleSpec extends Specification {
         given:
         def rule = new MethodLoggingRule(
                 "route-empty-include",
-                [],
-                [],
-                ["Service"],
+                new ProfileSelectors([], [], ["Service"]),
                 LogLevel.DEBUG,
                 LogLevel.INFO,
                 [])
@@ -204,9 +188,7 @@ class MethodLoggingRuleSpec extends Specification {
         given:
         def rule = new MethodLoggingRule(
                 "route-empty-suffix",
-                ["com.app"],
-                [],
-                [],
+                new ProfileSelectors(["com.app"], [], []),
                 LogLevel.DEBUG,
                 LogLevel.INFO,
                 [])

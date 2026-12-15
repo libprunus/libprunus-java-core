@@ -15,7 +15,7 @@ class MethodOverloadResolverAlgorithmSpec extends Specification {
                 .getOnly()
     }
 
-    private static MethodNode methodNode(String binaryName, String name, String descriptor,
+    private static MethodNode methodNode(String name, String descriptor,
             boolean shapeEligible = true, boolean methodLevelIgnore = false) {
         new MethodNode(
                 name, descriptor,
@@ -25,7 +25,7 @@ class MethodOverloadResolverAlgorithmSpec extends Specification {
 
     def "detectOverloadedNames returns an empty set when the cached type node declares no methods"() {
         given:
-        def graph = graphWithNodes("sample.Subject", [])
+        def graph = graphWithNodes([])
 
         when:
         def result = MethodOverloadResolver.detectOverloadedNames(graph, TypeDescription.ForLoadedType.of(SampleSubject))
@@ -37,10 +37,10 @@ class MethodOverloadResolverAlgorithmSpec extends Specification {
     def "detectOverloadedNames returns an empty set when distinct method names appear only once each"() {
         given:
         def nodes = [
-            methodNode("sample.Subject", "alpha", "()V"),
-            methodNode("sample.Subject", "beta", "()V")
+            methodNode("alpha", "()V"),
+            methodNode("beta", "()V")
         ]
-        def graph = graphWithNodes("sample.Subject", nodes)
+        def graph = graphWithNodes(nodes)
 
         when:
         def result = MethodOverloadResolver.detectOverloadedNames(graph, TypeDescription.ForLoadedType.of(SampleSubject))
@@ -52,11 +52,11 @@ class MethodOverloadResolverAlgorithmSpec extends Specification {
     def "detectOverloadedNames returns the name of every method appearing in more than one eligible overload"() {
         given:
         def nodes = [
-            methodNode("sample.Subject", "alpha", "()V"),
-            methodNode("sample.Subject", "alpha", "(I)V"),
-            methodNode("sample.Subject", "beta", "()V")
+            methodNode("alpha", "()V"),
+            methodNode("alpha", "(I)V"),
+            methodNode("beta", "()V")
         ]
-        def graph = graphWithNodes("sample.Subject", nodes)
+        def graph = graphWithNodes(nodes)
 
         when:
         def result = MethodOverloadResolver.detectOverloadedNames(graph, TypeDescription.ForLoadedType.of(SampleSubject))
@@ -68,12 +68,12 @@ class MethodOverloadResolverAlgorithmSpec extends Specification {
     def "detectOverloadedNames returns multiple names when more than one method group has overloads"() {
         given:
         def nodes = [
-            methodNode("sample.Subject", "alpha", "()V"),
-            methodNode("sample.Subject", "alpha", "(I)V"),
-            methodNode("sample.Subject", "beta", "()V"),
-            methodNode("sample.Subject", "beta", "(Ljava/lang/String;)V")
+            methodNode("alpha", "()V"),
+            methodNode("alpha", "(I)V"),
+            methodNode("beta", "()V"),
+            methodNode("beta", "(Ljava/lang/String;)V")
         ]
-        def graph = graphWithNodes("sample.Subject", nodes)
+        def graph = graphWithNodes(nodes)
 
         when:
         def result = MethodOverloadResolver.detectOverloadedNames(graph, TypeDescription.ForLoadedType.of(SampleSubject))
@@ -85,11 +85,11 @@ class MethodOverloadResolverAlgorithmSpec extends Specification {
     def "detectOverloadedNames skips methods that fail shape eligibility so ineligible duplicates do not count as overloads"() {
         given:
         def nodes = [
-            methodNode("sample.Subject", "alpha", "()V", false),
-            methodNode("sample.Subject", "alpha", "(I)V", false),
-            methodNode("sample.Subject", "alpha", "(J)V", true)
+            methodNode("alpha", "()V", false),
+            methodNode("alpha", "(I)V", false),
+            methodNode("alpha", "(J)V", true)
         ]
-        def graph = graphWithNodes("sample.Subject", nodes)
+        def graph = graphWithNodes(nodes)
 
         when:
         def result = MethodOverloadResolver.detectOverloadedNames(graph, TypeDescription.ForLoadedType.of(SampleSubject))
@@ -101,10 +101,10 @@ class MethodOverloadResolverAlgorithmSpec extends Specification {
     def "detectOverloadedNames skips methods carrying a method-level ignore marker so ignored duplicates do not count as overloads"() {
         given:
         def nodes = [
-            methodNode("sample.Subject", "alpha", "()V", true, true),
-            methodNode("sample.Subject", "alpha", "(I)V", true, false)
+            methodNode("alpha", "()V", true, true),
+            methodNode("alpha", "(I)V", true, false)
         ]
-        def graph = graphWithNodes("sample.Subject", nodes)
+        def graph = graphWithNodes(nodes)
 
         when:
         def result = MethodOverloadResolver.detectOverloadedNames(graph, TypeDescription.ForLoadedType.of(SampleSubject))
@@ -116,11 +116,11 @@ class MethodOverloadResolverAlgorithmSpec extends Specification {
     def "detectOverloadedNames does not let skipped same-named methods promote a lone eligible sibling to overloaded"() {
         given:
         def nodes = [
-            methodNode("sample.Subject", "alpha", "()V", true, true),
-            methodNode("sample.Subject", "alpha", "(I)V", false, false),
-            methodNode("sample.Subject", "alpha", "(J)V", true, false)
+            methodNode("alpha", "()V", true, true),
+            methodNode("alpha", "(I)V", false, false),
+            methodNode("alpha", "(J)V", true, false)
         ]
-        def graph = graphWithNodes("sample.Subject", nodes)
+        def graph = graphWithNodes(nodes)
 
         when:
         def result = MethodOverloadResolver.detectOverloadedNames(graph, TypeDescription.ForLoadedType.of(SampleSubject))
@@ -132,10 +132,10 @@ class MethodOverloadResolverAlgorithmSpec extends Specification {
     def "detectOverloadedNames returns an empty set when every declared method is skipped by shape or ignore filters"() {
         given:
         def nodes = [
-            methodNode("sample.Subject", "alpha", "()V", false, false),
-            methodNode("sample.Subject", "alpha", "(I)V", true, true)
+            methodNode("alpha", "()V", false, false),
+            methodNode("alpha", "(I)V", true, true)
         ]
-        def graph = graphWithNodes("sample.Subject", nodes)
+        def graph = graphWithNodes(nodes)
 
         when:
         def result = MethodOverloadResolver.detectOverloadedNames(graph, TypeDescription.ForLoadedType.of(SampleSubject))
@@ -211,7 +211,7 @@ class MethodOverloadResolverAlgorithmSpec extends Specification {
         !suffix.contains('SampleSubject$Inner')
     }
 
-    private static RegistryRouteGraph graphWithNodes(String binaryName, List<MethodNode> methodNodes) {
+    private static RegistryRouteGraph graphWithNodes(List<MethodNode> methodNodes) {
         def metadata = new RegistryMetadata("test.NoSuchRegistry", 256, List.of())
         RegistryRouteGraph.TypeNodeFactory factory = { RegistryRouteGraph graph, TypeDescription type ->
             String pkg = type.getPackage() != null ? type.getPackage().getName() : ""
@@ -231,7 +231,6 @@ class MethodOverloadResolverAlgorithmSpec extends Specification {
         new RegistryRouteGraph(metadata, List.of(), List.of(), factory)
     }
 
-    @SuppressWarnings("unused")
     static class SampleSubject {
         void noArgs() {}
 

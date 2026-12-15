@@ -43,7 +43,7 @@ class ClassPlanAssemblerAlgorithmSpec extends Specification {
         result
     }
 
-    def "assembleFromRouteGraph routes parameterFamilies to ignored vs masked bitmasks across single-segment combinations"() {
+    def "assembleFromRouteGraph routes parameterFamilies to suppressed vs masked bitmasks across single-segment combinations"() {
         given:
         def method = fixtureMethod("anchor")
         def node = buildNode(method, parameterFamilies, Family.NONE)
@@ -52,11 +52,11 @@ class ClassPlanAssemblerAlgorithmSpec extends Specification {
         def plan = ClassPlanAssembler.assembleFromRouteGraph(method, node, LogLevel.INFO, LogLevel.INFO)
 
         then:
-        plan.ignoredParamMask() as List == expectedIgnored as List
+        plan.suppressedParameterMask() as List == expectedSuppressed as List
         plan.maskedParamMask() as List == expectedMasked as List
 
         where:
-        parameterFamilies                                                || expectedIgnored | expectedMasked
+        parameterFamilies                                                || expectedSuppressed | expectedMasked
         []                                                               || []              | []
         [Family.NONE]                                                    || [0L]            | [0L]
         [Family.SUPPRESS]                                                || [1L]            | [0L]
@@ -68,7 +68,7 @@ class ClassPlanAssemblerAlgorithmSpec extends Specification {
         [Family.PASS_THROUGH, Family.NONE, Family.SUPPRESS, Family.MASK] || [0b0100L]       | [0b1000L]
     }
 
-    def "assembleFromRouteGraph distributes ignore vs mask bits across multi-segment bitsets for parameter counts crossing 64"() {
+    def "assembleFromRouteGraph distributes suppress vs mask bits across multi-segment bitsets for parameter counts crossing 64"() {
         given:
         def method = fixtureMethod("anchor")
         def families = buildFamilies(paramCount, suppressIndices, maskIndices)
@@ -78,11 +78,11 @@ class ClassPlanAssemblerAlgorithmSpec extends Specification {
         def plan = ClassPlanAssembler.assembleFromRouteGraph(method, node, LogLevel.INFO, LogLevel.INFO)
 
         then:
-        plan.ignoredParamMask().length == expectedSegments
+        plan.suppressedParameterMask().length == expectedSegments
         plan.maskedParamMask().length == expectedSegments
-        suppressIndices.every { plan.isParamIgnored(it as int) }
+        suppressIndices.every { plan.isParameterSuppressed(it as int) }
         maskIndices.every { plan.isParamMasked(it as int) }
-        (0..<paramCount).findAll { !suppressIndices.contains(it) }.every { !plan.isParamIgnored(it as int) }
+        (0..<paramCount).findAll { !suppressIndices.contains(it) }.every { !plan.isParameterSuppressed(it as int) }
         (0..<paramCount).findAll { !maskIndices.contains(it) }.every { !plan.isParamMasked(it as int) }
 
         where:
@@ -117,13 +117,13 @@ class ClassPlanAssemblerAlgorithmSpec extends Specification {
         "arrayArgs"   | [Family.NONE, Family.NONE]              || "([Ljava/lang/String;[B)[B"
     }
 
-    def "MethodPlan isParamIgnored exhaustively maps bit index to long-bitset semantics across null, empty, single-segment, multi-segment, and negative index"() {
+    def "MethodPlan isParameterSuppressed exhaustively maps bit index to long-bitset semantics across null, empty, single-segment, multi-segment, and negative index"() {
         given:
         def methodKey = new ClassPlanAssembler.MethodKey("sample/Algo", "exec", "()V")
         def plan = new ClassPlanAssembler.MethodPlan(methodKey, mask, null, false, false, LogLevel.INFO, LogLevel.INFO)
 
         expect:
-        plan.isParamIgnored(index) == expected
+        plan.isParameterSuppressed(index) == expected
 
         where:
         mask                     | index             || expected
@@ -167,7 +167,6 @@ class ClassPlanAssemblerAlgorithmSpec extends Specification {
         [0b1L] as long[]         | Integer.MIN_VALUE || false
     }
 
-    @SuppressWarnings("unused")
     static class AlgorithmFixture {
         void anchor() {}
 

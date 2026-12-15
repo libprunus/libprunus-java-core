@@ -9,6 +9,7 @@ import javax.imageio.ImageIO
 import org.libprunus.file.fixture.FileInspectionBudgetBuilder
 import org.libprunus.file.fixture.OfficeFileFixtures
 import org.libprunus.file.fixture.PdfFixtures
+import org.libprunus.file.fixture.RefusalLog
 import spock.lang.Specification
 import spock.lang.TempDir
 
@@ -76,16 +77,22 @@ class FileContentInspectionIntegrationSpec extends Specification {
         Path file = Files.write(directory.resolve('sample.bin'), bytes)
         def budget = exhaustionBudget(exhaustion, bytes.length)
 
+        def logs = RefusalLog.capture()
+
         when:
         def result = FileContentInspection.inspect(exhaustionDetector(exhaustion), file, budget)
 
         then:
         verifyAll {
+            logs.refusals() == ["FINE File inspection refused: rule=${exhaustion.rule} stage=path".toString()]
             result == exhaustion.expected
             budget.remainingExpandedBytes() == budget.maximumExpandedBytes() - exhaustionSpent(exhaustion, bytes.length)
             budget.depth == 0
             Files.readAllBytes(file) == bytes
         }
+
+        cleanup:
+        logs?.close()
 
         where:
         exhaustion << Exhaustion.values()
@@ -97,17 +104,52 @@ class FileContentInspectionIntegrationSpec extends Specification {
         def content = new ByteArrayInputStream(bytes)
         def budget = exhaustionBudget(exhaustion, bytes.length)
 
+        def logs = RefusalLog.capture()
+
         when:
         def result = FileContentInspection.inspect(new JsonFileDetector(), content, budget)
 
         then:
         verifyAll {
+            logs.refusals() == ["FINE File inspection refused: rule=${exhaustion.rule} stage=stream".toString()]
             result == exhaustion.expected
             budget.remainingExpandedBytes() == budget.maximumExpandedBytes() - exhaustionSpent(exhaustion, bytes.length)
         }
 
+        cleanup:
+        logs?.close()
+
         where:
         exhaustion << [Exhaustion.EXPANDED_BYTES, Exhaustion.COMPLEXITY]
+    }
+
+    def "text and PDF stop on physical byte exhaustion and log one complexity refusal"() {
+        given:
+        byte[] bytes = validFile(format)
+        Path file = Files.write(directory.resolve('private-inspection-sample'), bytes)
+        def budget = new FileInspectionBudgetBuilder().build()
+        budget.prepareFile(bytes.length)
+        budget.consumePhysicalBytes(budget.remainingPhysicalBytes())
+        def logs = RefusalLog.capture()
+
+        when:
+        def result = FileContentInspection.inspect(exactDetector(format), file, budget)
+
+        then:
+        verifyAll {
+            result == FileInspectionResult.TOO_COMPLEX
+            budget.remainingPhysicalBytes() == 0
+            budget.remainingExpandedBytes() == budget.maximumExpandedBytes()
+            Files.readAllBytes(file) == bytes
+            logs.refusals() == ['FINE File inspection refused: rule=complexity stage=path']
+            logs.omits('private-inspection-sample')
+        }
+
+        cleanup:
+        logs?.close()
+
+        where:
+        format << [ExactFormat.TEXT, ExactFormat.PDF]
     }
 
     def "common inspection entry preserves a genuine filesystem failure"() {
@@ -135,7 +177,7 @@ class FileContentInspectionIntegrationSpec extends Specification {
             case ExactFormat.PNG -> image('png')
             case ExactFormat.JPEG -> image('jpeg')
             case ExactFormat.PDF -> PdfFixtures.document()
-            case ExactFormat.TEXT -> 'Sample notes\nSample count: 8\n'.getBytes(StandardCharsets.UTF_8)
+            case ExactFormat.TEXT -> 'Team minutes\nAction items: 8\n'.getBytes(StandardCharsets.UTF_8)
             case ExactFormat.JSON -> '{"name":"Sample","count":8}'.getBytes(StandardCharsets.UTF_8)
             case ExactFormat.WORD -> OfficeFileFixtures.zip(OfficeFileFixtures.parts(OfficeFileFixtures.Format.WORD))
             case ExactFormat.SPREADSHEET -> OfficeFileFixtures.zip(OfficeFileFixtures.parts(OfficeFileFixtures.Format.SPREADSHEET))
@@ -186,13 +228,16 @@ class FileContentInspectionIntegrationSpec extends Specification {
     private enum DetectorKind { PDF, PNG, JPEG, TEXT, JSON }
 
     private enum Exhaustion {
-        EXPANDED_BYTES(FileInspectionResult.EXPANDED_TOO_LARGE),
-        MEMBERS(FileInspectionResult.TOO_MANY_MEMBERS),
-        COMPLEXITY(FileInspectionResult.TOO_COMPLEX)
+        EXPANDED_BYTES(FileInspectionResult.EXPANDED_TOO_LARGE, 'expanded-bytes'),
+        MEMBERS(FileInspectionResult.TOO_MANY_MEMBERS, 'members'),
+        COMPLEXITY(FileInspectionResult.TOO_COMPLEX, 'complexity')
 
         final FileInspectionResult expected
 
-        Exhaustion(FileInspectionResult expected) {
+        final String rule
+
+        Exhaustion(FileInspectionResult expected, String rule) {
+            this.rule = rule
             this.expected = expected
         }
     }

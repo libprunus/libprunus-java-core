@@ -1,5 +1,7 @@
 package org.libprunus.core.log.runtime
 
+import static org.libprunus.core.log.runtime.fixture.BudgetContextBuilder.contextWithBudget
+
 import java.util.ConcurrentModificationException
 import java.util.NoSuchElementException
 import java.util.RandomAccess
@@ -18,25 +20,12 @@ class CollectionRendererSpec extends Specification {
         builder.toString()
     }
 
-    private static StringBuilderWithContext contextOf(
-            StringBuilder builder,
-            int objectStartLength,
-            int maxObjectLength) {
-        def context = new StringBuilderWithContext(builder)
-        int absLimit = maxObjectLength < 0 ? Integer.MAX_VALUE : objectStartLength + maxObjectLength
-        context.setMaxMessageLength(absLimit)
-        context
-    }
-
     private static AbstractList<String> listWithIteratorYieldingThenThrowing(
             Throwable error, int totalSize, String element = "item") {
         CollectionRendererFixtures.listWithIteratorYieldingThenThrowing(error, totalSize, element)
     }
 
-    /**
-     * Named subclass used to lock the renderer's {@code instanceof List<?> list && list instanceof RandomAccess}
-     * route — exercises the RandomAccess branch with a non-ArrayList List that explicitly implements RandomAccess.
-     */
+    /** A non-ArrayList List implementing RandomAccess, to lock the random-access route. */
     static class TrackingRandomAccessList extends AbstractList<String> implements RandomAccess {
         List<String> elements
         int getCount = 0
@@ -58,10 +47,7 @@ class CollectionRendererSpec extends Specification {
         }
     }
 
-    /**
-     * Named subclass used to lock the renderer's two-predicate route — a RandomAccess Collection that
-     * is NOT a List, so the iterator branch must still be taken because the route requires both predicates.
-     */
+    /** A RandomAccess Collection that is not a List; it must still take the iterator route. */
     static class TrackingRandomAccessNonListCollection extends AbstractCollection<String> implements RandomAccess {
         List<String> elements
         boolean iteratorUsed = false
@@ -91,8 +77,6 @@ class CollectionRendererSpec extends Specification {
             }
         }
     }
-
-    // === Section A: Happy-Path Orchestration ===
 
     def "render early-returns when context is already truncated and does not invoke isEmpty or iterator on the collection"() {
         given: "an unlimited-budget context that is latched truncated by markRenderTruncation before render is invoked"
@@ -124,11 +108,11 @@ class CollectionRendererSpec extends Specification {
         then: "no exception propagates from the early-return path"
         noExceptionThrown()
 
-        and: "the renderer never reached the try block — neither isEmpty() nor iterator() was probed"
+        and: "the renderer never reached the try block - neither isEmpty() nor iterator() was probed"
         !isEmptyCalled
         !iteratorCalled
 
-        and: "the builder content is exactly the post-truncation-latch snapshot — no '[' was committed, no element was written"
+        and: "the builder content is exactly the post-truncation-latch snapshot - no '[' was committed, no element was written"
         builder.toString() == snapshotAfterTruncationLatch
         !builder.toString().endsWith("[")
     }
@@ -166,7 +150,7 @@ class CollectionRendererSpec extends Specification {
         }
 
         when: "the empty collection is rendered"
-        CollectionRenderer.INSTANCE.render(contextOf(builder, 0, -1), emptyCol)
+        CollectionRenderer.INSTANCE.render(contextWithBudget(builder, -1), emptyCol)
 
         then: "output is the empty bracket pair and the iterator was never allocated"
         builder.toString() == "[]"
@@ -187,20 +171,20 @@ class CollectionRendererSpec extends Specification {
         builder.setLength(0)
         CollectionRenderer.INSTANCE.render(context, [["a"]])
 
-        then: "the second render produces the fully bracketed nested output — proving the empty render's finally decremented the depth so the inner element render still had one free slot"
+        then: "the second render produces the fully bracketed nested output - proving the empty render's finally decremented the depth so the inner element render still had one free slot"
         builder.toString() == "[[a]]"
 
-        and: "no MAX_DEPTH marker appears — proving the depth counter did not silently retain the first render's increment"
+        and: "no MAX_DEPTH marker appears - proving the depth counter did not silently retain the first render's increment"
         !builder.toString().contains("MAX_DEPTH")
 
-        and: "the context is not in a truncated state — proving the empty render's clean exit left no audit-marker residue"
+        and: "the context is not in a truncated state - proving the empty render's clean exit left no audit-marker residue"
         !context.isTruncated()
     }
 
     def "render produces canonical bracketed output across RandomAccess and iterator paths over empty, multi-element, and null-containing collections"() {
         given:
         def builder = new StringBuilder()
-        def context = contextOf(builder, 0, -1)
+        def context = contextWithBudget(builder, -1)
 
         when:
         CollectionRenderer.INSTANCE.render(context, collection)
@@ -227,7 +211,7 @@ class CollectionRendererSpec extends Specification {
         def builder = new StringBuilder(256)
 
         when:
-        CollectionRenderer.INSTANCE.render(contextOf(builder, 0, -1), [shared, shared])
+        CollectionRenderer.INSTANCE.render(contextWithBudget(builder, -1), [shared, shared])
 
         then: "both sibling references render independently in full; the renderer does not treat the second reference as a cycle"
         builder.toString() == "[[1, 2], [1, 2]]"
@@ -236,7 +220,7 @@ class CollectionRendererSpec extends Specification {
     def "render produces hierarchical bracket output for nested collections"() {
         given:
         def builder = new StringBuilder()
-        def context = contextOf(builder, 0, -1)
+        def context = contextWithBudget(builder, -1)
 
         when:
         CollectionRenderer.INSTANCE.render(context, [["X", "Y"]])
@@ -252,12 +236,12 @@ class CollectionRendererSpec extends Specification {
         def builder = new StringBuilder()
 
         when:
-        CollectionRenderer.INSTANCE.render(contextOf(builder, 0, -1), tracker)
+        CollectionRenderer.INSTANCE.render(contextWithBudget(builder, -1), tracker)
 
-        then: "get(int) was used for every element — proving the RandomAccess branch was taken"
+        then: "get(int) was used for every element - proving the RandomAccess branch was taken"
         tracker.getCount == 2
 
-        and: "iterator() was never called — proving the route did not silently fall back to the iterator branch"
+        and: "iterator() was never called - proving the route did not silently fall back to the iterator branch"
         !tracker.iteratorUsed
 
         and: "the output is the canonical bracketed form"
@@ -270,12 +254,12 @@ class CollectionRendererSpec extends Specification {
         def builder = new StringBuilder()
 
         when:
-        CollectionRenderer.INSTANCE.render(contextOf(builder, 0, -1), tracker)
+        CollectionRenderer.INSTANCE.render(contextWithBudget(builder, -1), tracker)
 
-        then: "the iterator path produced the canonical bracketed output — proving the route's `instanceof List<?>` predicate is enforced even when RandomAccess is present"
+        then: "the iterator path produced the canonical bracketed output - proving the route's `instanceof List<?>` predicate is enforced even when RandomAccess is present"
         builder.toString() == "[a]"
 
-        and: "iterator() was called — positive evidence that the route reached the iterator branch"
+        and: "iterator() was called - positive evidence that the route reached the iterator branch"
         tracker.iteratorUsed
     }
 
@@ -284,7 +268,7 @@ class CollectionRendererSpec extends Specification {
         def builder = new StringBuilder(prefix)
 
         when:
-        CollectionRenderer.INSTANCE.render(contextOf(builder, builder.length(), -1), collection)
+        CollectionRenderer.INSTANCE.render(contextWithBudget(builder, -1), collection)
 
         then:
         builder.toString() == expected
@@ -299,7 +283,7 @@ class CollectionRendererSpec extends Specification {
 
     def "render respects maxObjectLength budget covering openArray-blocked, element-blocked, separator-blocked, and separator-committed-but-element-rejected paths"() {
         when:
-        def result = render { b -> CollectionRenderer.INSTANCE.render(contextOf(b, 0, budget), [1, 2, 3]) }
+        def result = render { b -> CollectionRenderer.INSTANCE.render(contextWithBudget(b, budget), [1, 2, 3]) }
 
         then:
         result == expected
@@ -321,7 +305,7 @@ class CollectionRendererSpec extends Specification {
         def linkedList = new LinkedList<>([1, 2, 3])
 
         when:
-        def result = render { b -> CollectionRenderer.INSTANCE.render(contextOf(b, 0, budget), linkedList) }
+        def result = render { b -> CollectionRenderer.INSTANCE.render(contextWithBudget(b, budget), linkedList) }
 
         then:
         result == expected
@@ -353,7 +337,7 @@ class CollectionRendererSpec extends Specification {
         }
 
         when: "the unbounded collection is rendered with a tight budget of 10"
-        def result = render { b -> CollectionRenderer.INSTANCE.render(contextOf(b, 0, 10), infiniteSet) }
+        def result = render { b -> CollectionRenderer.INSTANCE.render(contextWithBudget(b, 10), infiniteSet) }
 
         then: "absoluteCap prevents runaway iteration and emits the truncation marker"
         result == "[x, x, ..."
@@ -361,7 +345,7 @@ class CollectionRendererSpec extends Specification {
 
     def "render halts iteration and leaves subsequent elements unrendered when appendObjectTo exhausts budget for a middle element"() {
         when:
-        def result = render { b -> CollectionRenderer.INSTANCE.render(contextOf(b, 0, 9), ["first", "second", "third"]) }
+        def result = render { b -> CollectionRenderer.INSTANCE.render(contextWithBudget(b, 9), ["first", "second", "third"]) }
 
         then:
         result == "[first..."
@@ -373,7 +357,7 @@ class CollectionRendererSpec extends Specification {
         def builder = new StringBuilder("outer")
 
         when:
-        CollectionRenderer.INSTANCE.render(contextOf(builder, 5, 4), ["A", "B"])
+        CollectionRenderer.INSTANCE.render(contextWithBudget(builder, 5 + 4), ["A", "B"])
 
         then:
         builder.toString() == "outer[..."
@@ -385,7 +369,7 @@ class CollectionRendererSpec extends Specification {
         def builder = new StringBuilder("prefix")
 
         when:
-        CollectionRenderer.INSTANCE.render(contextOf(builder, 0, 0), ["A", "B"])
+        CollectionRenderer.INSTANCE.render(contextWithBudget(builder, 0), ["A", "B"])
 
         then:
         builder.toString() == ""
@@ -393,7 +377,7 @@ class CollectionRendererSpec extends Specification {
 
     def "render rewinds emitted elements and emits truncation marker when closing bracket cannot fit within budget"() {
         when:
-        def rendered = render { b -> CollectionRenderer.INSTANCE.render(contextOf(b, 0, 5), ["A", "B"]) }
+        def rendered = render { b -> CollectionRenderer.INSTANCE.render(contextWithBudget(b, 5), ["A", "B"]) }
 
         then:
         rendered == "[A..."
@@ -402,7 +386,7 @@ class CollectionRendererSpec extends Specification {
     def "render emits closing bracket for empty collection only when budget accommodates it and rewinds via truncation marker otherwise"() {
         given:
         def builder = new StringBuilder()
-        def context = contextOf(builder, 0, budget)
+        def context = contextWithBudget(builder, budget)
 
         when:
         CollectionRenderer.INSTANCE.render(context, Collections.emptyList())
@@ -438,7 +422,7 @@ class CollectionRendererSpec extends Specification {
         }
 
         when: "the concurrently shrinking list is rendered"
-        def result = render { b -> CollectionRenderer.INSTANCE.render(contextOf(b, 0, -1), shrinkingList) }
+        def result = render { b -> CollectionRenderer.INSTANCE.render(contextWithBudget(b, -1), shrinkingList) }
 
         then: "partial content is retained and the CME marker is appended"
         result == "[first, ...[CME]"
@@ -458,7 +442,7 @@ class CollectionRendererSpec extends Specification {
         }
 
         when: "the broken list is rendered"
-        def result = render { b -> CollectionRenderer.INSTANCE.render(contextOf(b, 0, -1), brokenList) }
+        def result = render { b -> CollectionRenderer.INSTANCE.render(contextWithBudget(b, -1), brokenList) }
 
         then: "partial content is rolled back and only the CME marker remains inside the brackets"
         result == "[...[CME]"
@@ -466,7 +450,7 @@ class CollectionRendererSpec extends Specification {
 
     def "render treats ConcurrentModificationException thrown directly by RandomAccess get as CME marker"() {
         given: "a RandomAccess list whose get throws CME (not IOOBE) after the first call"
-        def cmeList = new java.util.AbstractList<Object>() {
+        def concurrentModificationList = new java.util.AbstractList<Object>() {
             @Override
             Object get(int index) {
                 if (index == 0) return 42
@@ -477,7 +461,7 @@ class CollectionRendererSpec extends Specification {
         }
 
         when:
-        def result = render { b -> CollectionRenderer.INSTANCE.render(contextOf(b, 0, -1), cmeList) }
+        def result = render { b -> CollectionRenderer.INSTANCE.render(contextWithBudget(b, -1), concurrentModificationList) }
 
         then:
         noExceptionThrown()
@@ -486,10 +470,10 @@ class CollectionRendererSpec extends Specification {
 
     def "render treats ConcurrentModificationException from iterator as CME marker"() {
         given:
-        def cmeList = listWithIteratorYieldingThenThrowing(new ConcurrentModificationException(), 3)
+        def concurrentModificationList = listWithIteratorYieldingThenThrowing(new ConcurrentModificationException(), 3)
 
         when:
-        def result = render { b -> CollectionRenderer.INSTANCE.render(contextOf(b, 0, -1), cmeList) }
+        def result = render { b -> CollectionRenderer.INSTANCE.render(contextWithBudget(b, -1), concurrentModificationList) }
 
         then:
         result == "[item, ...[CME]"
@@ -497,10 +481,10 @@ class CollectionRendererSpec extends Specification {
 
     def "render CME marker overwrites partial content when remaining budget is less than marker length"() {
         given:
-        def cmeList = listWithIteratorYieldingThenThrowing(new ConcurrentModificationException(), 2, "abcdefghij")
+        def concurrentModificationList = listWithIteratorYieldingThenThrowing(new ConcurrentModificationException(), 2, "abcdefghij")
 
         when:
-        def result = render { b -> CollectionRenderer.INSTANCE.render(contextOf(b, 0, 20), cmeList) }
+        def result = render { b -> CollectionRenderer.INSTANCE.render(contextWithBudget(b, 20), concurrentModificationList) }
 
         then:
         result == "[abcdefghij,...[CME]"
@@ -508,10 +492,10 @@ class CollectionRendererSpec extends Specification {
 
     def "render CME marker uses marker prefix when object budget is smaller than marker length"() {
         given:
-        def cmeCollection = collectionWithIteratorAlwaysThrowing(new ConcurrentModificationException())
+        def concurrentModificationCollection = collectionWithIteratorAlwaysThrowing(new ConcurrentModificationException())
 
         when:
-        def result = render { b -> CollectionRenderer.INSTANCE.render(contextOf(b, 0, budget), cmeCollection) }
+        def result = render { b -> CollectionRenderer.INSTANCE.render(contextWithBudget(b, budget), concurrentModificationCollection) }
 
         then:
         result == expected
@@ -528,15 +512,15 @@ class CollectionRendererSpec extends Specification {
 
     def "render does not append the closing bracket after the CME marker on any CME path"() {
         when:
-        def result = render { b -> CollectionRenderer.INSTANCE.render(contextOf(b, 0, -1), collectionFactory()) }
+        def result = render { b -> CollectionRenderer.INSTANCE.render(contextWithBudget(b, -1), collectionFactory()) }
 
         then: "the output terminates with the CME marker"
         result.endsWith("[CME]")
 
-        and: "no trailing ']' was appended after the CME marker — the catch block returned before the post-finally append(']') would run"
+        and: "no trailing ']' was appended after the CME marker - the catch block returned before the post-finally append(']') would run"
         !result.endsWith("]]")
 
-        where: "three CME trigger sources cover RandomAccess get IOOBE, RandomAccess get CME, and iterator next CME — isEmpty-CME is covered by CollectionRendererAlgorithmSpec under the unified colFactory table"
+        where: "three CME trigger sources cover RandomAccess get IOOBE, RandomAccess get CME, and iterator next CME"
         collectionFactory << [
             {
                 new ArrayList<String>() {
@@ -566,7 +550,7 @@ class CollectionRendererSpec extends Specification {
         def throwingList = listWithIteratorYieldingThenThrowing(exceptionToThrow, 3)
 
         when:
-        def result = render { b -> CollectionRenderer.INSTANCE.render(contextOf(b, 0, -1), throwingList) }
+        def result = render { b -> CollectionRenderer.INSTANCE.render(contextWithBudget(b, -1), throwingList) }
 
         then:
         result == "[item, ...[$expectedMarker]"
@@ -580,12 +564,12 @@ class CollectionRendererSpec extends Specification {
 
     def "render does not append the closing bracket after the throwable fallback marker for any non-CME exception"() {
         when:
-        def result = render { b -> CollectionRenderer.INSTANCE.render(contextOf(b, 0, -1), listWithIteratorYieldingThenThrowing(throwable, 3)) }
+        def result = render { b -> CollectionRenderer.INSTANCE.render(contextWithBudget(b, -1), listWithIteratorYieldingThenThrowing(throwable, 3)) }
 
         then: "the output terminates with the fallback marker (RuntimeException FQCN, NoSuchElementException FQCN, or [SOE])"
         result.endsWith(expectedEnding)
 
-        and: "no trailing ']' was appended after the marker — the catch block returned before the post-finally append(']') would run"
+        and: "no trailing ']' was appended after the marker - the catch block returned before the post-finally append(']') would run"
         !result.endsWith("]]")
 
         where: "non-CME exception types route through the Throwable fallback marker"
@@ -600,7 +584,7 @@ class CollectionRendererSpec extends Specification {
         def throwingCollection = collectionWithIteratorAlwaysThrowing(new RuntimeException("boom"))
 
         when:
-        def result = render { b -> CollectionRenderer.INSTANCE.render(contextOf(b, 0, -1), throwingCollection) }
+        def result = render { b -> CollectionRenderer.INSTANCE.render(contextWithBudget(b, -1), throwingCollection) }
 
         then:
         result == "[...[java.lang.RuntimeException]"
@@ -613,12 +597,12 @@ class CollectionRendererSpec extends Specification {
         def throwingList = listWithIteratorYieldingThenThrowing(anonymous, 3)
 
         when:
-        def result = render { b -> CollectionRenderer.INSTANCE.render(contextOf(b, 0, -1), throwingList) }
+        def result = render { b -> CollectionRenderer.INSTANCE.render(contextWithBudget(b, -1), throwingList) }
 
         then: "the fallback marker uses the FQCN of the anonymous class (appendThrowableFallback calls getClass().getName(), so the marker carries the enclosing-class\$N form)"
         result == "[item, ...[${anonymousFqcn}]"
 
-        and: "the marker is not the simple name nor the enclosing class — guards against a refactor switching to getSimpleName() which would yield an empty string for anonymous subclasses"
+        and: "the marker is not the simple name nor the enclosing class - guards against a refactor switching to getSimpleName() which would yield an empty string for anonymous subclasses"
         anonymousFqcn.startsWith(CollectionRendererSpec.name + '$')
         !result.endsWith("[]")
         !result.endsWith("[RuntimeException]")
@@ -632,9 +616,9 @@ class CollectionRendererSpec extends Specification {
         def builder = new StringBuilder()
 
         when:
-        CollectionRenderer.INSTANCE.render(contextOf(builder, 0, -1), value)
+        CollectionRenderer.INSTANCE.render(contextWithBudget(builder, -1), value)
 
-        then: "no exception escapes — the cast inside the try block is routed through the catch (Throwable) bucket"
+        then: "no exception escapes - the cast inside the try block is routed through the catch (Throwable) bucket"
         noExceptionThrown()
 
         and: "the fallback marker carries the CCE FQCN written by appendThrowableFallback, and the trailing ']' was skipped by the catch's return"
@@ -652,7 +636,7 @@ class CollectionRendererSpec extends Specification {
         def throwingList = listWithIteratorYieldingThenThrowing(fatalError, 3)
 
         when:
-        render { b -> CollectionRenderer.INSTANCE.render(contextOf(b, 0, -1), throwingList) }
+        render { b -> CollectionRenderer.INSTANCE.render(contextWithBudget(b, -1), throwingList) }
 
         then:
         def ex = thrown(Error)
@@ -668,7 +652,7 @@ class CollectionRendererSpec extends Specification {
     def "render does not append the closing bracket and leaves the builder snapshot intact when a fatal Error is rethrown after partial element output"() {
         given: "a context with unlimited budget and a list whose iterator yields 'item' once and then throws OOM"
         def builder = new StringBuilder()
-        def ctx = contextOf(builder, 0, -1)
+        def ctx = contextWithBudget(builder, -1)
         def fatal = new OutOfMemoryError("oom")
         def list = listWithIteratorYieldingThenThrowing(fatal, 3)
 
@@ -679,14 +663,14 @@ class CollectionRendererSpec extends Specification {
         def ex = thrown(Error)
         ex.is(fatal)
 
-        and: "the builder retains only the partial render state observed up to the rethrow point — the opening bracket, the first element, the separator written before next() threw — but no closing ']' and no fallback marker on the rethrow path"
+        and: "the builder retains only the partial render state observed up to the rethrow point - the opening bracket, the first element, the separator written before next() threw - but no closing ']' and no fallback marker on the rethrow path"
         builder.toString() == "[item, "
     }
 
     def "render lets exitRenderDepth run via finally when a fatal Error is rethrown so the context can be reused for a subsequent render"() {
         given: "a context with unlimited budget that will first see a fatal Error rethrown, then be reused for a clean render"
         def builder = new StringBuilder()
-        def ctx = contextOf(builder, 0, -1)
+        def ctx = contextWithBudget(builder, -1)
         def list = listWithIteratorYieldingThenThrowing(new OutOfMemoryError("oom"), 3)
 
         when: "the first render throws the fatal Error which we swallow at the test boundary"
@@ -699,27 +683,27 @@ class CollectionRendererSpec extends Specification {
         builder.setLength(0)
         CollectionRenderer.INSTANCE.render(ctx, ["recovered"])
 
-        then: "the second render produces a fully bracketed output — proving exitRenderDepth ran via finally on the rethrow path and left the depth counter balanced"
+        then: "the second render produces a fully bracketed output - proving exitRenderDepth ran via finally on the rethrow path and left the depth counter balanced"
         builder.toString() == "[recovered]"
     }
 
     def "render leaves the context reusable after an absorbed CME once the context is explicitly reset so that a subsequent render of an unrelated collection is unaffected"() {
         given: "a context with unlimited budget that will first see a CME absorbed, then be explicitly reset and reused for a clean render"
         def builder = new StringBuilder()
-        def ctx = contextOf(builder, 0, -1)
-        def cmeList = listWithIteratorYieldingThenThrowing(new ConcurrentModificationException(), 3)
+        def ctx = contextWithBudget(builder, -1)
+        def concurrentModificationList = listWithIteratorYieldingThenThrowing(new ConcurrentModificationException(), 3)
 
         when: "the first render absorbs the CME and returns"
-        CollectionRenderer.INSTANCE.render(ctx, cmeList)
+        CollectionRenderer.INSTANCE.render(ctx, concurrentModificationList)
 
-        then: "the CME absorption did append the audit marker and latched the truncated state — that is the documented effect of forceAppendAuditMarker"
+        then: "the CME absorption did append the audit marker and latched the truncated state - that is the documented effect of forceAppendAuditMarker"
         ctx.isTruncated()
 
         when: "the context is explicitly reset (the only documented way to clear truncated/auditMarkerAppended) and reused for a clean render"
         ctx.reset(Integer.MAX_VALUE)
         CollectionRenderer.INSTANCE.render(ctx, ["ok"])
 
-        then: "the second render produces a fully bracketed output — proving the CME absorption did not leave residual depth state that survives reset"
+        then: "the second render produces a fully bracketed output - proving the CME absorption did not leave residual depth state that survives reset"
         builder.toString() == "[ok]"
 
         and: "the context is no longer in a truncated state after reset and a successful render"
@@ -731,25 +715,25 @@ class CollectionRendererSpec extends Specification {
         def self = []
         self.add(self)
         def builder = new StringBuilder()
-        def ctx = contextOf(builder, 0, -1)
+        def ctx = contextWithBudget(builder, -1)
 
         when:
         CollectionRenderer.INSTANCE.render(ctx, self)
 
-        then: "no StackOverflowError leaked out — the MAX_RENDER_DEPTH guard cut the recursion"
+        then: "no StackOverflowError leaked out - the MAX_RENDER_DEPTH guard cut the recursion"
         noExceptionThrown()
 
-        and: "the output contains the MAX_DEPTH marker — proving the depth guard fired"
+        and: "the output contains the MAX_DEPTH marker - proving the depth guard fired"
         builder.toString().contains("MAX_DEPTH")
 
-        and: "the context flagged itself truncated — proving the depth marker came from forceAppendAuditMarker, not from a successful render"
+        and: "the context flagged itself truncated - proving the depth marker came from forceAppendAuditMarker, not from a successful render"
         ctx.isTruncated()
     }
 
     def "render emits [...[SOE] without rethrow regardless of whether StackOverflowError surfaces from iterator.next() or iterator.hasNext()"() {
         given:
         def builder = new StringBuilder()
-        def context = contextOf(builder, 0, -1)
+        def context = contextWithBudget(builder, -1)
         def throwingCollection = collectionFactory()
 
         when:
@@ -759,7 +743,7 @@ class CollectionRendererSpec extends Specification {
         noExceptionThrown()
         builder.toString() == "[...[SOE]"
 
-        where: "either entry point of the iterator contract may raise SOE — both must route through handleRenderError to the canonical marker"
+        where: "either entry point of the iterator contract may raise SOE - both must route through handleRenderError to the canonical marker"
         throwingPoint || collectionFactory
         "next"        || { collectionWithIteratorAlwaysThrowing(new StackOverflowError("deep recursion")) }
         "hasNext"     || {
@@ -782,24 +766,23 @@ class CollectionRendererSpec extends Specification {
     def "render with non-Collection value lets the in-try ClassCastException flow through handleRenderError while finally restores renderDepth so the context is reusable"() {
         given: "a context whose depth counter we snapshot before invoking the renderer with a non-Collection value"
         def builder = new StringBuilder()
-        def ctx = contextOf(builder, 0, -1)
+        def ctx = contextWithBudget(builder, -1)
         def initialDepth = ctx.@renderDepth
 
         when: "the renderer is invoked with a value that fails the (Collection<?>) cast"
         CollectionRenderer.INSTANCE.render(ctx, "I am not a Collection")
 
-        then: "no exception escapes — the catch (Throwable) bucket absorbed the CCE via handleRenderError"
+        then: "no exception escapes - the catch (Throwable) bucket absorbed the CCE via handleRenderError"
         noExceptionThrown()
 
-        and: "renderDepth has been restored to its pre-call value — the finally block ran and exitRenderDepth balanced the prior enterRenderDepth"
+        and: "renderDepth has been restored to its pre-call value - the finally block ran and exitRenderDepth balanced the prior enterRenderDepth"
         ctx.@renderDepth == initialDepth
 
-        and: "the context is reusable for a subsequent clean render — proving no residual depth leak (the production bug this case guards)"
+        and: "the context is reusable for a subsequent clean render - proving the depth counter is balanced after the failed render"
         ctx.reset(Integer.MAX_VALUE)
         builder.setLength(0)
         CollectionRenderer.INSTANCE.render(ctx, ["recovered"])
         builder.toString() == "[recovered]"
         ctx.@renderDepth == initialDepth
     }
-
 }

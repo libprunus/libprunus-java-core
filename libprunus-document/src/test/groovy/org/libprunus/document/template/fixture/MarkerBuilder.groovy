@@ -1,6 +1,6 @@
 package org.libprunus.document.template.fixture
 
-import org.libprunus.document.template.TemplateSegment
+import org.libprunus.document.template.syntax.TemplateSegment
 
 class MarkerBuilder {
     private TemplateSegment.Kind kind = TemplateSegment.Kind.TEXT

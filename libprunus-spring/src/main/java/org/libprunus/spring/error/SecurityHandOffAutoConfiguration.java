@@ -20,6 +20,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
         value = {AccessDeniedException.class, ResponseEntityExceptionHandler.class},
         name = "org.springframework.security.web.access.ExceptionTranslationFilter")
 public class SecurityHandOffAutoConfiguration {
+    public SecurityHandOffAutoConfiguration() {}
 
     @Bean
     @ConditionalOnMissingBean

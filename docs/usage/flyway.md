@@ -21,16 +21,18 @@ dependencies {
 
 ## The one property
 
-`prunus.flyway.command` (`PRUNUS_FLYWAY_COMMAND`), required, bound leniently — `migrate` and
+The standalone migration application and the Flyway module share the `prunus.flyway` prefix.
+
+`prunus.flyway.command` (`PRUNUS_FLYWAY_COMMAND`), required, bound leniently: `migrate` and
 `MIGRATE` name the same command.
 
 | Command | Effect |
 | --- | --- |
 | `migrate` | Applies pending scripts. |
 | `validate` | Compares applied scripts with the classpath; changes nothing. |
-| `info` | Logs version, state and description per migration; changes nothing, and in particular applies nothing — the application then serves an unmigrated schema. |
+| `info` | Logs version, state and description per migration; changes nothing, and in particular applies nothing; the application then serves an unmigrated schema. |
 | `repair` | Rewrites schema history: drops failed entries, realigns the checksums of applied scripts, and **marks every applied migration absent from the current `locations` as deleted**. Give it the same `locations` as `migrate`, or it erases history for the scripts it cannot see. |
-| `baseline` | Marks an existing schema as the starting point, at `spring.flyway.baseline-version` — Boot defaults it to `1`, which excludes `V1` from ever running. Set it deliberately. |
+| `baseline` | Marks an existing schema as the starting point, at `spring.flyway.baseline-version`; Boot defaults it to `1`, which excludes `V1` from ever running. Set it deliberately. |
 
 `clean` is absent on purpose: it drops every object in the configured schemas.
 
@@ -39,7 +41,7 @@ dependencies {
 | Situation | Result |
 | --- | --- |
 | `prunus.flyway.command` unset, empty or unknown | Startup fails. |
-| Nothing would run the migration — no datasource, no `spring-jdbc`, or an application `Flyway` bean that suppresses Boot's `FlywayMigrationInitializer` | Startup fails, instead of exiting 0 having done nothing. |
+| Nothing would run the migration: no datasource, no `spring-jdbc`, or an application `Flyway` bean that suppresses Boot's `FlywayMigrationInitializer` | Startup fails, instead of exiting 0 having done nothing. |
 | The application defines its own `FlywayMigrationStrategy` | The command bean backs off and requires no property. The guard still applies. |
 | `spring.flyway.enabled=false` | Nothing runs, nothing fails. |
 | Migration error | Exception propagates; startup fails. |
@@ -57,8 +59,8 @@ spring.autoconfigure.exclude=org.libprunus.flyway.FlywayMigrationGuardAutoConfig
 ## Environment-scoped migrations
 
 Scripts only some environments run are a `locations` matter, not a `prunus.flyway.*` one. Add the
-extra directory in that environment's own configuration — a profile-scoped file or
-`SPRING_FLYWAY_LOCATIONS` — restating the whole list, since a list is replaced, never merged:
+extra directory in that environment's own configuration (a profile-scoped file or
+`SPRING_FLYWAY_LOCATIONS`), restating the whole list, since a list is replaced, never merged:
 
 ```yaml
 spring:

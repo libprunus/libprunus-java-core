@@ -3,6 +3,7 @@ package org.libprunus.file.fixture
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.charset.StandardCharsets
+import java.time.LocalDateTime
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -30,6 +31,7 @@ final class OfficeFileFixtures {
     private static final int EXTRA_EXPANDED_SIZE_FIELD = 4
     private static final int EXTRA_LOCAL_OFFSET_FIELD = 20
     private static final long IMPOSSIBLE_MEMBER_COUNT = 4000000000L
+    private static final LocalDateTime ZIP_ENTRY_TIME = LocalDateTime.of(2000, 1, 1, 0, 0)
 
     static Map<String, byte[]> parts(Format format, boolean strict = false) {
         String directory
@@ -69,7 +71,14 @@ final class OfficeFileFixtures {
         new ZipOutputStream(output).withCloseable { zip ->
             zip.setComment(comment)
             parts.each { name, content ->
-                zip.putNextEntry(new ZipEntry(name))
+                def entry = zipEntry(name)
+                if (name.endsWith('/') && content.length == 0) {
+                    entry.method = ZipEntry.STORED
+                    entry.size = 0
+                    entry.compressedSize = 0
+                    entry.crc = 0
+                }
+                zip.putNextEntry(entry)
                 zip.write(content)
                 zip.closeEntry()
             }
@@ -77,11 +86,24 @@ final class OfficeFileFixtures {
         output.toByteArray()
     }
 
+    static ZipEntry zipEntry(String name) {
+        def entry = new ZipEntry(name)
+        entry.setTimeLocal(ZIP_ENTRY_TIME)
+        entry
+    }
+
     static Map<String, byte[]> defaultContentTypeParts(Format format, boolean strict = false) {
         def content = parts(format, strict)
         String types = new String(content['[Content_Types].xml'], StandardCharsets.UTF_8)
         content['[Content_Types].xml'] = utf8(types.replaceFirst('<Override PartName="[^"]+"', '<Default Extension="xml"'))
         content
+    }
+
+    static Map<String, byte[]> withDefaultType(Map<String, byte[]> parts, String extension, String contentType) {
+        String types = new String(parts['[Content_Types].xml'], StandardCharsets.UTF_8)
+        parts['[Content_Types].xml'] = utf8(types.replace('</Types>',
+                "<Default Extension=\"${extension}\" ContentType=\"${contentType}\"/></Types>"))
+        parts
     }
 
     static byte[] zipWithEndRecordComment(Map<String, byte[]> parts, EndRecordComment comment) {
@@ -221,7 +243,7 @@ final class OfficeFileFixtures {
             int comparison = compareNames(metadata, 'EncryptedPackage')
             buffer.putInt(2 * sectorSize + 128 + (comparison < 0 ? 68 : 72), 2)
         }
-        byte[] title = utf8('Sample doc notes')
+        byte[] title = utf8('Quarterly review')
         System.arraycopy(title, 0, bytes, (miniature ? 4 : 3) * sectorSize, title.length)
         bytes
     }

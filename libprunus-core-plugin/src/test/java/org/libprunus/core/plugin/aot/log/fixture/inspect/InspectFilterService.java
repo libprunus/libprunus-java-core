@@ -10,7 +10,6 @@ public class InspectFilterService {
         return "public:" + input;
     }
 
-    @SuppressWarnings("unused")
     private String privateAction(String input) {
         return "private:" + input;
     }

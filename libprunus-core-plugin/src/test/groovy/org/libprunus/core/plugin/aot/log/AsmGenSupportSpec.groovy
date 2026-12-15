@@ -11,9 +11,9 @@ class AsmGenSupportSpec extends Specification {
 
     def "beginPublicFinalClass writes a public final class header with caller-supplied version and supertype"() {
         when:
-        def cw = AsmGenSupport.beginPublicFinalClass(65, "com/example/Foo", "java/lang/Object")
-        cw.visitEnd()
-        def header = readClassHeader(cw.toByteArray())
+        def classWriter = AsmGenSupport.beginPublicFinalClass(65, "com/example/Foo", "java/lang/Object")
+        classWriter.visitEnd()
+        def header = readClassHeader(classWriter.toByteArray())
 
         then:
         header.version == 65
@@ -25,10 +25,10 @@ class AsmGenSupportSpec extends Specification {
 
     def "emitDefaultCtor writes <init>()V invoking supertype constructor with caller-supplied access modifier"() {
         given:
-        def cw = AsmGenSupport.beginPublicFinalClass(65, "com/example/Bar", "java/lang/Object")
-        AsmGenSupport.emitDefaultCtor(cw, "java/lang/Object", access)
-        cw.visitEnd()
-        def ctor = readCtor(cw.toByteArray())
+        def classWriter = AsmGenSupport.beginPublicFinalClass(65, "com/example/Bar", "java/lang/Object")
+        AsmGenSupport.emitDefaultCtor(classWriter, "java/lang/Object", access)
+        classWriter.visitEnd()
+        def ctor = readCtor(classWriter.toByteArray())
 
         expect:
         ctor.found
@@ -48,14 +48,14 @@ class AsmGenSupportSpec extends Specification {
     def "pushInt selects the smallest viable opcode tier across the four tier representatives"() {
         given:
         def events = []
-        def mv = new MethodVisitor(Opcodes.ASM9) {
+        def methodVisitor = new MethodVisitor(Opcodes.ASM9) {
             void visitInsn(int op) { events << [kind: 'insn', op: op] }
             void visitIntInsn(int op, int operand) { events << [kind: 'intInsn', op: op, operand: operand] }
             void visitLdcInsn(Object cst) { events << [kind: 'ldc', value: cst] }
         }
 
         when:
-        AsmGenSupport.pushInt(mv, value)
+        AsmGenSupport.pushInt(methodVisitor, value)
 
         then:
         events == [expectedEvent]
@@ -93,16 +93,16 @@ class AsmGenSupportSpec extends Specification {
                 result.descriptor = descriptor
                 return new MethodVisitor(Opcodes.ASM9) {
                     void visitVarInsn(int op, int index) { result.ops << [kind: 'var', op: op, index: index] }
-                    void visitMethodInsn(int op, String owner, String n, String d, boolean itf) {
-                        result.ops << [kind: 'method', op: op, owner: owner, name: n, desc: d]
+                    void visitMethodInsn(int op, String owner, String calledName, String calledDescriptor, boolean itf) {
+                        result.ops << [kind: 'method', op: op, owner: owner, name: calledName, desc: calledDescriptor]
                     }
                     void visitInsn(int op) { result.ops << [kind: 'insn', op: op] }
-                    void visitFieldInsn(int op, String owner, String n, String d) { result.unexpected << [kind: 'field', op: op] }
+                    void visitFieldInsn(int op, String owner, String fieldName, String fieldDescriptor) { result.unexpected << [kind: 'field', op: op] }
                     void visitTypeInsn(int op, String type) { result.unexpected << [kind: 'type', op: op] }
                     void visitIntInsn(int op, int operand) { result.unexpected << [kind: 'intInsn', op: op] }
                     void visitLdcInsn(Object cst) { result.unexpected << [kind: 'ldc', value: cst] }
                     void visitJumpInsn(int op, Label label) { result.unexpected << [kind: 'jump', op: op] }
-                    void visitInvokeDynamicInsn(String n, String d, Object handle, Object... bsmArgs) { result.unexpected << [kind: 'indy', name: n] }
+                    void visitInvokeDynamicInsn(String calledName, String calledDescriptor, Object handle, Object... bootstrapMethodArguments) { result.unexpected << [kind: 'indy', name: calledName] }
                 }
             }
         }, ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG)

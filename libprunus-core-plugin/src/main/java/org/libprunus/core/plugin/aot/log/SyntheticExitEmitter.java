@@ -15,26 +15,23 @@ final class SyntheticExitEmitter {
     }
 
     static void emit(
-            ClassVisitor cv,
+            ClassVisitor classVisitor,
             String classInternalName,
             AotMethodLoggingTransformer.SyntheticMethodRequest request,
             List<FieldExtractorRef> fieldExtractors) {
         MethodDescription method = request.method();
         AotMethodLoggingTransformer.MethodLogContext context = request.context();
         LogLevel exitLogLevel = context.exitLogLevel();
-        if (exitLogLevel == LogLevel.OFF) {
-            return;
-        }
 
-        String methodName =
-                WeavingInternalNames.SYNTHETIC_EXIT_PREFIX + method.getInternalName() + request.overloadSuffix();
-        MethodExitReturnPlanConsumer.ExitReturnPlan exitReturn =
-                MethodExitReturnPlanConsumer.consume(method, request.methodPlan());
+        String methodName = WeavingInternalNames.syntheticMethodName(
+                WeavingInternalNames.SYNTHETIC_EXIT_PREFIX, method, request.overloadSuffix());
+        MethodExitReturnPlanFactory.ExitReturnPlan exitReturn =
+                MethodExitReturnPlanFactory.plan(method, request.methodPlan());
         String descriptor = SyntheticMethodEmitter.buildSyntheticExitDescriptor(exitReturn.returnType());
 
-        MethodVisitor mv = cv.visitMethod(
+        MethodVisitor methodVisitor = classVisitor.visitMethod(
                 Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC | Opcodes.ACC_SYNTHETIC, methodName, descriptor, null, null);
-        mv.visitCode();
+        methodVisitor.visitCode();
 
         int returnSlotCount = exitReturn.returnType() == Type.VOID_TYPE
                 ? 0
@@ -44,7 +41,7 @@ final class SyntheticExitEmitter {
         int exceptionSlot = contextSlot + 1;
 
         SyntheticMethodSkeleton.emitWithErrorBoundary(
-                mv,
+                methodVisitor,
                 classInternalName,
                 method,
                 exitLogLevel,
@@ -54,45 +51,36 @@ final class SyntheticExitEmitter {
                 fieldExtractors,
                 (m, eSlot, cSlot) -> emitExitBody(m, cSlot, exitReturn.returnType(), exitReturn.masked(), context));
 
-        mv.visitMaxs(0, 0);
-        mv.visitEnd();
+        methodVisitor.visitMaxs(0, 0);
+        methodVisitor.visitEnd();
     }
 
     private static void emitExitBody(
-            MethodVisitor mv,
+            MethodVisitor methodVisitor,
             int contextSlot,
             Type returnType,
             boolean returnMasked,
             AotMethodLoggingTransformer.MethodLogContext context) {
         String exitPrefix = "|< [EXIT] " + context.renderedClassName() + "." + context.renderedMethodName() + "(";
         if (returnType == Type.VOID_TYPE) {
-            emitAcquireWithPrefix(mv, contextSlot, exitPrefix + ")");
+            AsmEmitHelper.emitAcquireWithPrefix(methodVisitor, contextSlot, exitPrefix + ")");
         } else if (returnMasked) {
-            emitAcquireWithPrefix(mv, contextSlot, exitPrefix + "value=" + WeavingInternalNames.MASK_SENTINEL + ")");
+            AsmEmitHelper.emitAcquireWithPrefix(
+                    methodVisitor, contextSlot, exitPrefix + "value=" + WeavingInternalNames.MASK_SENTINEL + ")");
         } else {
-            emitAcquireWithPrefix(mv, contextSlot, exitPrefix + "value=");
+            AsmEmitHelper.emitAcquireWithPrefix(methodVisitor, contextSlot, exitPrefix + "value=");
             int returnValueSlot = 1;
-            emitReturnValue(mv, contextSlot, returnType, returnValueSlot);
-            AsmEmitHelper.appendString(mv, contextSlot, ")");
+            emitReturnValue(methodVisitor, contextSlot, returnType, returnValueSlot);
+            AsmEmitHelper.appendString(methodVisitor, contextSlot, ")");
         }
     }
 
-    private static void emitReturnValue(MethodVisitor mv, int contextSlot, Type returnType, int returnValueSlot) {
+    private static void emitReturnValue(
+            MethodVisitor methodVisitor, int contextSlot, Type returnType, int returnValueSlot) {
         if (returnType.getSort() < Type.ARRAY) {
-            SyntheticValueAppender.appendPrimitive(mv, contextSlot, returnType, returnValueSlot);
+            SyntheticValueAppender.appendPrimitive(methodVisitor, contextSlot, returnType, returnValueSlot);
         } else {
-            SyntheticValueAppender.appendRender(mv, contextSlot, returnValueSlot);
+            SyntheticValueAppender.appendRender(methodVisitor, contextSlot, returnValueSlot);
         }
-    }
-
-    private static void emitAcquireWithPrefix(MethodVisitor mv, int contextSlot, String prefix) {
-        mv.visitLdcInsn(prefix);
-        mv.visitMethodInsn(
-                Opcodes.INVOKESTATIC,
-                WeavingInternalNames.STRING_BUILDER_POOL_INTERNAL_NAME,
-                "acquireWithPrefix",
-                AsmDescriptors.ACQUIRE_WITH_PREFIX_DESCRIPTOR,
-                false);
-        mv.visitVarInsn(Opcodes.ASTORE, contextSlot);
     }
 }

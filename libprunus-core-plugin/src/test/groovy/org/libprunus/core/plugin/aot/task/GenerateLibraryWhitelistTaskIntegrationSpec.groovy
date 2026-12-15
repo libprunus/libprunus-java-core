@@ -4,8 +4,8 @@ import java.util.jar.JarEntry
 import java.util.jar.JarOutputStream
 import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
-import org.libprunus.core.plugin.testutil.IntegrationTestRepo
-import org.libprunus.core.plugin.testutil.SampleDependencyVersions
+import org.libprunus.core.plugin.aot.fixture.IntegrationTestRepo
+import org.libprunus.core.plugin.fixture.SampleDependencyVersions
 import spock.lang.Specification
 import spock.lang.TempDir
 
@@ -45,8 +45,6 @@ class GenerateLibraryWhitelistTaskIntegrationSpec extends Specification {
         libsDir.mkdirs()
         writeJar(new File(libsDir, 'unrelated-dependency.jar'), 'sample/DependencyMarker.class', [1] as byte[])
 
-        String escapedRepo = IntegrationTestRepo.escapedPath()
-
         new File(projectDir, 'settings.gradle').text = """
 rootProject.name = 'whitelist-up-to-date-sample'
 """.stripIndent()
@@ -67,7 +65,7 @@ prunus {
 }
 
 repositories {
-    maven { url '${escapedRepo}'; metadataSources { artifact() } }
+${IntegrationTestRepo.repositoryBlock(4)}
     mavenCentral()
 }
 

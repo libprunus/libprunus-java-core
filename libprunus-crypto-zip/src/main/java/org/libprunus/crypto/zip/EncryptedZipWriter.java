@@ -1,5 +1,8 @@
 package org.libprunus.crypto.zip;
 
+import static org.libprunus.crypto.zip.ZipWriteRefusal.Operation.ADD;
+import static org.libprunus.crypto.zip.ZipWriteRefusal.Operation.OPEN;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -7,8 +10,11 @@ import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.zip.CRC32;
 import java.util.zip.Deflater;
+import org.libprunus.core.annotation.NotApi;
+import org.libprunus.core.text.Utf16;
 import org.libprunus.crypto.SecretText;
 
 /**
@@ -20,6 +26,11 @@ public final class EncryptedZipWriter implements AutoCloseable {
     private static final String CLOSED_MESSAGE = "The zip writer has been closed";
     private static final String ASCII_PASSWORD_MESSAGE = "A ZipCrypto password must be ASCII";
     private static final String EMPTY_PASSWORD_MESSAGE = "A zip password must not be empty";
+    private static final Set<ZipWriterRule> DEFAULT_RULES = Set.of(
+            ZipWriterRule.UNIQUE_ENTRY_NAMES,
+            ZipWriterRule.NO_CONTROL_CHARACTERS,
+            ZipWriterRule.NO_DOT_SEGMENTS,
+            ZipWriterRule.NONEMPTY_PASSWORD);
 
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final int CHUNK_BYTES = 8192;
@@ -33,38 +44,51 @@ public final class EncryptedZipWriter implements AutoCloseable {
     private final ZipRecords sink;
     private final SecretText password;
     private final ZipEncryption encryption;
-    private final EntryNames entryNames = new EntryNames();
+    private final EntryNames entryNames;
     private final List<CentralEntry> entries = new ArrayList<>();
     // The first half receives the content, the second half the deflater's output; the two never overlap.
     private final byte[] buffer = new byte[2 * CHUNK_BYTES];
     private State state = State.OPEN;
 
-    private EncryptedZipWriter(OutputStream target, SecretText password, ZipEncryption encryption) {
+    private EncryptedZipWriter(
+            OutputStream target, SecretText password, ZipEncryption encryption, EntryNames entryNames) {
         this.sink = new ZipRecords(target);
         this.password = password;
         this.encryption = encryption;
+        this.entryNames = entryNames;
     }
 
     public static EncryptedZipWriter open(OutputStream target, SecretText password, ZipEncryption encryption) {
-        requireAcceptable(password.length() > 0, EMPTY_PASSWORD_MESSAGE);
-        switch (encryption) {
-            case AES_256 ->
-                requireAcceptable(
-                        password.reveal(AesEntryEncryption::isWellFormed),
-                        AesEntryEncryption.WELL_FORMED_PASSWORD_MESSAGE);
-            case ZIP_CRYPTO -> requireAcceptable(password.reveal(ZipCryptoEncryption::isAscii), ASCII_PASSWORD_MESSAGE);
-        }
-        return new EncryptedZipWriter(target, password, encryption);
+        return open(target, password, encryption, DEFAULT_RULES);
+    }
+
+    public static EncryptedZipWriter open(
+            OutputStream target, SecretText password, ZipEncryption encryption, Set<ZipWriterRule> rules) {
+        validatePassword(password, encryption, rules);
+        return new EncryptedZipWriter(target, password, encryption, new EntryNames(rules));
     }
 
     /** Reads the content to its end without closing it. */
     public void add(String name, LocalDateTime modified, InputStream content) throws IOException {
+        requireOpen();
+        addEntry(name, DosTime.of(modified), content);
+    }
+
+    @NotApi
+    public void add(String name, int packedDos, long windowsTicks, InputStream content) throws IOException {
+        requireOpen();
+        addEntry(name, DosTime.preserved(packedDos, windowsTicks), content);
+    }
+
+    private void requireOpen() {
         switch (state) {
             case OPEN -> {}
-            case FAILED -> throw new IllegalStateException(FAILED_MESSAGE);
-            case CLOSED -> throw new IllegalStateException(CLOSED_MESSAGE);
+            case FAILED -> throw unavailable(FAILED_MESSAGE);
+            case CLOSED -> throw unavailable(CLOSED_MESSAGE);
         }
-        DosTime dosTime = DosTime.of(modified);
+    }
+
+    private void addEntry(String name, DosTime dosTime, InputStream content) throws IOException {
         byte[] nameBytes = entryNames.admit(name);
         try {
             entries.add(writeEntry(nameBytes, dosTime, content));
@@ -74,18 +98,49 @@ public final class EncryptedZipWriter implements AutoCloseable {
         }
     }
 
+    public void abort() throws IOException {
+        close(CloseMode.ABORT);
+    }
+
     @Override
     public void close() throws IOException {
+        close(CloseMode.FINISH);
+    }
+
+    private void close(CloseMode mode) throws IOException {
         State previous = state;
         state = State.CLOSED;
-        switch (previous) {
-            case OPEN -> {
-                try (sink) {
-                    sink.writeCentralDirectory(entries);
+        if (previous == State.CLOSED) {
+            return;
+        }
+        try (sink) {
+            switch (mode) {
+                case FINISH -> {
+                    if (previous == State.OPEN) {
+                        sink.writeCentralDirectory(entries);
+                    }
                 }
+                case ABORT -> entries.clear();
             }
-            case FAILED -> sink.close();
-            case CLOSED -> {}
+        }
+    }
+
+    private enum CloseMode {
+        FINISH,
+        ABORT
+    }
+
+    public static final class Refused extends IllegalArgumentException {
+        private final boolean aboutPassword;
+
+        Refused(String message, boolean aboutPassword) {
+            super(message);
+            this.aboutPassword = aboutPassword;
+        }
+
+        @NotApi
+        public boolean isAboutPassword() {
+            return aboutPassword;
         }
     }
 
@@ -126,6 +181,12 @@ public final class EncryptedZipWriter implements AutoCloseable {
         try {
             int read;
             while ((read = content.read(buffer, 0, CHUNK_BYTES)) >= 0) {
+                if (read == 0) {
+                    int single = content.read();
+                    if (single == -1) break;
+                    buffer[0] = (byte) single;
+                    read = 1;
+                }
                 uncompressedSize += read;
                 if (storesCrc) {
                     crc.update(buffer, 0, read);
@@ -145,10 +206,28 @@ public final class EncryptedZipWriter implements AutoCloseable {
         return uncompressedSize;
     }
 
-    private static void requireAcceptable(boolean acceptable, String message) {
-        if (!acceptable) {
-            throw new IllegalArgumentException(message);
+    private static void validatePassword(SecretText password, ZipEncryption encryption, Set<ZipWriterRule> rules) {
+        if (rules.contains(ZipWriterRule.NONEMPTY_PASSWORD) && password.reveal(characters -> characters.length == 0)) {
+            throw ZipWriteRefusal.exception(ZipWriterRule.NONEMPTY_PASSWORD, OPEN, EMPTY_PASSWORD_MESSAGE);
         }
+        switch (encryption) {
+            case AES_256 -> {
+                if (!password.reveal(Utf16::isWellFormed)) {
+                    throw ZipWriteRefusal.AES_PASSWORD_UNICODE.exception(
+                            OPEN, AesEntryEncryption.WELL_FORMED_PASSWORD_MESSAGE);
+                }
+            }
+            case ZIP_CRYPTO -> {
+                if (!password.reveal(ZipCryptoEncryption::isAscii)) {
+                    throw ZipWriteRefusal.ZIP_CRYPTO_PASSWORD_ASCII.exception(OPEN, ASCII_PASSWORD_MESSAGE);
+                }
+            }
+        }
+    }
+
+    private static IllegalStateException unavailable(String message) {
+        ZipWriteRefusal.WRITER_STATE.log(ADD);
+        return new IllegalStateException(message);
     }
 
     private void emit(int length, EntryEncryption entryEncryption) throws IOException {

@@ -62,18 +62,21 @@ class FlywayCommandEndToEndIntegrationSpec extends Specification {
     def "validate accepts a migrated database and rejects one with a migration still pending"() {
         given:
         def dataSource = inMemoryDatabase()
+        def runner = runnerFor(dataSource, 'db/e2e')
+        def validation = runner.withPropertyValues('prunus.flyway.command=validate')
         Throwable beforeMigrating = null
+        Throwable migrationFailure = null
         Throwable afterMigrating = null
 
         when:
-        runnerFor(dataSource, 'db/e2e').withPropertyValues('prunus.flyway.command=validate')
-                .run { context -> beforeMigrating = context.startupFailure }
-        runnerFor(dataSource, 'db/e2e').withPropertyValues('prunus.flyway.command=migrate').run { }
-        runnerFor(dataSource, 'db/e2e').withPropertyValues('prunus.flyway.command=validate')
-                .run { context -> afterMigrating = context.startupFailure }
+        validation.run { context -> beforeMigrating = context.startupFailure }
+        runner.withPropertyValues('prunus.flyway.command=migrate')
+                .run { context -> migrationFailure = context.startupFailure }
+        validation.run { context -> afterMigrating = context.startupFailure }
 
         then:
         beforeMigrating != null
+        migrationFailure == null
         afterMigrating == null
 
         cleanup:

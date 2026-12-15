@@ -2,6 +2,7 @@ package org.libprunus.core.plugin.aot
 
 import org.gradle.api.plugins.JavaLibraryPlugin
 import org.gradle.testfixtures.ProjectBuilder
+import org.libprunus.core.plugin.aot.configuration.PrunusPluginConstants
 import org.libprunus.core.plugin.aot.task.GenerateAotBindingTask
 import org.libprunus.core.plugin.aot.task.GenerateLibraryWhitelistTask
 import org.libprunus.core.plugin.buildlogic.JavaBuildExtension

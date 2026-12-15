@@ -6,18 +6,20 @@ import net.bytebuddy.dynamic.ClassFileLocator;
 import net.bytebuddy.dynamic.DynamicType;
 import net.bytebuddy.pool.TypePool;
 import org.jspecify.annotations.Nullable;
-import org.libprunus.core.plugin.aot.AotCompileContext;
+import org.libprunus.core.plugin.aot.classfile.AotCompileContext;
 
 public final class AotLogByteBuddyPlugin implements Plugin {
 
     private final AotCompileContext compileContext;
     private final RegistryRouteGraph routeGraph;
+    private final RegisteredActions actions;
 
     public AotLogByteBuddyPlugin(
             String registryClassName, ClassFileLocator classFileLocator, AotCompileContext compileContext) {
         this.compileContext = compileContext;
-        this.routeGraph = new RegistryRouteGraphBuilder()
-                .build(registryClassName, classFileLocator, compileContext.sharedTypePool(classFileLocator));
+        var pool = compileContext.sharedTypePool(classFileLocator);
+        this.routeGraph = new RegistryRouteGraphBuilder().build(registryClassName, pool);
+        this.actions = RegisteredActions.from(pool.describe(registryClassName).resolve());
     }
 
     @Override
@@ -25,15 +27,16 @@ public final class AotLogByteBuddyPlugin implements Plugin {
         if (target == null || target.isInterface() || target.isEnum() || target.isAnnotation()) {
             return false;
         }
-        return routeGraph.isRouteRelevant(target);
+        return routeGraph.isRouteRelevant(target) || actions.matches(target);
     }
 
     @Override
     public DynamicType.Builder<?> apply(
             DynamicType.Builder<?> builder, TypeDescription typeDescription, ClassFileLocator classFileLocator) {
         DynamicType.Builder<?> transformed = builder;
-        if (routeGraph.methodEligible(typeDescription)) {
-            transformed = transformed.visit(new AotMethodLoggingTransformer(routeGraph));
+        boolean logging = routeGraph.methodEligible(typeDescription);
+        if (logging || actions.matches(typeDescription)) {
+            transformed = transformed.visit(new MethodPipeline(logging ? routeGraph : null, actions));
         }
         if (routeGraph.toStringEligible(typeDescription)) {
             TypePool sharedTypePool = compileContext.sharedTypePool(classFileLocator);

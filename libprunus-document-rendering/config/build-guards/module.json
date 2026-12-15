@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "module": ":libprunus-document-rendering",
+  "moduleRole": "JAVA_LIBRARY",
+  "partitions": [
+    {
+      "input": "CLASS_FILES",
+      "sourceSet": "MAIN",
+      "origin": "PRODUCTION",
+      "task": "compileJava"
+    },
+    {
+      "input": "TEXT_BUILD",
+      "sourceSet": "TEST",
+      "origin": "TEST",
+      "task": "compileTestGroovy"
+    },
+    {
+      "input": "ARCHIVE",
+      "sourceSet": "MAIN",
+      "origin": "PRODUCTION",
+      "task": "checkPublicationContents"
+    },
+    {
+      "input": "TEXT_BUILD",
+      "sourceSet": "MAIN",
+      "origin": "PRODUCTION",
+      "task": "checkPublicationContents"
+    },
+    {
+      "input": "CLASS_FILES",
+      "sourceSet": "MAIN",
+      "origin": "PRODUCTION",
+      "task": "checkPublicationContents"
+    }
+  ],
+  "enabledRules": [
+    "release-artifact-data",
+    "production-fixture-references"
+  ],
+  "taskRoles": {
+    "compileJava": "COMPILE",
+    "compileTestGroovy": "GROOVY_COMPILE",
+    "jar": "PACKAGE",
+    "sourcesJar": "PACKAGE",
+    "javadocJar": "PACKAGE",
+    "generatePomFileForMavenJavaPublication": "PUBLICATION",
+    "generateMetadataFileForMavenJavaPublication": "PUBLICATION",
+    "checkPublicationContents": "GUARD_INPUT",
+    "settleBuildGuardRules": "GUARD_SETTLEMENT"
+  },
+  "factBindings": {
+    "archive-index": [
+      {
+        "input": "ARCHIVE",
+        "sourceSet": "MAIN",
+        "origin": "PRODUCTION",
+        "task": "checkPublicationContents",
+        "schemaId": "final-publication-entries/v1"
+      }
+    ],
+    "publication-provenance": [
+      {
+        "input": "TEXT_BUILD",
+        "sourceSet": "MAIN",
+        "origin": "PRODUCTION",
+        "task": "checkPublicationContents",
+        "schemaId": "object-definitions/v1"
+      }
+    ],
+    "class-index": [
+      {
+        "input": "CLASS_FILES",
+        "sourceSet": "MAIN",
+        "origin": "PRODUCTION",
+        "task": "checkPublicationContents",
+        "schemaId": "resolved-class-references/v1"
+      }
+    ]
+  },
+  "tableBindings": {
+    "RULE_DATA": {
+      "kind": "RULE_DATA",
+      "schemaVersion": 1,
+      "inline": {
+        "seedSources": []
+      }
+    }
+  }
+}

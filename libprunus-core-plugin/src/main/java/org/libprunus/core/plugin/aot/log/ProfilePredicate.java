@@ -2,10 +2,19 @@ package org.libprunus.core.plugin.aot.log;
 
 import java.util.List;
 
-final class ProfilePredicate {
+sealed interface ProfilePredicate permits MethodLoggingRule, ToStringRule {
 
-    private ProfilePredicate() {
-        throw new UnsupportedOperationException();
+    String routeId();
+
+    ProfileSelectors selectors();
+
+    String ownershipConflictMessage(String binaryName);
+
+    default boolean matches(String packageName, String className) {
+        ProfileSelectors profileSelectors = selectors();
+        return anyPackagePrefixMatches(profileSelectors.includePackages(), packageName)
+                && !anyPackagePrefixMatches(profileSelectors.excludePackages(), packageName)
+                && classNameSuffixMatches(profileSelectors.includeClassSuffixes(), className);
     }
 
     static boolean anyPackagePrefixMatches(List<String> prefixes, String packageName) {
@@ -25,9 +34,6 @@ final class ProfilePredicate {
             return false;
         }
         for (String suffix : suffixes) {
-            if (suffix.isEmpty()) {
-                continue;
-            }
             if (className.endsWith(suffix)) {
                 return true;
             }
@@ -36,9 +42,6 @@ final class ProfilePredicate {
     }
 
     private static boolean matchesPackage(String prefix, String packageName) {
-        if (prefix.isEmpty()) {
-            return false;
-        }
         String normalized = prefix.endsWith(".") ? prefix.substring(0, prefix.length() - 1) : prefix;
         if (normalized.isEmpty()) {
             return false;

@@ -1,6 +1,6 @@
 package contract;
 
-public class SameLayerConflictSubject extends SameLayerConflictDoLogParent
+public class SameLayerConflictSubject extends SameLayerConflictDoNotLogParent
         implements SameLayerConflictSensitiveInterface {
 
     @Override

@@ -13,7 +13,6 @@ import net.bytebuddy.jar.asm.MethodVisitor
 import net.bytebuddy.jar.asm.Opcodes
 import net.bytebuddy.jar.asm.Type
 import net.bytebuddy.pool.TypePool
-import org.libprunus.core.config.CoreRuntimeConfig
 import org.libprunus.core.log.annotation.LogRegistry
 import org.libprunus.core.log.annotation.MethodLoggingField
 import org.libprunus.core.log.annotation.MethodLoggingProfile
@@ -21,8 +20,7 @@ import org.libprunus.core.log.runtime.AbstractLogConfig
 import org.libprunus.core.log.runtime.LogLevel
 import org.libprunus.core.log.runtime.LogRuntime
 import org.libprunus.core.log.runtime.LogRuntimeConfig
-import org.libprunus.core.plugin.aot.AotCompileContext
-import org.libprunus.core.plugin.aot.log.WeavingInternalNames
+import org.libprunus.core.plugin.aot.classfile.AotCompileContext
 import org.libprunus.core.plugin.aot.log.fixture.methodplan.LogOutputAllDiamondImpl
 import org.libprunus.core.plugin.aot.log.fixture.methodplan.LogOutputIgnoreAllDiamondImpl
 import org.slf4j.Logger
@@ -38,15 +36,15 @@ class SyntheticMethodGenerationIntegrationSpec extends Specification {
             })
         } catch (IllegalStateException ignored) {
         }
-        LogRuntime.linkToDataPlane(new java.util.concurrent.atomic.AtomicReference<>(new CoreRuntimeConfig(new LogRuntimeConfig(true))))
+        LogRuntime.linkToDataPlane({ new LogRuntimeConfig(true) })
     }
 
     def setup() {
         LogRuntime.@boundMaxMessageLength = 512
-        LogRuntime.linkToDataPlane(new java.util.concurrent.atomic.AtomicReference<>(new CoreRuntimeConfig(new LogRuntimeConfig(true))))
+        LogRuntime.linkToDataPlane({ new LogRuntimeConfig(true) })
     }
 
-    // ── bytecode structure: synthetic method existence ──
+    // -- bytecode structure: synthetic method existence --
     def "transformed class contains synthetic enter and exit methods for each public method"() {
         given:
         def bytes = transformClass(TargetService, [])
@@ -98,7 +96,7 @@ class SyntheticMethodGenerationIntegrationSpec extends Specification {
         !methods.any { it.name == WeavingInternalNames.SYNTHETIC_ENRICH_METHOD }
     }
 
-    // ── bytecode structure: enrich method with field extractors ──
+    // -- bytecode structure: enrich method with field extractors --
 
     def "synthetic enrich method is generated when profile has field extractors"() {
         given:
@@ -141,7 +139,7 @@ class SyntheticMethodGenerationIntegrationSpec extends Specification {
         staticCalls.any { it.name == "getCount" }
     }
 
-    // ── field enrichment: autoboxing ──
+    // -- field enrichment: autoboxing --
 
     def "String-returning field extractor produces no boxing instruction in enrich method"() {
         given:
@@ -167,7 +165,7 @@ class SyntheticMethodGenerationIntegrationSpec extends Specification {
         staticCalls.any { it.owner == "java/lang/Integer" && it.name == "valueOf" }
     }
 
-    // ── bytecode structure: logger constant ──
+    // -- bytecode structure: logger constant --
 
     def "AOT_LOGGER ConstantDynamic carries owner class name as bootstrap argument"() {
         given:
@@ -182,7 +180,7 @@ class SyntheticMethodGenerationIntegrationSpec extends Specification {
         loggerCondy.getBootstrapMethodArgument(0) == TargetService.name
     }
 
-    // ── bytecode structure: enter method calls ──
+    // -- bytecode structure: enter method calls --
 
     def "enter synthetic method calls StringBuilderPool.acquireWithPrefix"() {
         given:
@@ -328,7 +326,7 @@ class SyntheticMethodGenerationIntegrationSpec extends Specification {
         !enterMsg.contains("distinctive-second-value")
 
         cleanup:
-        detachAppender(loaded.name, appender)
+        detachAppender(appender)
     }
 
     def "enter log message omits primitive second parameter when first parameter exhausts shared budget"() {
@@ -347,7 +345,7 @@ class SyntheticMethodGenerationIntegrationSpec extends Specification {
         !enterMsg.contains("2147483647")
 
         cleanup:
-        detachAppender(loaded.name, appender)
+        detachAppender(appender)
     }
 
     def "enter synthetic method calls logAndRelease on StringBuilderWithContext"() {
@@ -418,7 +416,7 @@ class SyntheticMethodGenerationIntegrationSpec extends Specification {
         !staticCalls.any { it.name == WeavingInternalNames.SYNTHETIC_ENRICH_METHOD }
     }
 
-    // ── bytecode structure: exit method calls ──
+    // -- bytecode structure: exit method calls --
 
     def "exit synthetic method calls StringBuilderPool.acquireWithPrefix"() {
         given:
@@ -502,7 +500,7 @@ class SyntheticMethodGenerationIntegrationSpec extends Specification {
         !staticCalls.any { it.name == WeavingInternalNames.SYNTHETIC_ENRICH_METHOD }
     }
 
-    // ── abort signal containment ──
+    // -- abort signal containment --
 
     def "enter synthetic method swallows render graph abort signal from collection parameter rendering and allows method to complete"() {
         given:
@@ -552,41 +550,41 @@ class SyntheticMethodGenerationIntegrationSpec extends Specification {
         result.is(throwingCollection)
     }
 
-    // ── StackOverflowError at trampoline level: pool release via Throwable handler ──
+    // -- StackOverflowError at trampoline level: pool release via Throwable handler --
 
     def "enter synthetic method catches StackOverflowError thrown directly from try body and caller method proceeds normally"() {
-        given: "a transformed class whose enter synthetic method is rewritten to always throw SOE"
+        given: "a transformed class whose enter synthetic method is rewritten to always throw StackOverflowError"
         def bytes = transformClass(TargetService, [])
         def enterMethodName = WeavingInternalNames.SYNTHETIC_ENTER_PREFIX + "processOrder"
-        def rewrittenBytes = rewriteSyntheticToThrowSOE(bytes, enterMethodName)
+        def rewrittenBytes = rewriteSyntheticToThrowStackOverflowError(bytes, enterMethodName)
         def loaded = loadFresh(rewrittenBytes, TargetService.name)
         def instance = loaded.getDeclaredConstructor().newInstance()
 
         when:
         def result = instance."processOrder"(42, "item")
 
-        then: "SOE is caught by the Throwable handler; pool object is released; caller receives the original method's return value"
+        then: "StackOverflowError is caught by the Throwable handler; pool object is released; caller receives the original method's return value"
         noExceptionThrown()
         result == "order-42-item"
     }
 
     def "exit synthetic method catches StackOverflowError thrown directly from try body and caller receives original return value"() {
-        given: "a transformed class whose exit synthetic method is rewritten to always throw SOE"
+        given: "a transformed class whose exit synthetic method is rewritten to always throw StackOverflowError"
         def bytes = transformClass(TargetService, [])
         def exitMethodName = WeavingInternalNames.SYNTHETIC_EXIT_PREFIX + "processOrder"
-        def rewrittenBytes = rewriteSyntheticToThrowSOE(bytes, exitMethodName)
+        def rewrittenBytes = rewriteSyntheticToThrowStackOverflowError(bytes, exitMethodName)
         def loaded = loadFresh(rewrittenBytes, TargetService.name)
         def instance = loaded.getDeclaredConstructor().newInstance()
 
         when:
         def result = instance."processOrder"(42, "item")
 
-        then: "SOE is caught by the Throwable handler; pool object is released; caller receives the original method's return value"
+        then: "StackOverflowError is caught by the Throwable handler; pool object is released; caller receives the original method's return value"
         noExceptionThrown()
         result == "order-42-item"
     }
 
-    // ── original method: inline elimination ──
+    // -- original method: inline elimination --
 
     def "original processOrder method contains no StringBuilderPool acquire call"() {
         given:
@@ -621,7 +619,7 @@ class SyntheticMethodGenerationIntegrationSpec extends Specification {
         staticCalls.any { it.name == WeavingInternalNames.SYNTHETIC_EXIT_PREFIX + "processOrder" }
     }
 
-    // ── original method: no exception tables ──
+    // -- original method: no exception tables --
 
     def "original method has zero exception table entries from logging injection"() {
         given:
@@ -634,7 +632,7 @@ class SyntheticMethodGenerationIntegrationSpec extends Specification {
         exceptionEntries.isEmpty()
     }
 
-    // ── void method: exit method behavior ──
+    // -- void method: exit method behavior --
 
     def "void method produces exit synthetic method with Logger-only parameter"() {
         given:
@@ -648,35 +646,31 @@ class SyntheticMethodGenerationIntegrationSpec extends Specification {
         exitMethod.descriptor == "(Lorg/slf4j/Logger;)V"
     }
 
-    // ── exit OFF: no exit synthetic generated ──
-
-    def "no exit synthetic method is generated when exit log level is OFF"() {
+    def "woven processOrder declares and calls the enabled phase and omits the disabled phase for #enterLevel and #exitLevel"() {
         given:
-        def bytes = transformClassWithLevels(TargetService, [], LogLevel.INFO, LogLevel.OFF)
+        def enabledMethod = enabledPrefix + "processOrder"
+        def owner = Type.getInternalName(TargetService)
+
+        when:
+        def bytes = transformClassWithLevels(TargetService, [], enterLevel, exitLevel)
         def methods = collectDeclaredMethods(bytes)
+        def calls = collectStaticCallsInMethod(bytes, "processOrder")
 
-        expect:
-        !methods.any { it.name.startsWith(WeavingInternalNames.SYNTHETIC_EXIT_PREFIX) }
+        then:
+        verifyAll {
+            methods.any { it.name == enabledMethod }
+            calls.any { it.owner == owner && it.name == enabledMethod }
+            !methods.any { it.name.startsWith(disabledPrefix) }
+            !calls.any { it.name.startsWith(disabledPrefix) }
+        }
 
-        and: "enter methods are still generated"
-        methods.any { it.name.startsWith(WeavingInternalNames.SYNTHETIC_ENTER_PREFIX) }
+        where:
+        enterLevel    | exitLevel     || enabledPrefix                             | disabledPrefix
+        LogLevel.INFO | LogLevel.OFF  || WeavingInternalNames.SYNTHETIC_ENTER_PREFIX | WeavingInternalNames.SYNTHETIC_EXIT_PREFIX
+        LogLevel.OFF  | LogLevel.INFO || WeavingInternalNames.SYNTHETIC_EXIT_PREFIX  | WeavingInternalNames.SYNTHETIC_ENTER_PREFIX
     }
 
-    // ── enter OFF: no enter synthetic generated ──
-
-    def "no enter synthetic method is generated when enter log level is OFF"() {
-        given:
-        def bytes = transformClassWithLevels(TargetService, [], LogLevel.OFF, LogLevel.INFO)
-        def methods = collectDeclaredMethods(bytes)
-
-        expect:
-        !methods.any { it.name.startsWith(WeavingInternalNames.SYNTHETIC_ENTER_PREFIX) }
-
-        and: "exit methods are still generated"
-        methods.any { it.name.startsWith(WeavingInternalNames.SYNTHETIC_EXIT_PREFIX) }
-    }
-
-    // ── execution correctness with field extractors ──
+    // -- execution correctness with field extractors --
 
     def "transformed class with field extractors produces valid bytecode that executes without VerifyError"() {
         given:
@@ -735,7 +729,7 @@ class SyntheticMethodGenerationIntegrationSpec extends Specification {
         result == 15
     }
 
-    // ── multiple field extractors: ordering in enrich ──
+    // -- multiple field extractors: ordering in enrich --
 
     def "enrich method preserves field extractor ordering as declared"() {
         given:
@@ -752,7 +746,7 @@ class SyntheticMethodGenerationIntegrationSpec extends Specification {
         fieldNameLdcs[1] == "userId"
     }
 
-    // ── return type classification in exit method ──
+    // -- return type classification in exit method --
 
     def "exit synthetic method for List return type dispatches to render"() {
         given:
@@ -802,7 +796,7 @@ class SyntheticMethodGenerationIntegrationSpec extends Specification {
         (result as java.util.List).size() == 2
     }
 
-    // ── log output capture: enter and exit messages ──
+    // -- log output capture: enter and exit messages --
 
     def "transformed method emits enter log message with parameter names and values"() {
         given:
@@ -818,7 +812,7 @@ class SyntheticMethodGenerationIntegrationSpec extends Specification {
         messages.any { it == "|> [ENTER] SyntheticMethodGenerationIntegrationSpec\$TargetService.processOrder(arg0=42, arg1=widget)" }
 
         cleanup:
-        detachAppender(loaded.name, appender)
+        detachAppender(appender)
     }
 
     def "transformed method emits exit log message with return value"() {
@@ -835,7 +829,7 @@ class SyntheticMethodGenerationIntegrationSpec extends Specification {
         messages.any { it == "|< [EXIT] SyntheticMethodGenerationIntegrationSpec\$TargetService.processOrder(value=order-42-widget)" }
 
         cleanup:
-        detachAppender(loaded.name, appender)
+        detachAppender(appender)
     }
 
     def "void method emits exit log message with empty parentheses"() {
@@ -853,7 +847,7 @@ class SyntheticMethodGenerationIntegrationSpec extends Specification {
         messages.any { it == "|< [EXIT] SyntheticMethodGenerationIntegrationSpec\$TargetService.doWork()" }
 
         cleanup:
-        detachAppender(loaded.name, appender)
+        detachAppender(appender)
     }
 
     def "static method is excluded from method logging instrumentation"() {
@@ -880,7 +874,7 @@ class SyntheticMethodGenerationIntegrationSpec extends Specification {
         messages.any { it == "|< [EXIT] SyntheticMethodGenerationIntegrationSpec\$TargetService.getItems(value=[a, b])" }
 
         cleanup:
-        detachAppender(loaded.name, appender)
+        detachAppender(appender)
     }
 
     def "static getter is excluded from method logging instrumentation"() {
@@ -907,13 +901,13 @@ class SyntheticMethodGenerationIntegrationSpec extends Specification {
         def events = appender.list.findAll { it.formattedMessage.contains("processOrder") }
         events.size() == 2
         events.every { event ->
-            def kvps = event.keyValuePairs
-            kvps.any { it.key == "userId" && it.value == "user-123" } &&
-            kvps.any { it.key == "count" && it.value == 42 }
+            def keyValuePairs = event.keyValuePairs
+            keyValuePairs.any { it.key == "userId" && it.value == "user-123" } &&
+            keyValuePairs.any { it.key == "count" && it.value == 42 }
         }
 
         cleanup:
-        detachAppender(loaded.name, appender)
+        detachAppender(appender)
     }
 
     def "all captured log events are emitted at the configured log level"() {
@@ -931,10 +925,10 @@ class SyntheticMethodGenerationIntegrationSpec extends Specification {
         events.every { it.level == Level.INFO }
 
         cleanup:
-        detachAppender(loaded.name, appender)
+        detachAppender(appender)
     }
 
-    // ── overloaded methods: synthetic name disambiguation ──
+    // -- overloaded methods: synthetic name disambiguation --
 
     def "overloaded methods with same return type produce distinct synthetic exit methods"() {
         given: "a class with two snapshot overloads both returning Map"
@@ -979,7 +973,7 @@ class SyntheticMethodGenerationIntegrationSpec extends Specification {
         result2 == [repo: "repo", workflow: "wf-1"]
     }
 
-    // ── inherited interface annotation on parameter ──
+    // -- inherited interface annotation on parameter --
 
     def "synthetic enter method masks parameter inherited from interface @Sensitive when concrete class has no annotation"() {
         given: "AnnotatedAnchorPort declares @Sensitive on parameter; InheritedAnnotationService implements it with no annotation"
@@ -1023,13 +1017,13 @@ class SyntheticMethodGenerationIntegrationSpec extends Specification {
         !enterMsg.contains("secret-value")
 
         cleanup:
-        detachAppender(loaded.name, appender)
+        detachAppender(appender)
     }
 
-    // ── catch handler exceptionSlot isolated from eventSlot ──
+    // -- catch handler exceptionSlot isolated from eventSlot --
 
     def "catch handler in enter synthetic method stores Throwable in exceptionSlot distinct from eventSlot"() {
-        given: "enter method for processOrder: paramSlotCount=2 → eventSlot=3, contextSlot=4, exceptionSlot=5"
+        given: "enter method for processOrder: paramSlotCount=2 -> eventSlot=3, contextSlot=4, exceptionSlot=5"
         def bytes = transformClass(TargetService, [])
         def enterMethodName = WeavingInternalNames.SYNTHETIC_ENTER_PREFIX + "processOrder"
         int expectedExceptionSlot = 5
@@ -1037,13 +1031,13 @@ class SyntheticMethodGenerationIntegrationSpec extends Specification {
         when:
         def astoreVars = collectAstoreVarsInMethod(bytes, enterMethodName)
 
-        then: "eventSlot (3) is stored twice — once as null pre-init before try and once for the LoggingEventBuilder inside try; exceptionSlot (5) is used in catch"
+        then: "eventSlot (3) is stored twice - once as null pre-init before try and once for the LoggingEventBuilder inside try; exceptionSlot (5) is used in catch"
         astoreVars.contains(expectedExceptionSlot)
         astoreVars.count { it == 3 } == 2
     }
 
     def "catch handler in exit synthetic method stores Throwable in exceptionSlot distinct from eventSlot"() {
-        given: "exit method for processOrder: returnSlotCount=1 (String) → eventSlot=2, contextSlot=3, exceptionSlot=4"
+        given: "exit method for processOrder: returnSlotCount=1 (String) -> eventSlot=2, contextSlot=3, exceptionSlot=4"
         def bytes = transformClass(TargetService, [])
         def exitMethodName = WeavingInternalNames.SYNTHETIC_EXIT_PREFIX + "processOrder"
         int expectedExceptionSlot = 4
@@ -1051,13 +1045,13 @@ class SyntheticMethodGenerationIntegrationSpec extends Specification {
         when:
         def astoreVars = collectAstoreVarsInMethod(bytes, exitMethodName)
 
-        then: "eventSlot (2) is stored twice — once as null pre-init before try and once for the LoggingEventBuilder inside try"
+        then: "eventSlot (2) is stored twice - once as null pre-init before try and once for the LoggingEventBuilder inside try"
         astoreVars.contains(expectedExceptionSlot)
         astoreVars.count { it == 2 } == 2
     }
 
     def "enter synthetic method allocates eventSlot above wide parameter slot when method takes a long parameter"() {
-        given: "enter method for wide(long): paramSlotCount=2 (long occupies 2 slots) → eventSlot=3, contextSlot=4, exceptionSlot=5"
+        given: "enter method for wide(long): paramSlotCount=2 (long occupies 2 slots) -> eventSlot=3, contextSlot=4, exceptionSlot=5"
         def bytes = transformClass(WideParamService, [])
         def enterMethodName = WeavingInternalNames.SYNTHETIC_ENTER_PREFIX + "wide"
         int expectedEventSlot = 3
@@ -1071,7 +1065,7 @@ class SyntheticMethodGenerationIntegrationSpec extends Specification {
         astoreVars.count { it == expectedEventSlot } == 2
     }
 
-    // ── enrich invocation inside try scope ──
+    // -- enrich invocation inside try scope --
 
     def "enter synthetic method visits enrich call after tryStart label so field extractor exception is within scope"() {
         given:
@@ -1159,7 +1153,7 @@ class SyntheticMethodGenerationIntegrationSpec extends Specification {
         result == "order-42-widget"
     }
 
-    // ── conflict detection: same-layer irreconcilable annotations ──
+    // -- conflict detection: same-layer irreconcilable annotations --
 
     def "plugin transformation throws when same-layer ancestors have conflicting IGNORE and ALL param annotations"() {
         given:
@@ -1222,29 +1216,29 @@ class SyntheticMethodGenerationIntegrationSpec extends Specification {
         transformClassWithLevels(target, fieldExtractors, LogLevel.INFO, LogLevel.INFO)
     }
 
-    private static byte[] rewriteSyntheticToThrowSOE(byte[] bytes, String targetMethodName) {
-        def cr = new ClassReader(bytes)
-        def cw = new ClassWriter(cr, ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS)
-        cr.accept(new ClassVisitor(Opcodes.ASM9, cw) {
+    private static byte[] rewriteSyntheticToThrowStackOverflowError(byte[] bytes, String targetMethodName) {
+        def classReader = new ClassReader(bytes)
+        def classWriter = new ClassWriter(classReader, ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS)
+        classReader.accept(new ClassVisitor(Opcodes.ASM9, classWriter) {
             @Override
             MethodVisitor visitMethod(int access, String name, String desc, String sig, String[] ex) {
                 if (name != targetMethodName) return super.visitMethod(access, name, desc, sig, ex)
-                def mv = super.visitMethod(access, name, desc, sig, ex)
+                def methodVisitor = super.visitMethod(access, name, desc, sig, ex)
                 return new MethodVisitor(Opcodes.ASM9) {
                     @Override
                     void visitCode() {
-                        mv.visitCode()
-                        mv.visitTypeInsn(Opcodes.NEW, "java/lang/StackOverflowError")
-                        mv.visitInsn(Opcodes.DUP)
-                        mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/StackOverflowError", "<init>", "()V", false)
-                        mv.visitInsn(Opcodes.ATHROW)
-                        mv.visitMaxs(0, 0)
-                        mv.visitEnd()
+                        methodVisitor.visitCode()
+                        methodVisitor.visitTypeInsn(Opcodes.NEW, "java/lang/StackOverflowError")
+                        methodVisitor.visitInsn(Opcodes.DUP)
+                        methodVisitor.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/StackOverflowError", "<init>", "()V", false)
+                        methodVisitor.visitInsn(Opcodes.ATHROW)
+                        methodVisitor.visitMaxs(0, 0)
+                        methodVisitor.visitEnd()
                     }
                 }
             }
         }, 0)
-        cw.toByteArray()
+        classWriter.toByteArray()
     }
 
     private static byte[] transformWithRegistry(Class<?> target, Class<?> registry) {
@@ -1335,17 +1329,17 @@ class SyntheticMethodGenerationIntegrationSpec extends Specification {
         TEST_INJECTED_LOGGER = logger
 
         // Rewrite the generated class Condy to directly fetch the test logger so production code needs no testing hooks
-        def cr = new ClassReader(bytes)
-        def cw = new ClassWriter(cr, 0)
-        cr.accept(new ClassVisitor(Opcodes.ASM9, cw) {
+        def classReader = new ClassReader(bytes)
+        def classWriter = new ClassWriter(classReader, 0)
+        classReader.accept(new ClassVisitor(Opcodes.ASM9, classWriter) {
             @Override
             MethodVisitor visitMethod(int access, String name, String descriptor, String signature, String[] exceptions) {
-                def mv = super.visitMethod(access, name, descriptor, signature, exceptions)
-                return new MethodVisitor(Opcodes.ASM9, mv) {
+                def methodVisitor = super.visitMethod(access, name, descriptor, signature, exceptions)
+                return new MethodVisitor(Opcodes.ASM9, methodVisitor) {
                     @Override
                     void visitLdcInsn(Object value) {
                         if (value instanceof ConstantDynamic && value.getName() == "AOT_LOGGER") {
-                            mv.visitFieldInsn(Opcodes.GETSTATIC, "org/libprunus/core/plugin/aot/log/SyntheticMethodGenerationIntegrationSpec", "TEST_INJECTED_LOGGER", "Lorg/slf4j/Logger;")
+                            methodVisitor.visitFieldInsn(Opcodes.GETSTATIC, "org/libprunus/core/plugin/aot/log/SyntheticMethodGenerationIntegrationSpec", "TEST_INJECTED_LOGGER", "Lorg/slf4j/Logger;")
                         } else {
                             super.visitLdcInsn(value)
                         }
@@ -1354,11 +1348,11 @@ class SyntheticMethodGenerationIntegrationSpec extends Specification {
             }
         }, 0)
 
-        def loaded = loadFresh(cw.toByteArray(), className)
+        def loaded = loadFresh(classWriter.toByteArray(), className)
         [loaded, appender]
     }
 
-    private static void detachAppender(String loggerName, ListAppender appender) {
+    private static void detachAppender(ListAppender appender) {
         appender.stop()
         TEST_INJECTED_LOGGER = null
     }

@@ -8,11 +8,10 @@ import net.bytebuddy.jar.asm.ClassWriter
 import net.bytebuddy.jar.asm.MethodVisitor
 import net.bytebuddy.jar.asm.Opcodes
 import net.bytebuddy.pool.TypePool
-import org.libprunus.core.config.CoreRuntimeConfig
 import org.libprunus.core.log.runtime.AbstractLogConfig
 import org.libprunus.core.log.runtime.LogRuntime
 import org.libprunus.core.log.runtime.LogRuntimeConfig
-import org.libprunus.core.plugin.aot.AotCompileContext
+import org.libprunus.core.plugin.aot.classfile.AotCompileContext
 import org.libprunus.core.plugin.aot.log.fixture.inspect.InspectChainLeafDto
 import org.libprunus.core.plugin.aot.log.fixture.inspect.InspectRegistry
 import org.libprunus.core.plugin.aot.log.fixture.pojo.ArrayItemDto
@@ -45,12 +44,12 @@ class AotPojoTransformerIntegrationSpec extends Specification {
                 @Override boolean isWhitelisted(Class<?> type) { return false }
             })
         } catch (IllegalStateException ignored) {}
-        LogRuntime.linkToDataPlane(new java.util.concurrent.atomic.AtomicReference<>(new CoreRuntimeConfig(new LogRuntimeConfig(true))))
+        LogRuntime.linkToDataPlane({ new LogRuntimeConfig(true) })
     }
 
     def setup() {
         LogRuntime.@boundMaxMessageLength = 20
-        LogRuntime.linkToDataPlane(new java.util.concurrent.atomic.AtomicReference<>(new CoreRuntimeConfig(new LogRuntimeConfig(true))))
+        LogRuntime.linkToDataPlane({ new LogRuntimeConfig(true) })
     }
 
     def "both generated methods are marked synthetic so coverage and mutation gates skip them"() {
@@ -60,7 +59,7 @@ class AotPojoTransformerIntegrationSpec extends Specification {
 
         when:
         def toStringMethod = loaded.getDeclaredMethod("toString")
-        def renderMethod = loaded.declaredMethods.find { it.name == "_libprunus_render" }
+        def renderMethod = loaded.declaredMethods.find { it.name == WeavingInternalNames.AOT_RENDER_METHOD }
 
         then:
         toStringMethod.synthetic
@@ -122,7 +121,6 @@ class AotPojoTransformerIntegrationSpec extends Specification {
 
     def "toString on ALL-only POJO whose accumulated fixed text exceeds budget is truncated via final flush budget guard"() {
         given:
-        // ThreeMaskedDto fixed string is 35 chars > maxMessageLength 20
         def bytes = transformClass(ThreeMaskedDto)
         def loaded = loadFresh(bytes, ThreeMaskedDto.name)
         def instance = loaded.getDeclaredConstructor().newInstance()
@@ -141,7 +139,7 @@ class AotPojoTransformerIntegrationSpec extends Specification {
         def bytes = transformClass(dtoClass)
         def loaded = loadFresh(bytes, dtoClass.name)
         def instance = loaded.getDeclaredConstructor().newInstance()
-        populateField(instance)
+        instance."$fieldName" = fieldValue
 
         when:
         def result = instance.toString()
@@ -151,13 +149,13 @@ class AotPojoTransformerIntegrationSpec extends Specification {
         result.contains("...[TRUNCATED]")
 
         where:
-        dtoClass            | populateField
-        SimpleItemDto       | { it.label = "hello" }
-        MapItemDto          | { it.attributes = [key: "value"] }
-        ListItemDto         | { it.tags = ["a", "b"] }
-        ArrayItemDto        | { it.counts = [1, 2, 3] as int[] }
-        ObjectItemDto       | { it.payload = new Object() }
-        ObjectArrayItemDto  | { it.items = ["x", "y"] as Object[] }
+        dtoClass           | fieldName    | fieldValue
+        SimpleItemDto      | "label"      | "hello"
+        MapItemDto         | "attributes" | [key: "value"]
+        ListItemDto        | "tags"       | ["a", "b"]
+        ArrayItemDto       | "counts"     | [1, 2, 3] as int[]
+        ObjectItemDto      | "payload"    | new Object()
+        ObjectArrayItemDto | "items"      | ["x", "y"] as Object[]
     }
 
     def "toString on transformed POJO truncates String field that exceeds maxMessageLength"() {
@@ -265,7 +263,6 @@ class AotPojoTransformerIntegrationSpec extends Specification {
 
     def "toString on POJO with unmasked field whose value overflows budget is truncated via in-loop budget guard"() {
         given:
-        // prefix 'NoneDto(val=' is 12 chars + value 15 chars = 27 > budget 20
         def bytes = transformClass(NoneDto)
         def loaded = loadFresh(bytes, NoneDto.name)
         def instance = loaded.getDeclaredConstructor().newInstance()
@@ -332,7 +329,6 @@ class AotPojoTransformerIntegrationSpec extends Specification {
 
     def "toString on transformed POJO with String field value vastly exceeding budget does not expand StringBuilder beyond maxMessageLength"() {
         given:
-        // maxMessageLength=20, content=100_000 chars
         def bytes = transformClass(BigStringDto)
         def loaded = loadFresh(bytes, BigStringDto.name)
         def instance = loaded.getDeclaredConstructor().newInstance()
@@ -374,7 +370,6 @@ class AotPojoTransformerIntegrationSpec extends Specification {
 
     def "nested Loggable POJO field truncation produces exactly one TRUNCATED marker when both outer and inner render methods reach truncationLabel"() {
         given:
-        // NestOuterDto prefix 'NestOuterDto(n=' is 15 chars, leaving 5 for inner; inner prefix 'NestInnerDto(a=' is also 15 chars and immediately exceeds the 5 remaining, triggering inner truncationLabel; outer truncationLabel also fires but forceAppendAuditMarker idempotency prevents double marker
         def innerBytes = transformClass(NestInnerDto)
         def outerBytes = transformClass(NestOuterDto)
         def innerLoaded = loadFresh(innerBytes, NestInnerDto.name)
@@ -394,28 +389,23 @@ class AotPojoTransformerIntegrationSpec extends Specification {
 
     def "toString on InspectChainLeafDto renders NONE fields with actual value, ALL fields as ***, and omits ignored fields at every level"() {
         given:
-        // renders facet (vs O-003 InspectBehaviorIntegrationSpec which covers the inspect observability facet)
-        // 3-level chain (Root -> Mid -> Leaf); distinct sentinel values set at every field slot
         // fixture loaded by isolated classloader; groovy dynamic dispatch cannot statically resolve field setter across classloaders
         LogRuntime.@boundMaxMessageLength = 2048
         def bytes = transformClass(InspectChainLeafDto, InspectRegistry)
         def loaded = loadFresh(bytes, InspectChainLeafDto.name)
         def instance = loaded.getDeclaredConstructor().newInstance()
 
-        // leaf's own fields
         loaded.getField("leafPubNone").set(instance, "leaf-pub")
         loaded.getField("leafPubAll").set(instance, "leaf-all-secret")
         loaded.getField("leafPubIgnored").set(instance, "leaf-ignored-val")
         declaredField(loaded, "leafPrivNone").set(instance, "leaf-priv")
         declaredField(loaded, "leafPrivAll").set(instance, "leaf-priv-secret")
 
-        // mid-level fields (1 level up, non-root)
         def mid = loaded.superclass
         mid.getField("midPubNone").set(instance, "mid-pub")
         mid.getField("midPubAll").set(instance, "mid-all-secret")
         mid.getField("midPubIgnored").set(instance, "mid-ignored-val")
 
-        // root-level fields (2 levels up, non-root)
         def root = loaded.superclass.superclass
         root.getField("rootPubNone").set(instance, "root-pub")
         root.getField("rootPubAll").set(instance, "root-all-secret")
@@ -450,33 +440,33 @@ class AotPojoTransformerIntegrationSpec extends Specification {
     }
 
     private static byte[] rewriteRenderToThrow(byte[] bytes, String exceptionInternalName, String ctorDesc, String ctorArg) {
-        def cr = new ClassReader(bytes)
-        def cw = new ClassWriter(cr, ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS)
-        cr.accept(new ClassVisitor(Opcodes.ASM9, cw) {
+        def classReader = new ClassReader(bytes)
+        def classWriter = new ClassWriter(classReader, ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS)
+        classReader.accept(new ClassVisitor(Opcodes.ASM9, classWriter) {
             @Override
             MethodVisitor visitMethod(int access, String name, String desc, String sig, String[] ex) {
                 if (name == WeavingInternalNames.AOT_RENDER_METHOD && desc == WeavingInternalNames.AOT_RENDER_DESCRIPTOR) {
-                    def mv = super.visitMethod(access, name, desc, sig, ex)
+                    def methodVisitor = super.visitMethod(access, name, desc, sig, ex)
                     return new MethodVisitor(Opcodes.ASM9) {
                         @Override
                         void visitCode() {
-                            mv.visitCode()
-                            mv.visitTypeInsn(Opcodes.NEW, exceptionInternalName)
-                            mv.visitInsn(Opcodes.DUP)
+                            methodVisitor.visitCode()
+                            methodVisitor.visitTypeInsn(Opcodes.NEW, exceptionInternalName)
+                            methodVisitor.visitInsn(Opcodes.DUP)
                             if (ctorArg != null) {
-                                mv.visitLdcInsn(ctorArg)
+                                methodVisitor.visitLdcInsn(ctorArg)
                             }
-                            mv.visitMethodInsn(Opcodes.INVOKESPECIAL, exceptionInternalName, "<init>", ctorDesc, false)
-                            mv.visitInsn(Opcodes.ATHROW)
-                            mv.visitMaxs(0, 0)
-                            mv.visitEnd()
+                            methodVisitor.visitMethodInsn(Opcodes.INVOKESPECIAL, exceptionInternalName, "<init>", ctorDesc, false)
+                            methodVisitor.visitInsn(Opcodes.ATHROW)
+                            methodVisitor.visitMaxs(0, 0)
+                            methodVisitor.visitEnd()
                         }
                     }
                 }
                 super.visitMethod(access, name, desc, sig, ex)
             }
         }, 0)
-        cw.toByteArray()
+        classWriter.toByteArray()
     }
 
     private static Class<?> loadFresh(byte[] bytes, String className) {

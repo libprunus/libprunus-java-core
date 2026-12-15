@@ -9,7 +9,7 @@ final class LoggingFailureReporter {
 
     private static final int MAX_DETAILED_PER_SECOND = 10;
     private final long startNanos = System.nanoTime();
-    private static final String SOE_OMITTED_SUFFIX = " [stack trace omitted due to StackOverflowError]";
+    private static final String STACK_OVERFLOW_OMITTED_SUFFIX = " [stack trace omitted due to StackOverflowError]";
     private static final String DROPPED_PREFIX = "libprunus: ";
     private static final String DROPPED_SUFFIX = " logging failure event(s) dropped (rate-limited)";
 
@@ -77,7 +77,7 @@ final class LoggingFailureReporter {
                 return;
             }
             if (throwable instanceof StackOverflowError) {
-                err.println(ownerAndMethod + SOE_OMITTED_SUFFIX);
+                err.println(ownerAndMethod + STACK_OVERFLOW_OMITTED_SUFFIX);
                 return;
             }
             err.println(ownerAndMethod);

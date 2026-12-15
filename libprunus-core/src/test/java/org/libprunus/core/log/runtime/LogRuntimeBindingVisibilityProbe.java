@@ -12,7 +12,7 @@ public final class LogRuntimeBindingVisibilityProbe {
     public static void main(String[] args) throws Exception {
         boolean configVolatile = isVolatile("boundConfig");
         boolean maxLengthVolatile = isVolatile("boundMaxMessageLength");
-        boolean activeConfigRefVolatile = isVolatile("ACTIVE_CONFIG_REF");
+        boolean activeConfigSupplierVolatile = isVolatile("activeConfigSupplier");
         boolean bindingInitializedVolatile = isVolatile("bindingInitialized");
 
         AbstractLogConfig override = new AbstractLogConfig() {
@@ -34,12 +34,12 @@ public final class LogRuntimeBindingVisibilityProbe {
 
         if (!configVolatile
                 || !maxLengthVolatile
-                || !activeConfigRefVolatile
+                || !activeConfigSupplierVolatile
                 || !bindingInitializedVolatile
                 || !getterValuesMatch) {
             System.out.println("BINDING_VISIBILITY_PROBE_FAILED configVolatile=" + configVolatile
                     + " maxLengthVolatile=" + maxLengthVolatile
-                    + " activeConfigRefVolatile=" + activeConfigRefVolatile
+                    + " activeConfigSupplierVolatile=" + activeConfigSupplierVolatile
                     + " bindingInitializedVolatile=" + bindingInitializedVolatile
                     + " getterValuesMatch=" + getterValuesMatch);
             System.exit(2);
@@ -47,7 +47,7 @@ public final class LogRuntimeBindingVisibilityProbe {
 
         System.out.println("BINDING_VISIBILITY_OK configVolatile=" + configVolatile
                 + " maxLengthVolatile=" + maxLengthVolatile
-                + " activeConfigRefVolatile=" + activeConfigRefVolatile
+                + " activeConfigSupplierVolatile=" + activeConfigSupplierVolatile
                 + " bindingInitializedVolatile=" + bindingInitializedVolatile
                 + " getterValuesMatch=" + getterValuesMatch);
         System.exit(0);

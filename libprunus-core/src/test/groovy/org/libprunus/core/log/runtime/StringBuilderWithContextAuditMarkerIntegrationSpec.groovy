@@ -3,15 +3,7 @@ package org.libprunus.core.log.runtime
 import java.util.ConcurrentModificationException
 import spock.lang.Specification
 
-/**
- * End-to-end coverage for the four runtime-emitted audit markers documented in
- * docs/usage/truncation-and-markers.md (the fifth, "...[TRUNCATED])", lives in the AOT plugin
- * module and is locked by AotPojoTransformerIntegrationSpec / InspectBehaviorIntegrationSpec).
- *
- * Each test drives the public StringBuilderWithContext.render(...) facade with a real-world-ish
- * input that exercises one marker path, asserting the exact textual form the user-facing doc
- * promises.
- */
+/** Each test drives the public StringBuilderWithContext.render(...) facade through one audit marker path. */
 class StringBuilderWithContextAuditMarkerIntegrationSpec extends Specification {
 
     def setup() {
@@ -33,7 +25,7 @@ class StringBuilderWithContextAuditMarkerIntegrationSpec extends Specification {
 
     def "renders '...[CME]' when a Collection iterator throws ConcurrentModificationException partway through"() {
         given:
-        def cmeCollection = new AbstractCollection<String>() {
+        def concurrentModificationCollection = new AbstractCollection<String>() {
             @Override int size() { return 2 }
             @Override Iterator<String> iterator() {
                 return new Iterator<String>() {
@@ -50,7 +42,7 @@ class StringBuilderWithContextAuditMarkerIntegrationSpec extends Specification {
         context.setMaxMessageLength(64)
 
         when:
-        context.render(cmeCollection)
+        context.render(concurrentModificationCollection)
 
         then:
         context.builder.toString() == "[alpha, ...[CME]"
@@ -77,7 +69,7 @@ class StringBuilderWithContextAuditMarkerIntegrationSpec extends Specification {
         context.isTruncated()
     }
 
-    def "renders '...[MAX_DEPTH]' when a Map exceeds the MAX_RENDER_DEPTH (16) container nesting limit"() {
+    def "renders '...[MAX_DEPTH]' when a Map exceeds the MAX_RENDER_DEPTH container nesting limit"() {
         given:
         Map<String, Object> innermost = [k: "leaf"]
         Map<String, Object> nest = innermost
@@ -95,7 +87,7 @@ class StringBuilderWithContextAuditMarkerIntegrationSpec extends Specification {
     }
 
     def "Map of Object array of Map nesting emits a single MAX_DEPTH marker at the first frame that exceeds the limit and prevents inner content from leaking"() {
-        given: "deep nesting that alternates Map → Object[] → Map until depth exceeds MAX_RENDER_DEPTH"
+        given: "deep nesting that alternates Map -> Object[] -> Map until depth exceeds MAX_RENDER_DEPTH"
         Object node = "leaf"
         (1..(StringBuilderWithContext.MAX_RENDER_DEPTH + 2)).each { i ->
             node = (i % 2 == 0) ? ([k: node] as Map<String, Object>) : ([node] as Object[])
@@ -110,10 +102,10 @@ class StringBuilderWithContextAuditMarkerIntegrationSpec extends Specification {
         def rendered = context.builder.toString()
         rendered.contains("...[MAX_DEPTH]")
 
-        and: "the MAX_DEPTH marker appears exactly once — first-wins audit-marker latch holds across alternating container renderers"
+        and: "the MAX_DEPTH marker appears exactly once - first-wins audit-marker latch holds across alternating container renderers"
         rendered.findAll(/\.\.\.\[MAX_DEPTH\]/).size() == 1
 
-        and: "the innermost leaf payload did not leak through — the depth guard cut the chain before it reached the leaf"
+        and: "the innermost leaf payload did not leak through - the depth guard cut the chain before it reached the leaf"
         !rendered.contains("leaf")
 
         and: "the context was flagged truncated by the depth guard"

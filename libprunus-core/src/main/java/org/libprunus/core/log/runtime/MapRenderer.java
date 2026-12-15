@@ -3,27 +3,7 @@ package org.libprunus.core.log.runtime;
 import java.util.ConcurrentModificationException;
 import java.util.Map;
 
-/**
- * Renders {@link Map} values as <code>{k1=v1, k2=v2, ...}</code>.
- *
- * <p>Each entry's key and value are dispatched through {@link StringBuilderWithContext#appendObjectTo}.
- *
- * <p>Exception bucketing inside the body:
- * <ul>
- *   <li>{@link ConcurrentModificationException} → {@code "...[CME]"} via
- *       {@link StringBuilderWithContext#forceAppendAuditMarker}. Map iteration cannot produce
- *       {@link IndexOutOfBoundsException} (no positional access), so it is not in the caught set.
- *   <li>{@link Error} other than {@link StackOverflowError} is rethrown unchanged.
- *   <li>Every other {@link Throwable} (including {@link java.util.NoSuchElementException},
- *       {@link ClassCastException} raised by the {@code (Map<?, ?>) value} cast inside the body,
- *       and unchecked exceptions raised by user-supplied iterators) is recorded as
- *       {@code "...[<FQCN>]"} via {@link StringBuilderWithContext#appendThrowableFallback}.
- * </ul>
- *
- * <p>{@link StringBuilderWithContext#enterRenderDepth()} / {@link StringBuilderWithContext#exitRenderDepth()}
- * bracket the body; {@code exitRenderDepth} runs unconditionally via {@code finally}. The closing
- * <code>'}'</code> is silently dropped when the context is already truncated.
- */
+/** Renders {@link Map} values as <code>{k1=v1, k2=v2, ...}</code>; failures are bucketed into markers. */
 final class MapRenderer implements TypeRenderer {
 
     static final MapRenderer INSTANCE = new MapRenderer();

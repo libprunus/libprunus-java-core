@@ -1,9 +1,8 @@
 package org.libprunus.document.template.fixture
 
 import org.libprunus.document.template.RefusedMarker
-import org.libprunus.document.template.TemplateInspection
 import org.libprunus.document.template.TemplateRefusal
-import org.libprunus.document.template.TextFill
+import org.libprunus.document.template.syntax.TemplateInspection
 
 class TextRefusalBuilder {
     private TemplateRefusal reason = TemplateRefusal.UNCLOSED_MARKER
@@ -33,9 +32,5 @@ class TextRefusalBuilder {
 
     TemplateInspection.Refused inspection() {
         new TemplateInspection.Refused(reason, marker, line, column)
-    }
-
-    TextFill.Refused fill() {
-        new TextFill.Refused(reason, marker, line, column)
     }
 }

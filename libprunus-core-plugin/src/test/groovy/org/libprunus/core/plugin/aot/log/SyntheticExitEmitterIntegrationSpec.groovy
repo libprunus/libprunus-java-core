@@ -39,12 +39,12 @@ class SyntheticExitEmitterIntegrationSpec extends Specification {
         def request = new AotMethodLoggingTransformer.SyntheticMethodRequest(
                 method, methodPlan(method, LogLevel.OFF, LogLevel.INFO), context, "")
 
-        def cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS)
-        cw.visit(Opcodes.V21, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, internalName, null, "java/lang/Object", null)
-        SyntheticExitEmitter.emit(cw, internalName, request, [])
-        cw.visitEnd()
+        def classWriter = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS)
+        classWriter.visit(Opcodes.V21, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, internalName, null, "java/lang/Object", null)
+        SyntheticExitEmitter.emit(classWriter, internalName, request, [])
+        classWriter.visitEnd()
 
-        def loaded = loadClass(className, cw.toByteArray())
+        def loaded = loadClass(className, classWriter.toByteArray())
         def syntheticName = WeavingInternalNames.SYNTHETIC_EXIT_PREFIX + "staticInts"
         def syntheticMethod = loaded.getDeclaredMethod(syntheticName, org.slf4j.Logger)
         syntheticMethod.setAccessible(true)
@@ -63,9 +63,9 @@ class SyntheticExitEmitterIntegrationSpec extends Specification {
         noExceptionThrown()
     }
 
-    def "emit produces a synthetic exit that propagates a non-SOE Error thrown by atInfo when contextSlot was never acquired"() {
+    def "emit produces a synthetic exit that propagates a non-StackOverflowError Error thrown by atInfo when contextSlot was never acquired"() {
         given:
-        def className = "sample.synthetic.OomEarlyExit${System.nanoTime()}"
+        def className = "sample.synthetic.OutOfMemoryErrorEarlyExit${System.nanoTime()}"
         def internalName = className.replace('.', '/')
         def method = fixtureMethod("staticInts")
         def context = new AotMethodLoggingTransformer.MethodLogContext(
@@ -73,19 +73,19 @@ class SyntheticExitEmitterIntegrationSpec extends Specification {
         def request = new AotMethodLoggingTransformer.SyntheticMethodRequest(
                 method, methodPlan(method, LogLevel.OFF, LogLevel.INFO), context, "")
 
-        def cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS)
-        cw.visit(Opcodes.V21, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, internalName, null, "java/lang/Object", null)
-        SyntheticExitEmitter.emit(cw, internalName, request, [])
-        cw.visitEnd()
+        def classWriter = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS)
+        classWriter.visit(Opcodes.V21, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, internalName, null, "java/lang/Object", null)
+        SyntheticExitEmitter.emit(classWriter, internalName, request, [])
+        classWriter.visitEnd()
 
-        def loaded = loadClass(className, cw.toByteArray())
+        def loaded = loadClass(className, classWriter.toByteArray())
         def syntheticName = WeavingInternalNames.SYNTHETIC_EXIT_PREFIX + "staticInts"
         def syntheticMethod = loaded.getDeclaredMethod(syntheticName, org.slf4j.Logger)
         syntheticMethod.setAccessible(true)
 
-        def oom = new OutOfMemoryError("heap exhausted")
+        def outOfMemoryError = new OutOfMemoryError("heap exhausted")
         def failingLogger = Stub(org.slf4j.Logger) {
-            atInfo() >> { throw oom }
+            atInfo() >> { throw outOfMemoryError }
         }
 
         when:
@@ -93,23 +93,23 @@ class SyntheticExitEmitterIntegrationSpec extends Specification {
 
         then:
         def ex = thrown(java.lang.reflect.InvocationTargetException)
-        ex.cause.is(oom)
+        ex.cause.is(outOfMemoryError)
     }
 
     def "emit embeds the original method descriptor in the handler ownerAndMethod LDC string of the synthetic exit"() {
         given:
         def internalName = "sample/synthetic/LdcDescriptorExit"
         def method = fixtureMethod("staticInts")
-        def ctx = new AotMethodLoggingTransformer.MethodLogContext(
+        def context = new AotMethodLoggingTransformer.MethodLogContext(
                 "Fixture", "staticInts", LogLevel.INFO, LogLevel.INFO)
         def request = new AotMethodLoggingTransformer.SyntheticMethodRequest(
-                method, methodPlan(method, LogLevel.INFO, LogLevel.INFO), ctx, "")
+                method, methodPlan(method, LogLevel.INFO, LogLevel.INFO), context, "")
 
-        def cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS)
-        cw.visit(Opcodes.V21, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, internalName, null, "java/lang/Object", null)
-        SyntheticExitEmitter.emit(cw, internalName, request, [])
-        cw.visitEnd()
-        def bytes = cw.toByteArray()
+        def classWriter = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS)
+        classWriter.visit(Opcodes.V21, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, internalName, null, "java/lang/Object", null)
+        SyntheticExitEmitter.emit(classWriter, internalName, request, [])
+        classWriter.visitEnd()
+        def bytes = classWriter.toByteArray()
 
         def exitSyntheticName = WeavingInternalNames.SYNTHETIC_EXIT_PREFIX + "staticInts"
 

@@ -18,6 +18,7 @@ import org.springframework.context.annotation.Bean;
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 @ConditionalOnClass(DefaultErrorAttributes.class)
 public class ErrorAttributesAutoConfiguration {
+    public ErrorAttributesAutoConfiguration() {}
 
     @Bean
     @ConditionalOnMissingBean(ErrorAttributes.class)

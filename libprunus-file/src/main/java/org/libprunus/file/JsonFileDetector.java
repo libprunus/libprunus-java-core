@@ -16,6 +16,8 @@ import tools.jackson.core.exc.StreamConstraintsException;
 import tools.jackson.core.json.JsonFactory;
 
 public final class JsonFileDetector implements StreamingFileContentDetector {
+    public JsonFileDetector() {}
+
     @Override
     public FileInspectionResult inspect(Path file, FileInspectionBudget budget) throws IOException {
         try (FileInspectionInput input = new FileInspectionInput(file, budget)) {
@@ -55,14 +57,22 @@ public final class JsonFileDetector implements StreamingFileContentDetector {
                     case END_ARRAY, END_OBJECT -> {
                         if (--depth == 0) state = RootState.COMPLETE;
                     }
-                    default -> {
+                    case NOT_AVAILABLE,
+                            PROPERTY_NAME,
+                            VALUE_EMBEDDED_OBJECT,
+                            VALUE_STRING,
+                            VALUE_NUMBER_INT,
+                            VALUE_NUMBER_FLOAT,
+                            VALUE_TRUE,
+                            VALUE_FALSE,
+                            VALUE_NULL -> {
                         if (depth == 0) state = RootState.COMPLETE;
                     }
                 }
             }
             return state == RootState.COMPLETE ? FileInspectionResult.MATCH : FileInspectionResult.MISMATCH;
         } catch (StreamConstraintsException complex) {
-            throw FileInspectionBudget.exceeded();
+            throw FileInspectionBudget.complexityExceeded();
         } catch (JacksonIOException failure) {
             IOException cause = failure.getCause();
             if (cause instanceof CharacterCodingException || cause instanceof TextFileDetector.InvalidText) {

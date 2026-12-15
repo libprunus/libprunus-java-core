@@ -12,7 +12,7 @@ import spock.lang.Specification
 
 class FlywayCommandAutoConfigurationIntegrationSpec extends Specification {
 
-    private final ApplicationContextRunner runner = new ApplicationContextRunner()
+    private static final ApplicationContextRunner RUNNER = new ApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(FlywayCommandAutoConfiguration))
 
     def "is registered as an auto-configuration, so a consumer imports nothing"() {
@@ -27,7 +27,7 @@ class FlywayCommandAutoConfigurationIntegrationSpec extends Specification {
         String[] registered = null
 
         when:
-        runner.withClassLoader(new FilteredClassLoader(Flyway))
+        RUNNER.withClassLoader(new FilteredClassLoader(Flyway))
                 .run { context ->
                     failure = context.startupFailure
                     registered = context.getBeanNamesForType(FlywayMigrationStrategy)
@@ -44,7 +44,7 @@ class FlywayCommandAutoConfigurationIntegrationSpec extends Specification {
         String[] registered = null
 
         when:
-        runner.withPropertyValues('spring.flyway.enabled=false')
+        RUNNER.withPropertyValues('spring.flyway.enabled=false')
                 .run { context ->
                     failure = context.startupFailure
                     registered = context.getBeanNamesForType(FlywayMigrationStrategy)
@@ -60,7 +60,7 @@ class FlywayCommandAutoConfigurationIntegrationSpec extends Specification {
         FlywayCommand bound = null
 
         when:
-        runner.withPropertyValues("prunus.flyway.command=$rawValue")
+        RUNNER.withPropertyValues("prunus.flyway.command=$rawValue")
                 .run { context -> bound = context.getBean(FlywayCommandAutoConfiguration.CommandProperties).command() }
 
         then:
@@ -78,7 +78,7 @@ class FlywayCommandAutoConfigurationIntegrationSpec extends Specification {
         Throwable failure = null
 
         when:
-        runner.withPropertyValues("prunus.flyway.command=$rawValue")
+        RUNNER.withPropertyValues("prunus.flyway.command=$rawValue")
                 .run { context -> failure = context.startupFailure }
 
         then:
@@ -93,7 +93,7 @@ class FlywayCommandAutoConfigurationIntegrationSpec extends Specification {
         Throwable failure = null
 
         when:
-        runner.withPropertyValues(propertyValues as String[])
+        RUNNER.withPropertyValues(propertyValues as String[])
                 .run { context -> failure = context.startupFailure }
 
         then:
@@ -115,7 +115,7 @@ class FlywayCommandAutoConfigurationIntegrationSpec extends Specification {
         FlywayMigrationStrategy resolved = null
 
         when:
-        runner.withBean('customStrategy', FlywayMigrationStrategy, { custom })
+        RUNNER.withBean('customStrategy', FlywayMigrationStrategy, { custom })
                 .run { context ->
                     failure = context.startupFailure
                     if (failure == null) {

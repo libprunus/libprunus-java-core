@@ -9,6 +9,7 @@ import java.nio.file.StandardOpenOption
 import java.nio.file.spi.FileSystemProvider
 import org.libprunus.file.fixture.FileInspectionBudgetBuilder
 import org.libprunus.file.fixture.PrefixThenFailureChannel
+import org.libprunus.file.fixture.RefusalLog
 import spock.lang.Specification
 import spock.lang.TempDir
 import tools.jackson.core.StreamReadConstraints
@@ -151,15 +152,21 @@ class JsonFileDetectorIntegrationSpec extends Specification {
                 .jsonMaximumDepth(1).jsonMaximumNumberLength(3).jsonMaximumStringLength(8).jsonMaximumNameLength(8).build()
         def global = StreamReadConstraints.defaults()
 
+        def logs = RefusalLog.capture()
+
         when:
         def result = FileContentInspection.inspect(new JsonFileDetector(), file, budget)
 
         then:
         verifyAll {
+            logs.refusals() == ['FINE File inspection refused: rule=complexity stage=path']
             result == FileInspectionResult.TOO_COMPLEX
             StreamReadConstraints.defaults().is(global)
             Files.readAllBytes(file) == bytes
         }
+
+        cleanup:
+        logs?.close()
 
         where:
         scenario << JsonConstraint.values()

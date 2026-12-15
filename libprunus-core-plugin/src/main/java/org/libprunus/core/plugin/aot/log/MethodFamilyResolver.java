@@ -44,7 +44,6 @@ final class MethodFamilyResolver {
             return OverrideChainAnalysis.EMPTY;
         }
         List<List<MethodDescription>> layers = new ArrayList<>();
-        // WHY: O(N^2) two-pointer topological partition; override chain breadth expected to stay below 10 in real code.
         while (!allMatches.isEmpty()) {
             List<MethodDescription> currentLayer = new ArrayList<>();
             for (MethodDescription m1 : allMatches) {

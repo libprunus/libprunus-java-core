@@ -7,12 +7,8 @@ import tools.jackson.databind.jsontype.BasicPolymorphicTypeValidator;
 import tools.jackson.databind.jsontype.DefaultBaseTypeLimitingValidator;
 import tools.jackson.databind.jsontype.PolymorphicTypeValidator;
 
-/**
- * Polymorphic-type validator that composes two defenses: it keeps Jackson's default unsafe-base-type
- * limiting (denies {@code Object}, {@code Serializable}, ... as base types) and additionally only
- * resolves subtypes whose class name lies within an allow-listed package. Installing a bare subtype
- * allow-list would replace — and thereby drop — Jackson's base-type defense, so both are retained.
- */
+/** Keeps Jackson's base-type limiting and also restricts subtypes to allow-listed packages;
+ * a bare subtype allow-list would drop the base-type defense. */
 final class BaseTypeLimitingPackageValidator extends PolymorphicTypeValidator.Base {
 
     private final PolymorphicTypeValidator baseTypeLimit = new DefaultBaseTypeLimitingValidator();
@@ -21,8 +17,7 @@ final class BaseTypeLimitingPackageValidator extends PolymorphicTypeValidator.Ba
     BaseTypeLimitingPackageValidator(List<String> allowedPackages) {
         var allowList = BasicPolymorphicTypeValidator.builder();
         for (String allowedPackage : allowedPackages) {
-            // Match on the package boundary: append the separator so "com.app" cannot also
-            // match a sibling package "com.application".
+            // A package prefix must end at a package boundary.
             var prefix = allowedPackage.endsWith(".") ? allowedPackage : allowedPackage + ".";
             allowList.allowIfSubType(prefix);
         }

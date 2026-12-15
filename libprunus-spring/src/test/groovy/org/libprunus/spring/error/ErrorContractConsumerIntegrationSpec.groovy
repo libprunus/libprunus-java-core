@@ -28,6 +28,7 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.client.RestClient
 import org.springframework.web.client.RestClientResponseException
+import spock.lang.Shared
 import spock.lang.Specification
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, classes = TestApp)
@@ -40,7 +41,7 @@ class ErrorContractConsumerIntegrationSpec extends Specification {
 
     private static final String PASSWORD = "secret"
 
-    private final RestClient client = RestClient.create()
+    @Shared private RestClient client = RestClient.create()
 
     def "a client deserializes a successful response into the domain type, not a ProblemDetail"() {
         when:
@@ -95,7 +96,7 @@ class ErrorContractConsumerIntegrationSpec extends Specification {
         failure.statusCode.value() == 403
         failure.getResponseBodyAs(ProblemDetail).properties.get("code") == "FORBIDDEN"
 
-        and: "Boot's /error attributes, not the outlet's ProblemDetail — this is what the hand-off changed"
+        and: "the body is Boot's /error attributes, not a ProblemDetail"
         failure.responseHeaders.contentType.isCompatibleWith(MediaType.APPLICATION_JSON)
         failure.responseBodyAsString.contains('"path":"/secure/admin"')
         !failure.responseBodyAsString.contains('"title"')

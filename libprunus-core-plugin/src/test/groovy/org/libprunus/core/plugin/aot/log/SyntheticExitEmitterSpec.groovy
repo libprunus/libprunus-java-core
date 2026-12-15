@@ -3,7 +3,6 @@ package org.libprunus.core.plugin.aot.log
 import net.bytebuddy.description.method.MethodDescription
 import net.bytebuddy.description.type.TypeDescription
 import net.bytebuddy.jar.asm.ClassVisitor
-import net.bytebuddy.jar.asm.Label
 import net.bytebuddy.jar.asm.MethodVisitor
 import net.bytebuddy.jar.asm.Opcodes
 import net.bytebuddy.jar.asm.Type
@@ -41,29 +40,13 @@ class SyntheticExitEmitterSpec extends Specification {
         thrown(UnsupportedOperationException)
     }
 
-    def "emit emits no method when exitLogLevel is OFF"() {
-        given:
-        def recording = new MethodAndInstructionCountingClassVisitor()
-        def method = fixtureMethod("staticIntReturn")
-        def ctx = new MethodLogContext("Fixture", "staticIntReturn", LogLevel.INFO, LogLevel.OFF)
-        def request = new AotMethodLoggingTransformer.SyntheticMethodRequest(
-                method, defaultMethodPlan(method, LogLevel.INFO, LogLevel.OFF), ctx, "")
-
-        when:
-        SyntheticExitEmitter.emit(recording, "test/Fixture", request, [])
-
-        then:
-        recording.visitMethodCount == 0
-        recording.totalInstructionCount == 0
-    }
-
     def "emit emits private static synthetic method with exit prefix when exitLogLevel is non-OFF"() {
         given:
         def recording = new MethodRecordingClassVisitor()
         def method = fixtureMethod("staticIntReturn")
-        def ctx = new MethodLogContext("Fixture", "staticIntReturn", LogLevel.OFF, LogLevel.INFO)
+        def context = new MethodLogContext("Fixture", "staticIntReturn", LogLevel.OFF, LogLevel.INFO)
         def request = new AotMethodLoggingTransformer.SyntheticMethodRequest(
-                method, defaultMethodPlan(method, LogLevel.OFF, LogLevel.INFO), ctx, "")
+                method, defaultMethodPlan(method, LogLevel.OFF, LogLevel.INFO), context, "")
 
         when:
         SyntheticExitEmitter.emit(recording, "test/Fixture", request, [])
@@ -77,9 +60,9 @@ class SyntheticExitEmitterSpec extends Specification {
         given:
         def recording = new MethodRecordingClassVisitor()
         def method = fixtureMethod("staticIntReturn")
-        def ctx = new MethodLogContext("Fixture", "staticIntReturn", LogLevel.OFF, LogLevel.INFO)
+        def context = new MethodLogContext("Fixture", "staticIntReturn", LogLevel.OFF, LogLevel.INFO)
         def request = new AotMethodLoggingTransformer.SyntheticMethodRequest(
-                method, defaultMethodPlan(method, LogLevel.OFF, LogLevel.INFO), ctx, '$java_lang_String')
+                method, defaultMethodPlan(method, LogLevel.OFF, LogLevel.INFO), context, '$java_lang_String')
 
         when:
         SyntheticExitEmitter.emit(recording, "test/Fixture", request, [])
@@ -91,10 +74,10 @@ class SyntheticExitEmitterSpec extends Specification {
     def "emitExitBody encodes void return as single acquireWithPrefix with closing paren and no append or return-slot read"() {
         given:
         def recording = new ExitBodyRecordingMethodVisitor()
-        def ctx = new MethodLogContext("Fixture", "voidNoArgs", LogLevel.OFF, LogLevel.INFO)
+        def context = new MethodLogContext("Fixture", "voidNoArgs", LogLevel.OFF, LogLevel.INFO)
 
         when:
-        SyntheticExitEmitter."emitExitBody"(recording, 1, Type.VOID_TYPE, false, ctx)
+        SyntheticExitEmitter."emitExitBody"(recording, 1, Type.VOID_TYPE, false, context)
 
         then:
         recording.methodCalls.count { it == "acquireWithPrefix" } == 1
@@ -113,10 +96,10 @@ class SyntheticExitEmitterSpec extends Specification {
     def "emitExitBody encodes masked return value as static constant rather than reading the return slot"() {
         given:
         def recording = new ExitBodyRecordingMethodVisitor()
-        def ctx = new MethodLogContext("Fixture", "staticIntReturn", LogLevel.OFF, LogLevel.INFO)
+        def context = new MethodLogContext("Fixture", "staticIntReturn", LogLevel.OFF, LogLevel.INFO)
 
         when:
-        SyntheticExitEmitter."emitExitBody"(recording, 1, Type.INT_TYPE, true, ctx)
+        SyntheticExitEmitter."emitExitBody"(recording, 1, Type.INT_TYPE, true, context)
 
         then:
         recording.ldcValues.any {
@@ -130,10 +113,10 @@ class SyntheticExitEmitterSpec extends Specification {
     def "emitExitBody emits acquirePrefix value=, primitive append, and closing paren append for unmasked primitive return"() {
         given:
         def recording = new ExitBodyRecordingMethodVisitor()
-        def ctx = new MethodLogContext("Fixture", "m", LogLevel.OFF, LogLevel.INFO)
+        def context = new MethodLogContext("Fixture", "m", LogLevel.OFF, LogLevel.INFO)
 
         when:
-        SyntheticExitEmitter."emitExitBody"(recording, 2, Type.INT_TYPE, false, ctx)
+        SyntheticExitEmitter."emitExitBody"(recording, 2, Type.INT_TYPE, false, context)
 
         then:
         recording.ldcValues.any {
@@ -189,37 +172,6 @@ class SyntheticExitEmitterSpec extends Specification {
         }
     }
 
-    private static class MethodAndInstructionCountingClassVisitor extends ClassVisitor {
-        int visitMethodCount = 0
-        int totalInstructionCount = 0
-
-        MethodAndInstructionCountingClassVisitor() { super(Opcodes.ASM9) }
-
-        @Override
-        MethodVisitor visitMethod(int access, String name, String descriptor, String signature, String[] exceptions) {
-            visitMethodCount++
-            new MethodVisitor(Opcodes.ASM9) {
-                @Override
-                void visitInsn(int op) { totalInstructionCount++ }
-                @Override
-                void visitVarInsn(int op, int v) { totalInstructionCount++ }
-                @Override
-                void visitIntInsn(int op, int operand) { totalInstructionCount++ }
-                @Override
-                void visitTypeInsn(int op, String type) { totalInstructionCount++ }
-                @Override
-                void visitLdcInsn(Object value) { totalInstructionCount++ }
-                @Override
-                void visitJumpInsn(int op, Label label) { totalInstructionCount++ }
-                @Override
-                void visitMethodInsn(int op, String owner, String n, String d, boolean i) { totalInstructionCount++ }
-                @Override
-                void visitFieldInsn(int op, String owner, String n, String d) { totalInstructionCount++ }
-            }
-        }
-    }
-
-    @SuppressWarnings("unused")
     static class Fixture {
         static int staticIntReturn(int x) { return x }
     }

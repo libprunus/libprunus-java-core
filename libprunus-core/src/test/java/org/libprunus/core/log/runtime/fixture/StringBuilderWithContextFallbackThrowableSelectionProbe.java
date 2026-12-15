@@ -10,14 +10,14 @@ public final class StringBuilderWithContextFallbackThrowableSelectionProbe {
     }
 
     public static void main(String[] args) throws Throwable {
-        OutOfMemoryError oom = new OutOfMemoryError("fatal");
+        OutOfMemoryError outOfMemoryError = new OutOfMemoryError("fatal");
         StringBuilderWithContext context = StringBuilderPool.acquire();
         try {
-            StringBuilderWithContext.recoverToStringFallback("probe", context, oom);
+            StringBuilderWithContext.recoverToStringFallback("probe", context, outOfMemoryError);
             System.out.println("FALLBACK_THROWABLE_SELECTION_FAILED: expected OOM to be thrown");
             System.exit(1);
         } catch (OutOfMemoryError e) {
-            if (e == oom && e.getSuppressed().length == 0) {
+            if (e == outOfMemoryError && e.getSuppressed().length == 0) {
                 System.out.println("FALLBACK_THROWABLE_SELECTION_OK");
             } else {
                 System.out.println("FALLBACK_THROWABLE_SELECTION_FAILED");

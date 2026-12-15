@@ -14,11 +14,13 @@ import org.springframework.web.HttpRequestMethodNotSupportedException
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.servlet.resource.NoResourceFoundException
+import spock.lang.Shared
 import spock.lang.Specification
 
 class ApiErrorHandlerIntegrationSpec extends Specification {
 
-    private final MockMvc mockMvc = MockMvcBuilders
+    @Shared
+    private MockMvc mockMvc = MockMvcBuilders
             .standaloneSetup(new TestController())
             .setControllerAdvice(new ApiErrorHandler())
             .build()

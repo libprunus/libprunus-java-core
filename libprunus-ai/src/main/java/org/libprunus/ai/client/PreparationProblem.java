@@ -1,0 +1,11 @@
+package org.libprunus.ai.client;
+
+public enum PreparationProblem {
+    CALL_INVALID,
+    CAPABILITY_UNSUPPORTED,
+    HISTORY_UNAVAILABLE,
+    RETENTION_UNAVAILABLE,
+    SCHEMA_OR_TOOL_LIMIT,
+    TRANSPORT_UNREPRESENTABLE,
+    REQUEST_TOO_LARGE
+}

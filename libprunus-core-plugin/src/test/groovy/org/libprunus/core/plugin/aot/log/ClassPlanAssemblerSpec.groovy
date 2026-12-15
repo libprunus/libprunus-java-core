@@ -29,7 +29,7 @@ class ClassPlanAssemblerSpec extends Specification {
                 false)
     }
 
-    def "assembleFromRouteGraph translates parameterFamilies and returnFamily into ignored and masked bitmasks"() {
+    def "assembleFromRouteGraph translates parameterFamilies and returnFamily into suppressed and masked bitmasks"() {
         given:
         def method = fixtureMethod(methodName)
         def node = methodNode(method, parameterFamilies, returnFamily)
@@ -38,13 +38,13 @@ class ClassPlanAssemblerSpec extends Specification {
         def plan = ClassPlanAssembler.assembleFromRouteGraph(method, node, LogLevel.DEBUG, LogLevel.WARN)
 
         then:
-        plan.ignoredParamMask() as List == expectedIgnored as List
+        plan.suppressedParameterMask() as List == expectedSuppressed as List
         plan.maskedParamMask() as List == expectedMasked as List
-        plan.returnIgnored() == expectedReturnIgnored
+        plan.returnSuppressed() == expectedReturnSuppressed
         plan.returnMasked() == expectedReturnMasked
 
         where:
-        methodName  | parameterFamilies                              | returnFamily        || expectedIgnored | expectedMasked | expectedReturnIgnored | expectedReturnMasked
+        methodName  | parameterFamilies                              | returnFamily        || expectedSuppressed | expectedMasked | expectedReturnSuppressed | expectedReturnMasked
         "twoArgs"   | [Family.NONE, Family.NONE]                     | Family.NONE         || [0L]            | [0L]           | false                 | false
         "twoArgs"   | [Family.SUPPRESS, Family.NONE]                 | Family.NONE         || [1L]            | [0L]           | false                 | false
         "twoArgs"   | [Family.NONE, Family.MASK]                     | Family.NONE         || [0L]            | [2L]           | false                 | false
@@ -76,19 +76,19 @@ class ClassPlanAssemblerSpec extends Specification {
     def "MethodPlan compact constructor round-trips methodKey identity, mask contents, return flags, and both LogLevels"() {
         given:
         def methodKey = new ClassPlanAssembler.MethodKey("sample/ApiService", "findById", "(Ljava/lang/String;)Ljava/lang/String;")
-        def ignoredMask = [5L] as long[]
+        def suppressedMask = [5L] as long[]
         def maskedMask = [6L] as long[]
 
         when:
         def plan = new ClassPlanAssembler.MethodPlan(
-                methodKey, ignoredMask, maskedMask, true, false, LogLevel.INFO, LogLevel.ERROR)
+                methodKey, suppressedMask, maskedMask, true, false, LogLevel.INFO, LogLevel.ERROR)
 
         then:
         plan.methodKey().is(methodKey)
-        plan.ignoredParamMask() as List == ignoredMask as List
+        plan.suppressedParameterMask() as List == suppressedMask as List
         plan.maskedParamMask() as List == maskedMask as List
         plan.returnMasked()
-        !plan.returnIgnored()
+        !plan.returnSuppressed()
         plan.effectiveEnterLevel() == LogLevel.INFO
         plan.effectiveExitLevel() == LogLevel.ERROR
         plan.effectiveEnterLevel() != plan.effectiveExitLevel()
@@ -103,13 +103,13 @@ class ClassPlanAssemblerSpec extends Specification {
                 methodKey, null, null, false, false, LogLevel.INFO, LogLevel.INFO)
 
         then:
-        plan.ignoredParamMask() == null
+        plan.suppressedParameterMask() == null
         plan.maskedParamMask() == null
-        !plan.isParamIgnored(0)
+        !plan.isParameterSuppressed(0)
         !plan.isParamMasked(0)
     }
 
-    def "MethodPlan compact constructor stores returnIgnored true and returnMasked false independently"() {
+    def "MethodPlan compact constructor stores returnSuppressed true and returnMasked false independently"() {
         given:
         def methodKey = new ClassPlanAssembler.MethodKey("sample/ApiService", "secret", "()Ljava/lang/String;")
 
@@ -118,11 +118,11 @@ class ClassPlanAssemblerSpec extends Specification {
                 methodKey, null, null, false, true, LogLevel.INFO, LogLevel.INFO)
 
         then:
-        plan.returnIgnored()
+        plan.returnSuppressed()
         !plan.returnMasked()
     }
 
-    def "MethodPlan compact constructor clones ignoredParamMask so caller mutation is not observed"() {
+    def "MethodPlan compact constructor clones suppressedParameterMask so caller mutation is not observed"() {
         given:
         def methodKey = new ClassPlanAssembler.MethodKey("sample/ApiService", "update", "(J)V")
         def originalMask = [7L] as long[]
@@ -133,9 +133,9 @@ class ClassPlanAssemblerSpec extends Specification {
         originalMask[0] = 0L
 
         then:
-        plan.ignoredParamMask()[0] == 7L
+        plan.suppressedParameterMask()[0] == 7L
         plan.maskedParamMask() == null
-        !plan.ignoredParamMask().is(originalMask)
+        !plan.suppressedParameterMask().is(originalMask)
     }
 
     def "MethodPlan compact constructor clones maskedParamMask so caller mutation is not observed"() {
@@ -150,7 +150,7 @@ class ClassPlanAssemblerSpec extends Specification {
 
         then:
         plan.maskedParamMask()[0] == 3L
-        plan.ignoredParamMask() == null
+        plan.suppressedParameterMask() == null
         !plan.maskedParamMask().is(originalMask)
     }
 
@@ -161,29 +161,29 @@ class ClassPlanAssemblerSpec extends Specification {
                 methodKey, [11L] as long[], [22L] as long[], false, false, LogLevel.INFO, LogLevel.INFO)
 
         when:
-        def firstIgnored = plan.ignoredParamMask()
-        def secondIgnored = plan.ignoredParamMask()
+        def firstSuppressed = plan.suppressedParameterMask()
+        def secondSuppressed = plan.suppressedParameterMask()
         def firstMasked = plan.maskedParamMask()
         def secondMasked = plan.maskedParamMask()
-        firstIgnored[0] = 0L
+        firstSuppressed[0] = 0L
         firstMasked[0] = 0L
 
         then:
-        !firstIgnored.is(secondIgnored)
+        !firstSuppressed.is(secondSuppressed)
         !firstMasked.is(secondMasked)
-        secondIgnored[0] == 11L
+        secondSuppressed[0] == 11L
         secondMasked[0] == 22L
-        plan.isParamIgnored(0)
+        plan.isParameterSuppressed(0)
         plan.isParamMasked(1)
     }
 
-    def "MethodPlan isParamIgnored returns the configured bit with null and out-of-bounds short-circuit"() {
+    def "MethodPlan isParameterSuppressed returns the configured bit with null and out-of-bounds short-circuit"() {
         given:
         def methodKey = new ClassPlanAssembler.MethodKey("sample/ApiService", "get", "()V")
         def methodPlan = new ClassPlanAssembler.MethodPlan(methodKey, mask, null, false, false, LogLevel.INFO, LogLevel.INFO)
 
         expect:
-        methodPlan.isParamIgnored(index) == expected
+        methodPlan.isParameterSuppressed(index) == expected
 
         where:
         mask                 | index || expected
@@ -209,7 +209,6 @@ class ClassPlanAssemblerSpec extends Specification {
         [0b1L] as long[]     | 128   || false
     }
 
-    @SuppressWarnings("unused")
     static class ClassPlanFixture {
         void noArgs() {}
 

@@ -1,7 +1,6 @@
 package org.libprunus.core.plugin.aot.log
 
 import groovy.transform.PackageScope
-import net.bytebuddy.description.type.TypeDescription
 import net.bytebuddy.dynamic.ClassFileLocator
 import net.bytebuddy.jar.asm.Type
 import net.bytebuddy.pool.TypePool
@@ -15,6 +14,7 @@ import org.libprunus.core.log.annotation.ToStringProfile
 import org.libprunus.core.log.annotation.ToStringProfiles
 import org.libprunus.core.log.runtime.LogLevel
 import org.libprunus.core.plugin.aot.log.fixture.registry.InterfaceFieldExtractorRegistry
+import org.libprunus.core.plugin.aot.log.fixture.registry.MixedProfileRegistry
 import spock.lang.Specification
 
 class RegistryRouteGraphBuilderSpec extends Specification {
@@ -25,7 +25,7 @@ class RegistryRouteGraphBuilderSpec extends Specification {
         def typePool = TypePool.Default.of(locator)
 
         when:
-        def graph = new RegistryRouteGraphBuilder().build(BareRegistry.name, locator, typePool)
+        def graph = new RegistryRouteGraphBuilder().build(BareRegistry.name, typePool)
 
         then:
         graph.metadata().registryBinaryName() == BareRegistry.name
@@ -39,7 +39,7 @@ class RegistryRouteGraphBuilderSpec extends Specification {
         given:
         def locator = ClassFileLocator.ForClassLoader.of(BareRegistry.classLoader)
         def typePool = TypePool.Default.of(locator)
-        def graph = new RegistryRouteGraphBuilder().build(BareRegistry.name, locator, typePool)
+        def graph = new RegistryRouteGraphBuilder().build(BareRegistry.name, typePool)
         def sampleType = typePool.describe(SampleClass.name).resolve()
 
         when:
@@ -62,7 +62,7 @@ class RegistryRouteGraphBuilderSpec extends Specification {
         def typePool = TypePool.Default.of(locator)
 
         when:
-        new RegistryRouteGraphBuilder().build(NoLogRegistry.name, locator, typePool)
+        new RegistryRouteGraphBuilder().build(NoLogRegistry.name, typePool)
 
         then:
         def ex = thrown(IllegalStateException)
@@ -78,7 +78,7 @@ class RegistryRouteGraphBuilderSpec extends Specification {
         def absentName = "com.totally.absent.NotAClass"
 
         when:
-        new RegistryRouteGraphBuilder().build(absentName, locator, typePool)
+        new RegistryRouteGraphBuilder().build(absentName, typePool)
 
         then:
         def ex = thrown(IllegalStateException)
@@ -92,7 +92,7 @@ class RegistryRouteGraphBuilderSpec extends Specification {
         def brokenTypePool = new ThrowingTypePool()
 
         when:
-        new RegistryRouteGraphBuilder().build("any.Class", ClassFileLocator.NoOp.INSTANCE, brokenTypePool)
+        new RegistryRouteGraphBuilder().build("any.Class", brokenTypePool)
 
         then:
         def ex = thrown(IllegalStateException)
@@ -108,7 +108,7 @@ class RegistryRouteGraphBuilderSpec extends Specification {
         def typePool = TypePool.Default.of(locator)
 
         when:
-        def graph = new RegistryRouteGraphBuilder().build(MaxLenRegistry.name, locator, typePool)
+        def graph = new RegistryRouteGraphBuilder().build(MaxLenRegistry.name, typePool)
 
         then:
         graph.metadata().maxMessageLength() == 2048
@@ -121,7 +121,7 @@ class RegistryRouteGraphBuilderSpec extends Specification {
         def typePool = TypePool.Default.of(locator)
 
         when:
-        def graph = new RegistryRouteGraphBuilder().build(WhitelistedRegistry.name, locator, typePool)
+        def graph = new RegistryRouteGraphBuilder().build(WhitelistedRegistry.name, typePool)
 
         then:
         graph.metadata().directToStringWhitelist() == ["java.util.List", "java.util.Map", "java.lang.String"]
@@ -134,7 +134,7 @@ class RegistryRouteGraphBuilderSpec extends Specification {
         def typePool = TypePool.Default.of(locator)
 
         when:
-        def graph = new RegistryRouteGraphBuilder().build(OneMethodProfileRegistry.name, locator, typePool)
+        def graph = new RegistryRouteGraphBuilder().build(OneMethodProfileRegistry.name, typePool)
 
         then:
         graph.methodLoggingRules().size() == 1
@@ -151,7 +151,7 @@ class RegistryRouteGraphBuilderSpec extends Specification {
         def typePool = TypePool.Default.of(locator)
 
         when:
-        def graph = new RegistryRouteGraphBuilder().build(TwoMethodProfilesRegistry.name, locator, typePool)
+        def graph = new RegistryRouteGraphBuilder().build(TwoMethodProfilesRegistry.name, typePool)
 
         then:
         graph.methodLoggingRules().size() == 2
@@ -164,7 +164,7 @@ class RegistryRouteGraphBuilderSpec extends Specification {
         def typePool = TypePool.Default.of(locator)
 
         when:
-        def graph = new RegistryRouteGraphBuilder().build(OneToStringProfileRegistry.name, locator, typePool)
+        def graph = new RegistryRouteGraphBuilder().build(OneToStringProfileRegistry.name, typePool)
 
         then:
         graph.toStringRules().size() == 1
@@ -178,11 +178,29 @@ class RegistryRouteGraphBuilderSpec extends Specification {
         def typePool = TypePool.Default.of(locator)
 
         when:
-        def graph = new RegistryRouteGraphBuilder().build(TwoToStringProfilesRegistry.name, locator, typePool)
+        def graph = new RegistryRouteGraphBuilder().build(TwoToStringProfilesRegistry.name, typePool)
 
         then:
         graph.toStringRules().size() == 2
         graph.toStringRules()*.routeId() == ["pojo-route-0", "pojo-route-1"]
+    }
+
+    def "build keeps route ids for both profile kinds and matches toString using normalized selectors"() {
+        given:
+        def locator = ClassFileLocator.ForClassLoader.of(MixedProfileRegistry.classLoader)
+        def typePool = TypePool.Default.of(locator)
+
+        when:
+        def graph = new RegistryRouteGraphBuilder().build(MixedProfileRegistry.name, typePool)
+
+        then:
+        verifyAll {
+            graph.methodLoggingRules()*.routeId() == ["method-route-0"]
+            graph.toStringRules()*.routeId() == ["pojo-route-0"]
+            graph.toStringRules().any { it.matches("sample.dto", "ItemDto") }
+            !graph.toStringRules().any { it.matches("sample.dto.hidden", "ItemDto") }
+            !graph.toStringRules().any { it.matches("sample.dto", "ItemService") }
+        }
     }
 
     def "build applies MethodLoggingProfile entryLevel and exitLevel overrides verbatim into the assembled MethodLoggingRule"() {
@@ -191,7 +209,7 @@ class RegistryRouteGraphBuilderSpec extends Specification {
         def typePool = TypePool.Default.of(locator)
 
         when:
-        def graph = new RegistryRouteGraphBuilder().build(CustomLevelsRegistry.name, locator, typePool)
+        def graph = new RegistryRouteGraphBuilder().build(CustomLevelsRegistry.name, typePool)
 
         then:
         graph.methodLoggingRules()[0].entryLevel() == LogLevel.DEBUG
@@ -205,7 +223,7 @@ class RegistryRouteGraphBuilderSpec extends Specification {
         def expectedDescriptor = Type.getMethodDescriptor(ProfileWithFieldsRegistry.getDeclaredMethod("traceId"))
 
         when:
-        def graph = new RegistryRouteGraphBuilder().build(ProfileWithFieldsRegistry.name, locator, typePool)
+        def graph = new RegistryRouteGraphBuilder().build(ProfileWithFieldsRegistry.name, typePool)
 
         then:
         graph.methodLoggingRules()[0].fieldExtractors().size() == 1
@@ -223,7 +241,7 @@ class RegistryRouteGraphBuilderSpec extends Specification {
         def typePool = TypePool.Default.of(locator)
 
         when:
-        def graph = new RegistryRouteGraphBuilder().build(InterfaceFieldExtractorRegistry.name, locator, typePool)
+        def graph = new RegistryRouteGraphBuilder().build(InterfaceFieldExtractorRegistry.name, typePool)
 
         then:
         graph.methodLoggingRules()[0].fieldExtractors()[0].isInterface() == true
@@ -235,7 +253,7 @@ class RegistryRouteGraphBuilderSpec extends Specification {
         def typePool = TypePool.Default.of(locator)
 
         when:
-        new RegistryRouteGraphBuilder().build(UnknownFieldRefRegistry.name, locator, typePool)
+        new RegistryRouteGraphBuilder().build(UnknownFieldRefRegistry.name, typePool)
 
         then:
         def ex = thrown(IllegalStateException)
@@ -251,7 +269,7 @@ class RegistryRouteGraphBuilderSpec extends Specification {
         def typePool = TypePool.Default.of(locator)
 
         when:
-        def graph = new RegistryRouteGraphBuilder().build(DupeFieldRefsRegistry.name, locator, typePool)
+        def graph = new RegistryRouteGraphBuilder().build(DupeFieldRefsRegistry.name, typePool)
 
         then:
         graph.methodLoggingRules()[0].fieldExtractors()*.fieldName() == ["a", "b"]

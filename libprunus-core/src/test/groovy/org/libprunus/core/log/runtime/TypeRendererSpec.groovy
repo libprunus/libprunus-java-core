@@ -26,7 +26,7 @@ class TypeRendererSpec extends Specification {
         and: "render returns void so dispatch results are produced only via StringBuilderWithContext side effects"
         render.returnType == void.class
 
-        and: "render parameter list locks the (StringBuilderWithContext, Object) shape assumed by verifyNoCaptureRendererCandidates"
+        and: "render parameter list locks the (StringBuilderWithContext, Object) shape assumed by verifyNonCapturingRenderers"
         render.parameterTypes == [StringBuilderWithContext, Object] as Class[]
 
         and: "zero fields so concrete lambdas remain capture-free"
@@ -37,32 +37,32 @@ class TypeRendererSpec extends Specification {
         given:
         def captured = new ArrayList<Object>()
         NonSealedTypeRenderer renderer = (c, v) -> { captured.add([c, v]) }
-        def sbwc = new StringBuilderWithContext(new StringBuilder())
+        def context = new StringBuilderWithContext(new StringBuilder())
         def payload = new Object()
 
         when:
-        renderer.render(sbwc, payload)
+        renderer.render(context, payload)
 
         then: "lambda was invoked exactly once with the supplied context and value transparently routed through"
         captured.size() == 1
-        captured[0][0].is(sbwc)
+        captured[0][0].is(context)
         captured[0][1].is(payload)
 
-        and: "builder remains unmutated by the no-op lambda body — proves the interface dispatch did not leak side effects"
-        sbwc.builder.length() == 0
+        and: "builder remains unmutated by the no-op lambda body - proves the interface dispatch did not leak side effects"
+        context.builder.length() == 0
     }
 
-    def "TypeRenderer is exactly package-private — not public, not protected, not private — so only same-package permitted subclasses can implement it"() {
+    def "TypeRenderer is exactly package-private - not public, not protected, not private - so only same-package permitted subclasses can implement it"() {
         given:
         def modifiers = TypeRenderer.modifiers
 
-        expect: "TypeRenderer is not public — external modules cannot inject custom dispatch implementations"
+        expect: "TypeRenderer is not public - external modules cannot inject custom dispatch implementations"
         !Modifier.isPublic(modifiers)
 
-        and: "TypeRenderer is not protected — closes the JLS-allowed nested-interface access channel"
+        and: "TypeRenderer is not protected - closes the JLS-allowed nested-interface access channel"
         !Modifier.isProtected(modifiers)
 
-        and: "TypeRenderer is not private — it must remain package-visible so the renderer cache can populate from peers in the same package"
+        and: "TypeRenderer is not private - it must remain package-visible so the renderer cache can populate from peers in the same package"
         !Modifier.isPrivate(modifiers)
     }
 

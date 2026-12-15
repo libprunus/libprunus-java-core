@@ -1,310 +1,454 @@
 package org.libprunus.document.word;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.StringWriter;
+import java.net.URI;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import org.apache.poi.xwpf.usermodel.IBody;
-import org.apache.poi.xwpf.usermodel.IBodyElement;
-import org.apache.poi.xwpf.usermodel.XWPFParagraph;
-import org.apache.poi.xwpf.usermodel.XWPFTable;
-import org.apache.poi.xwpf.usermodel.XWPFTableCell;
-import org.apache.poi.xwpf.usermodel.XWPFTableRow;
-import org.apache.xmlbeans.XmlCursor;
-import org.apache.xmlbeans.XmlObject;
+import java.util.Optional;
+import java.util.Set;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+import java.util.zip.ZipOutputStream;
+import javax.xml.XMLConstants;
+import javax.xml.parsers.DocumentBuilder;
+import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.parsers.ParserConfigurationException;
+import javax.xml.transform.OutputKeys;
+import javax.xml.transform.Transformer;
+import javax.xml.transform.TransformerException;
+import javax.xml.transform.TransformerFactory;
+import javax.xml.transform.dom.DOMSource;
+import javax.xml.transform.stream.StreamResult;
 import org.jspecify.annotations.Nullable;
-import org.libprunus.document.word.WordParagraphs.Wrappers;
-import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTP;
-import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTRow;
-import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTSdtBlock;
-import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTTbl;
+import org.libprunus.document.OfficeDocumentEditing;
+import org.libprunus.document.OfficeDocumentEditing.Delta;
+import org.libprunus.document.OfficeDocumentEditing.Reason;
+import org.libprunus.document.OfficeDocumentEditing.Rejected;
+import org.libprunus.document.OfficeDocumentEditing.Relation;
+import org.libprunus.document.OfficeDocumentEditing.Revision;
+import org.libprunus.file.OfficePackageInspection;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.Node;
+import org.xml.sax.SAXException;
+import org.xml.sax.helpers.DefaultHandler;
 
-final class WordParts {
-    sealed interface Extent permits Paragraphs, SingleRow, Rows {}
-
-    record Markers<T>(T start, T end) {}
-
-    record Paragraphs(IBody body, XWPFParagraph start, List<Piece> pieces, XWPFParagraph end) implements Extent {}
-
-    record SingleRow(XWPFTable table, XWPFTableRow row) implements Extent {}
-
-    record Rows(XWPFTable table, Markers<XWPFTableRow> markers) implements Extent {}
-
-    @FunctionalInterface
-    interface Filler {
-        void fill(CTP prototype, XWPFParagraph copy, WordValues item);
+final class WordParts implements AutoCloseable {
+    enum Role {
+        MAIN,
+        STYLES,
+        NUMBERING,
+        SETTINGS,
+        COMMENTS,
+        FOOTNOTES,
+        ENDNOTES,
+        HEADER,
+        FOOTER,
+        CORE,
+        EXTENDED,
+        CUSTOM
     }
 
-    private record Twins<T>(T prototype, T copy) {}
+    record Part(String name, Role role, String relationshipId) {}
 
-    private record Fill(WordValues item, Filler filler) {
-        void zip(Twins<List<XWPFParagraph>> twins) {
-            for (int index = 0; index < twins.prototype().size(); index++) {
-                filler.fill(twins.prototype().get(index).getCTP(), twins.copy().get(index), item);
+    static final String TYPES = "[Content_Types].xml";
+    static final String ROOT_RELATIONSHIPS = "_rels/.rels";
+    private static final String RELATIONSHIPS_NAMESPACE =
+            "http://schemas.openxmlformats.org/package/2006/relationships";
+    private static final String TYPES_NAMESPACE = "http://schemas.openxmlformats.org/package/2006/content-types";
+
+    private final ZipFile zip;
+    private final boolean owner;
+    private final Revision revision;
+    private final String mainName;
+    private final String directory;
+    private final WordXml xml;
+    private final DocumentBuilder parser;
+    private final Map<String, Document> documents = new LinkedHashMap<>();
+    private final List<Part> parts = new ArrayList<>();
+    private final Map<String, String> targets = new LinkedHashMap<>();
+    private final LinkedHashSet<String> modified = new LinkedHashSet<>();
+    private final LinkedHashSet<String> added = new LinkedHashSet<>();
+    private final List<Relation> insertedLinks = new ArrayList<>();
+    private final WordStyles styles;
+    private final WordNumbering numbering;
+
+    WordParts(OfficeDocumentEditing file) throws IOException {
+        revision = file.revision();
+        mainName = mainName(revision.checked());
+        directory = mainName.substring(0, mainName.lastIndexOf('/') + 1);
+        owner = true;
+        zip = new ZipFile(file.path().toFile());
+        try {
+            parser = newParser();
+            collect(revision.checked());
+            for (Part part : parts) documents.put(part.name(), parse(part.name()));
+            Document main = documents.get(mainName);
+            if (main == null) throw new Rejected(Reason.FORMAT);
+            String namespace = main.getDocumentElement().getNamespaceURI();
+            if (namespace == null) throw new Rejected(Reason.FORMAT);
+            xml = new WordXml(namespace);
+            styles = new WordStyles(xml, documents.get(firstName(Role.STYLES)));
+            numbering = new WordNumbering(xml, styles, documents.get(firstName(Role.NUMBERING)));
+        } catch (IOException | RuntimeException | Error failure) {
+            zip.close();
+            throw failure;
+        }
+    }
+
+    // A detached copy shares the package file and holds private trees, so a view can be resolved without touching
+    // the working document.
+    private WordParts(WordParts source) {
+        revision = source.revision;
+        mainName = source.mainName;
+        directory = source.directory;
+        owner = false;
+        zip = source.zip;
+        parser = source.parser;
+        parts.addAll(source.parts);
+        targets.putAll(source.targets);
+        for (var entry : source.documents.entrySet()) {
+            Document original = entry.getValue();
+            Document copy = (Document) original.cloneNode(true);
+            carryUserData(original, copy);
+            documents.put(entry.getKey(), copy);
+        }
+        xml = source.xml;
+        styles = source.styles;
+        numbering = source.numbering;
+    }
+
+    WordParts detached() {
+        return new WordParts(this);
+    }
+
+    private static void carryUserData(Node original, Node copy) {
+        var stack = new ArrayList<Node[]>();
+        stack.add(new Node[] {original, copy});
+        while (!stack.isEmpty()) {
+            Node[] pair = stack.removeLast();
+            if (pair[0] instanceof Element) WordIdentityData.copy(pair[0], pair[1]);
+            Node leftChild = pair[0].getFirstChild();
+            Node rightChild = pair[1].getFirstChild();
+            while (leftChild != null && rightChild != null) {
+                stack.add(new Node[] {leftChild, rightChild});
+                leftChild = leftChild.getNextSibling();
+                rightChild = rightChild.getNextSibling();
             }
         }
     }
 
-    sealed interface Piece permits ParagraphPiece, TablePiece, RawPiece {}
-
-    record ParagraphPiece(XWPFParagraph paragraph) implements Piece {}
-
-    record TablePiece(XWPFTable table, List<XWPFParagraph> paragraphs) implements Piece {}
-
-    record RawPiece(XmlObject element, List<XWPFParagraph> paragraphs) implements Piece {}
-
-    // Copies go in as XML in front of the anchor row and are wrapped afterwards; the table's own list of rows is not
-    // updated, so it still holds exactly the rows that were there before.
-    private static final class RowInsertion implements AutoCloseable {
-        private final XWPFTable table;
-        private final XmlCursor cursor;
-
-        RowInsertion(XWPFTable table, XWPFTableRow anchor) {
-            this.table = table;
-            this.cursor = anchor.getCtRow().newCursor();
-        }
-
-        XWPFTableRow copyOf(XWPFTableRow prototype) {
-            try (XmlCursor source = prototype.getCtRow().newCursor()) {
-                source.copyXml(cursor);
-            }
-            cursor.toPrevSibling();
-            CTRow copy = (CTRow) cursor.getObject();
-            cursor.toNextSibling();
-            return new XWPFTableRow(copy, table);
-        }
-
-        @Override
-        public void close() {
-            cursor.close();
+    private static DocumentBuilder newParser() throws IOException {
+        try {
+            var factory = DocumentBuilderFactory.newDefaultNSInstance();
+            factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+            factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+            factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
+            factory.setXIncludeAware(false);
+            factory.setExpandEntityReferences(false);
+            DocumentBuilder builder = factory.newDocumentBuilder();
+            builder.setErrorHandler(new DefaultHandler());
+            return builder;
+        } catch (ParserConfigurationException unavailable) {
+            throw new IOException("Secure Word XML parser unavailable", unavailable);
         }
     }
 
-    private WordParts() {}
-
-    /** {@code bodies} holds the paragraph and table wrappers of each body, built once however many parts it holds. */
-    static @Nullable Extent locate(Markers<XWPFParagraph> markers, Map<IBody, Wrappers> bodies) {
-        IBody startBody = markers.start().getBody();
-        IBody endBody = markers.end().getBody();
-        if (startBody == endBody) {
-            List<XmlObject> between = siblingsBetween(markers);
-            if (between == null) {
-                return null;
+    private static String mainName(OfficePackageInspection.Checked checked) throws Rejected {
+        for (var relationship : checked.relationships()) {
+            if (relationship.origin() instanceof OfficePackageInspection.RelationshipOrigin.Root
+                    && "officeDocument".equals(role(relationship.type()))
+                    && relationship.target() instanceof OfficePackageInspection.RelationshipTarget.Internal internal) {
+                return name(internal.target());
             }
-            Wrappers wrappers = bodies.computeIfAbsent(startBody, Wrappers::of);
-            return new Paragraphs(startBody, markers.start(), piecesOf(between, startBody, wrappers), markers.end());
         }
-        if (startBody instanceof XWPFTableCell startCell && endBody instanceof XWPFTableCell endCell) {
-            XWPFTableRow startRow = startCell.getTableRow();
-            XWPFTableRow endRow = endCell.getTableRow();
-            if (startRow == endRow) {
-                return new SingleRow(startRow.getTable(), startRow);
+        throw new Rejected(Reason.FORMAT);
+    }
+
+    private static String name(URI target) {
+        String path = target.getPath();
+        return path.startsWith("/") ? path.substring(1) : path;
+    }
+
+    private static String role(URI type) {
+        String text = type.toString();
+        return text.substring(text.lastIndexOf('/') + 1);
+    }
+
+    private static Optional<Role> rootRole(String type) {
+        return switch (type) {
+            case "core-properties" -> Optional.of(Role.CORE);
+            case "extended-properties" -> Optional.of(Role.EXTENDED);
+            case "custom-properties" -> Optional.of(Role.CUSTOM);
+            default -> Optional.empty();
+        };
+    }
+
+    private static Optional<Role> mainRole(String type) {
+        return switch (type) {
+            case "styles" -> Optional.of(Role.STYLES);
+            case "numbering" -> Optional.of(Role.NUMBERING);
+            case "settings" -> Optional.of(Role.SETTINGS);
+            case "comments" -> Optional.of(Role.COMMENTS);
+            case "footnotes" -> Optional.of(Role.FOOTNOTES);
+            case "endnotes" -> Optional.of(Role.ENDNOTES);
+            case "header" -> Optional.of(Role.HEADER);
+            case "footer" -> Optional.of(Role.FOOTER);
+            default -> Optional.empty();
+        };
+    }
+
+    private void collect(OfficePackageInspection.Checked checked) {
+        String mainUri = "/" + mainName;
+        parts.add(new Part(mainName, Role.MAIN, ""));
+        for (var relationship : checked.relationships()) {
+            boolean root = relationship.origin() instanceof OfficePackageInspection.RelationshipOrigin.Root;
+            boolean fromMain = relationship.origin() instanceof OfficePackageInspection.RelationshipOrigin.Part part
+                    && part.part().toString().equals(mainUri);
+            if (fromMain && relationship.target() instanceof OfficePackageInspection.RelationshipTarget.External link) {
+                targets.put(relationship.id(), link.target().toString());
             }
-            if (startRow.getTable() == endRow.getTable()) {
-                return new Rows(startRow.getTable(), new Markers<>(startRow, endRow));
+            if (!(relationship.target() instanceof OfficePackageInspection.RelationshipTarget.Internal internal)) {
+                continue;
             }
+            String type = role(relationship.type());
+            Optional<Role> found = root ? rootRole(type) : fromMain ? mainRole(type) : Optional.empty();
+            String partName = name(internal.target());
+            if (found.isPresent() && zip.getEntry(partName) != null && !known(partName)) {
+                parts.add(new Part(partName, found.get(), relationship.id()));
+            }
+        }
+    }
+
+    private boolean known(String partName) {
+        for (Part part : parts) {
+            if (part.name().equals(partName)) return true;
+        }
+        return false;
+    }
+
+    private Document parse(String name) throws IOException {
+        ZipEntry entry = zip.getEntry(name);
+        if (entry == null) throw new Rejected(Reason.FORMAT);
+        try (InputStream input = zip.getInputStream(entry)) {
+            return parser.parse(input);
+        } catch (SAXException invalid) {
+            throw new Rejected(Reason.FORMAT);
+        }
+    }
+
+    private String firstName(Role role) {
+        for (Part part : parts) {
+            if (part.role() == role) return part.name();
+        }
+        return "";
+    }
+
+    Revision revision() {
+        return revision;
+    }
+
+    WordXml xml() {
+        return xml;
+    }
+
+    WordStyles styles() {
+        return styles;
+    }
+
+    WordNumbering numbering() {
+        return numbering;
+    }
+
+    String mainName() {
+        return mainName;
+    }
+
+    String directory() {
+        return directory;
+    }
+
+    List<Part> parts() {
+        return List.copyOf(parts);
+    }
+
+    Optional<Part> first(Role role) {
+        for (Part part : parts) {
+            if (part.role() == role) return Optional.of(part);
+        }
+        return Optional.empty();
+    }
+
+    @Nullable
+    Document document(String name) {
+        return documents.get(name);
+    }
+
+    Document main() {
+        Document main = documents.get(mainName);
+        if (main == null) throw new IllegalStateException("main part missing");
+        return main;
+    }
+
+    Element body() throws Rejected {
+        Element body = xml.child(main().getDocumentElement(), "body");
+        if (body == null) throw new Rejected(Reason.FORMAT);
+        return body;
+    }
+
+    String hyperlinkTarget(String relationshipId) {
+        return targets.getOrDefault(relationshipId, "");
+    }
+
+    @Nullable
+    String nameOf(Node node) {
+        Document document = node.getNodeType() == Node.DOCUMENT_NODE ? (Document) node : node.getOwnerDocument();
+        for (var entry : documents.entrySet()) {
+            if (entry.getValue() == document) return entry.getKey();
         }
         return null;
     }
 
-    static boolean rowHoldsOnly(XWPFTableRow row, XWPFParagraph marker) {
-        for (XWPFTableCell cell : row.getTableCells()) {
-            for (IBodyElement element : cell.getBodyElements()) {
-                if (element != marker && !isBlank(element)) {
-                    return false;
-                }
+    void touch(Node node) {
+        String name = nameOf(node);
+        if (name != null) modified.add(name);
+    }
+
+    Document newDocument() {
+        return parser.newDocument();
+    }
+
+    // A new part needs its content type, its owner link and its own tree before any node can be written into it.
+    Element ensure(
+            Role role,
+            String partName,
+            String rootNamespace,
+            String rootName,
+            String contentType,
+            String relationshipType)
+            throws IOException {
+        Optional<Part> existing = first(role);
+        if (existing.isPresent()) {
+            Document document = documents.get(existing.get().name());
+            if (document == null) throw new Rejected(Reason.SELF_CHECK);
+            modified.add(existing.get().name());
+            return document.getDocumentElement();
+        }
+        Document document = parser.newDocument();
+        Element root = document.createElementNS(rootNamespace, rootName);
+        document.appendChild(root);
+        documents.put(partName, document);
+        String relationshipId = register(role, partName, contentType, relationshipType);
+        parts.add(new Part(partName, role, relationshipId));
+        modified.add(partName);
+        added.add(partName);
+        return root;
+    }
+
+    private String register(Role role, String partName, String contentType, String relationshipType)
+            throws IOException {
+        boolean rootOwned = role == Role.CORE || role == Role.EXTENDED || role == Role.CUSTOM;
+        String relationshipsName = rootOwned
+                ? ROOT_RELATIONSHIPS
+                : directory + "_rels/" + mainName.substring(directory.length()) + ".rels";
+        Document types = typesDocument();
+        Element override = types.createElementNS(TYPES_NAMESPACE, "Override");
+        override.setAttribute("PartName", "/" + partName);
+        override.setAttribute("ContentType", contentType);
+        types.getDocumentElement().appendChild(override);
+        modified.add(TYPES);
+        Document relationships = documents.get(relationshipsName);
+        if (relationships == null) {
+            if (zip.getEntry(relationshipsName) != null) {
+                relationships = parse(relationshipsName);
+            } else {
+                relationships = parser.newDocument();
+                relationships.appendChild(relationships.createElementNS(RELATIONSHIPS_NAMESPACE, "Relationships"));
+                added.add(relationshipsName);
             }
+            documents.put(relationshipsName, relationships);
         }
-        return true;
+        Set<String> used = new HashSet<>();
+        Element relationshipsRoot = relationships.getDocumentElement();
+        for (Node node = relationshipsRoot.getFirstChild(); node != null; node = node.getNextSibling()) {
+            if (node instanceof Element element) used.add(element.getAttribute("Id"));
+        }
+        int counter = 1;
+        while (used.contains("rId" + counter)) counter++;
+        String id = "rId" + counter;
+        Element link = relationships.createElementNS(RELATIONSHIPS_NAMESPACE, "Relationship");
+        link.setAttribute("Id", id);
+        link.setAttribute("Type", relationshipType);
+        link.setAttribute("Target", rootOwned ? partName : partName.substring(directory.length()));
+        relationshipsRoot.appendChild(link);
+        modified.add(relationshipsName);
+        insertedLinks.add(new Relation(rootOwned ? "/" : "/" + mainName, id, relationshipType, false, "/" + partName));
+        return id;
     }
 
-    static boolean outsideSpanHoldsOnly(XWPFTableRow row, Markers<XWPFParagraph> markers) {
-        boolean inside = false;
-        for (XWPFTableCell cell : row.getTableCells()) {
-            for (IBodyElement element : cell.getBodyElements()) {
-                if (element == markers.start()) {
-                    inside = true;
-                } else if (element == markers.end()) {
-                    inside = false;
-                } else if (!inside && !isBlank(element)) {
-                    return false;
-                }
+    private Document typesDocument() throws IOException {
+        Document types = documents.get(TYPES);
+        if (types == null) {
+            types = parse(TYPES);
+            documents.put(TYPES, types);
+        }
+        return types;
+    }
+
+    Delta delta() {
+        var touched = new ArrayList<String>();
+        for (String name : modified) {
+            if (!added.contains(name)) touched.add(name);
+        }
+        return new Delta(touched, List.copyOf(added), List.of(), List.copyOf(insertedLinks), List.of());
+    }
+
+    // The saver overlays only the parts the delta names, so the emission carries nothing else.
+    void write(OutputStream output) throws IOException {
+        try (var destination = new ZipOutputStream(output)) {
+            for (String name : modified) {
+                Document document = documents.get(name);
+                if (document == null) throw new Rejected(Reason.SELF_CHECK);
+                ZipEntry entry = new ZipEntry(name);
+                entry.setTimeLocal(OfficeDocumentEditing.ENTRY_TIME);
+                destination.putNextEntry(entry);
+                transformer(false).transform(new DOMSource(document), new StreamResult(destination));
+                destination.closeEntry();
             }
-        }
-        return true;
-    }
-
-    static List<CTP> owned(Extent extent) {
-        List<CTP> owned = new ArrayList<>();
-        switch (extent) {
-            case Paragraphs span -> {
-                owned.add(span.start().getCTP());
-                for (Piece piece : span.pieces()) {
-                    switch (piece) {
-                        case ParagraphPiece paragraph ->
-                            owned.add(paragraph.paragraph().getCTP());
-                        case TablePiece table -> addAll(owned, table.paragraphs());
-                        case RawPiece raw -> addAll(owned, raw.paragraphs());
-                    }
-                }
-                owned.add(span.end().getCTP());
-            }
-            case SingleRow single -> addAll(owned, WordParagraphs.paragraphsOf(single.row()));
-            case Rows rows -> {
-                List<XWPFTableRow> all = rows.table().getRows();
-                int first = all.indexOf(rows.markers().start());
-                for (XWPFTableRow row :
-                        all.subList(first, all.indexOf(rows.markers().end()) + 1)) {
-                    addAll(owned, WordParagraphs.paragraphsOf(row));
-                }
-            }
-        }
-        return owned;
-    }
-
-    static void expand(Extent extent, List<WordValues> items, Filler filler) {
-        switch (extent) {
-            case Paragraphs span -> expandParagraphs(span, items, filler);
-            case SingleRow single -> expandSingleRow(single, items, filler);
-            case Rows rows -> expandRows(rows, items, filler);
+        } catch (TransformerException failure) {
+            throw new Rejected(Reason.SELF_CHECK);
         }
     }
 
-    private static void expandParagraphs(Paragraphs span, List<WordValues> items, Filler filler) {
-        WordAnchor anchor = new WordAnchor(span.end());
-        for (WordValues item : items) {
-            Fill fill = new Fill(item, filler);
-            for (Piece piece : span.pieces()) {
-                copy(piece, anchor, fill);
-            }
+    String fragment(Element element) throws IOException {
+        var writer = new StringWriter();
+        try {
+            transformer(true).transform(new DOMSource(element), new StreamResult(writer));
+        } catch (TransformerException failure) {
+            throw new Rejected(Reason.FORMAT);
         }
-        removeSpan(span);
+        return writer.toString();
     }
 
-    private static void removeSpan(Paragraphs span) {
-        List<XWPFParagraph> paragraphs = new ArrayList<>(span.pieces().size() + 2);
-        List<XWPFTable> tables = new ArrayList<>();
-        paragraphs.add(span.start());
-        for (Piece piece : span.pieces()) {
-            switch (piece) {
-                case ParagraphPiece paragraph -> paragraphs.add(paragraph.paragraph());
-                case TablePiece table -> tables.add(table.table());
-                case RawPiece raw -> WordParagraphs.removeXml(raw.element());
-            }
-        }
-        paragraphs.add(span.end());
-        WordParagraphs.removeAll(span.body(), paragraphs, tables);
+    private static Transformer transformer(boolean fragment) throws TransformerException {
+        var factory = TransformerFactory.newDefaultInstance();
+        factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+        factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
+        Transformer transformer = factory.newTransformer();
+        if (fragment) transformer.setOutputProperty(OutputKeys.OMIT_XML_DECLARATION, "yes");
+        return transformer;
     }
 
-    private static List<Piece> piecesOf(List<XmlObject> elements, IBody body, Wrappers wrappers) {
-        List<Piece> pieces = new ArrayList<>(elements.size());
-        for (XmlObject element : elements) {
-            pieces.add(
-                    switch (element) {
-                        case CTP paragraph -> new ParagraphPiece(wrappers.paragraph(paragraph));
-                        case CTTbl table -> {
-                            XWPFTable wrapper = wrappers.table(table);
-                            yield new TablePiece(wrapper, WordParagraphs.paragraphsOf(wrapper));
-                        }
-                        case CTSdtBlock control -> new RawPiece(control, WordParagraphs.paragraphsOf(body, control));
-                        default -> new RawPiece(element, List.of());
-                    });
-        }
-        return pieces;
-    }
-
-    private static void copy(Piece piece, WordAnchor anchor, Fill fill) {
-        switch (piece) {
-            case ParagraphPiece paragraph ->
-                fill.filler().fill(paragraph.paragraph().getCTP(), anchor.copyOf(paragraph.paragraph()), fill.item());
-            case TablePiece table ->
-                fill.zip(new Twins<>(table.paragraphs(), WordParagraphs.paragraphsOf(anchor.copyOf(table.table()))));
-            case RawPiece raw -> {
-                XmlObject copy = anchor.copyXml(raw.element());
-                if (!raw.paragraphs().isEmpty()) {
-                    IBody body = anchor.paragraph().getBody();
-                    fill.zip(new Twins<>(raw.paragraphs(), WordParagraphs.paragraphsOf(body, (CTSdtBlock) copy)));
-                }
-            }
-        }
-    }
-
-    private static void expandSingleRow(SingleRow single, List<WordValues> items, Filler filler) {
-        XWPFTable table = single.table();
-        List<XWPFParagraph> prototypes = WordParagraphs.paragraphsOf(single.row());
-        int index = table.getRows().indexOf(single.row());
-        try (RowInsertion insertion = new RowInsertion(table, single.row())) {
-            for (WordValues item : items) {
-                XWPFTableRow copy = insertion.copyOf(single.row());
-                new Fill(item, filler).zip(new Twins<>(prototypes, WordParagraphs.paragraphsOf(copy)));
-            }
-        }
-        removeRows(table, index, index, items.isEmpty());
-    }
-
-    private static void expandRows(Rows rows, List<WordValues> items, Filler filler) {
-        XWPFTable table = rows.table();
-        List<XWPFTableRow> all = table.getRows();
-        int first = all.indexOf(rows.markers().start());
-        int last = all.indexOf(rows.markers().end());
-        List<XWPFTableRow> inner = new ArrayList<>(all.subList(first + 1, last));
-        List<List<XWPFParagraph>> prototypes = new ArrayList<>(inner.size());
-        for (XWPFTableRow row : inner) {
-            prototypes.add(WordParagraphs.paragraphsOf(row));
-        }
-        try (RowInsertion insertion = new RowInsertion(table, rows.markers().end())) {
-            for (WordValues item : items) {
-                Fill fill = new Fill(item, filler);
-                for (int index = 0; index < inner.size(); index++) {
-                    XWPFTableRow copy = insertion.copyOf(inner.get(index));
-                    fill.zip(new Twins<>(prototypes.get(index), WordParagraphs.paragraphsOf(copy)));
-                }
-            }
-        }
-        removeRows(table, first, last, items.isEmpty());
-    }
-
-    // The rows go from the back so that every index still to come is unchanged; the table goes with its last row.
-    private static void removeRows(XWPFTable table, int first, int last, boolean noCopies) {
-        for (int index = last; index >= first; index--) {
-            table.removeRow(index);
-        }
-        if (noCopies && table.getRows().isEmpty()) {
-            WordParagraphs.remove(table);
-        }
-    }
-
-    private static void addAll(List<CTP> owned, List<XWPFParagraph> paragraphs) {
-        for (XWPFParagraph paragraph : paragraphs) {
-            owned.add(paragraph.getCTP());
-        }
-    }
-
-    private static @Nullable List<XmlObject> siblingsBetween(Markers<XWPFParagraph> markers) {
-        List<XmlObject> between = new ArrayList<>();
-        boolean closed = false;
-        try (XmlCursor cursor = markers.start().getCTP().newCursor()) {
-            while (!closed && cursor.toNextSibling()) {
-                XmlObject sibling = cursor.getObject();
-                closed = sibling == markers.end().getCTP();
-                if (!closed) {
-                    between.add(sibling);
-                }
-            }
-        }
-        return closed ? between : null;
-    }
-
-    private static boolean isBlank(IBodyElement element) {
-        return switch (element) {
-            case XWPFParagraph paragraph ->
-                WordElement.holdsOnlyText(paragraph.getCTP())
-                        && WordRunText.spans(paragraph.getRuns()).text().isBlank();
-            case XWPFTable table ->
-                table.getRows().stream()
-                        .flatMap(row -> row.getTableCells().stream())
-                        .flatMap(cell -> cell.getBodyElements().stream())
-                        .allMatch(WordParts::isBlank);
-            default -> false;
-        };
+    @Override
+    public void close() throws IOException {
+        if (owner) zip.close();
     }
 }

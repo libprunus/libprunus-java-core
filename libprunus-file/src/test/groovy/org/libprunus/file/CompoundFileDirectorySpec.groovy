@@ -55,35 +55,35 @@ class CompoundFileDirectorySpec extends Specification {
         OpenedCompoundFile.open(opened, directory, bytes).encrypted()
 
         then:
-        def failure = thrown(EOFException)
-        failure.message == message
+        def failure = thrown(CompoundFileHeader.InvalidStructure)
+        failure.message == 'Invalid compound file structure'
 
         where:
-        entry | field | width | value       || message
-        1     | 66    | 1     | 3           || 'Invalid compound directory type'
-        0     | 66    | 1     | 2           || 'Invalid compound file structure'
-        0     | 68    | 4     | 2           || 'Invalid compound file structure'
-        0     | 72    | 4     | 2           || 'Invalid compound file structure'
-        1     | 72    | 4     | 3           || 'Invalid compound file structure'
-        2     | 66    | 1     | 5           || 'Invalid compound file structure'
-        1     | 76    | 4     | 2           || 'Invalid compound file structure'
-        1     | 68    | 4     | 100         || 'Invalid compound file structure'
-        1     | 72    | 4     | 0           || 'Invalid compound file structure'
-        1     | 76    | 4     | -5          || 'Invalid compound file structure'
-        1     | 64    | 2     | 2           || 'Invalid compound file structure'
-        1     | 64    | 2     | 66          || 'Invalid compound file structure'
-        1     | 64    | 2     | 5           || 'Invalid compound file structure'
-        1     | 67    | 1     | 2           || 'Invalid compound file structure'
-        1     | 120   | 8     | -1          || 'Invalid compound file structure'
-        1     | 120   | 8     | 0x80000001L || 'Invalid compound file structure'
-        1     | 80    | 1     | 1           || 'Invalid compound file structure'
-        1     | 95    | 1     | 1           || 'Invalid compound file structure'
-        1     | 100   | 8     | 1           || 'Invalid compound file structure'
-        1     | 108   | 8     | 1           || 'Invalid compound file structure'
-        0     | 100   | 8     | 1           || 'Invalid compound file structure'
-        1     | 116   | 4     | 5           || 'Invalid compound file structure'
-        1     | 116   | 4     | -3          || 'Invalid compound file structure'
-        1     | 120   | 8     | 100000      || 'Invalid compound file structure'
+        entry | field | width | value
+        1     | 66    | 1     | 3
+        0     | 66    | 1     | 2
+        0     | 68    | 4     | 2
+        0     | 72    | 4     | 2
+        1     | 72    | 4     | 3
+        2     | 66    | 1     | 5
+        1     | 76    | 4     | 2
+        1     | 68    | 4     | 100
+        1     | 72    | 4     | 0
+        1     | 76    | 4     | -5
+        1     | 64    | 2     | 2
+        1     | 64    | 2     | 66
+        1     | 64    | 2     | 5
+        1     | 67    | 1     | 2
+        1     | 120   | 8     | -1
+        1     | 120   | 8     | 0x80000001L
+        1     | 80    | 1     | 1
+        1     | 95    | 1     | 1
+        1     | 100   | 8     | 1
+        1     | 108   | 8     | 1
+        0     | 100   | 8     | 1
+        1     | 116   | 4     | 5
+        1     | 116   | 4     | -3
+        1     | 120   | 8     | 100000
     }
 
     def "a directory entry with a forbidden or malformed name is refused as an invalid structure"() {
@@ -94,7 +94,7 @@ class CompoundFileDirectorySpec extends Specification {
         OpenedCompoundFile.open(opened, directory, bytes).encrypted()
 
         then:
-        def failure = thrown(EOFException)
+        def failure = thrown(CompoundFileHeader.InvalidStructure)
         failure.message == 'Invalid compound file structure'
 
         where:
@@ -110,7 +110,7 @@ class CompoundFileDirectorySpec extends Specification {
         OpenedCompoundFile.open(opened, directory, bytes).encrypted()
 
         then:
-        def failure = thrown(EOFException)
+        def failure = thrown(CompoundFileHeader.InvalidStructure)
         failure.message == 'Invalid compound file structure'
     }
 
@@ -123,7 +123,7 @@ class CompoundFileDirectorySpec extends Specification {
         OpenedCompoundFile.open(opened, directory, bytes).encrypted()
 
         then:
-        def failure = thrown(EOFException)
+        def failure = thrown(CompoundFileHeader.InvalidStructure)
         failure.message == 'Invalid compound file structure'
     }
 
@@ -136,7 +136,7 @@ class CompoundFileDirectorySpec extends Specification {
         OpenedCompoundFile.open(opened, directory, bytes).encrypted()
 
         then:
-        def failure = thrown(EOFException)
+        def failure = thrown(CompoundFileHeader.InvalidStructure)
         failure.message == 'Invalid compound file structure'
     }
 
@@ -148,7 +148,7 @@ class CompoundFileDirectorySpec extends Specification {
         OpenedCompoundFile.open(opened, directory, bytes).encrypted()
 
         then:
-        def failure = thrown(EOFException)
+        def failure = thrown(CompoundFileHeader.InvalidStructure)
         failure.message == 'Invalid compound file structure'
 
         where:
@@ -170,7 +170,7 @@ class CompoundFileDirectorySpec extends Specification {
         OpenedCompoundFile.open(opened, directory, bytes).encrypted()
 
         then:
-        def failure = thrown(EOFException)
+        def failure = thrown(CompoundFileHeader.InvalidStructure)
         failure.message == 'Invalid compound file structure'
     }
 
@@ -210,7 +210,7 @@ class CompoundFileDirectorySpec extends Specification {
         OpenedCompoundFile.open(opened, directory, bytes).encrypted()
 
         then:
-        def failure = thrown(EOFException)
+        def failure = thrown(CompoundFileHeader.InvalidStructure)
         failure.message == 'Invalid compound file structure'
     }
 

@@ -1,5 +1,8 @@
 package org.libprunus.core.log.runtime
 
+import java.time.LocalDate
+import org.libprunus.core.log.annotation.DirectToStringWhitelist
+import org.libprunus.core.log.annotation.MaxMessageLength
 import spock.lang.Shared
 import spock.lang.Specification
 
@@ -14,6 +17,22 @@ class AbstractLogConfigSpec extends Specification {
 
         then:
         maxLength == 512
+        maxLength == MaxMessageLength.DEFAULT_VALUE
+    }
+
+    def "DEFAULT whitelist agrees with the built-in whitelist for declared types, subtypes and rejected types"() {
+        given:
+        def builtInTypes = DirectToStringWhitelist.CORE_BUILTIN.toList()
+        def candidates = builtInTypes + [String, Integer, Thread.State, LocalDate, Thread, Object, null]
+
+        when:
+        def disagreements = candidates.findAll { candidate ->
+            boolean expected = candidate != null && builtInTypes.any { it.isAssignableFrom(candidate) }
+            config.isWhitelisted(candidate) != expected
+        }
+
+        then:
+        disagreements.isEmpty()
     }
 
     def "DEFAULT exposes a stable singleton instance across repeated accesses"() {

@@ -9,5 +9,9 @@ public enum TemplateRefusal {
     UNEXPECTED_PART_END,
     MISMATCHED_PART_END,
     NESTED_PART,
-    CONFLICTING_FIELD
+    CONFLICTING_FIELD,
+    SCALAR_LIST_IN_PART,
+    RESERVED_LIST_SUFFIX;
+
+    public record Occurrences(TemplateValueMismatch reason, long count, String firstPosition) {}
 }

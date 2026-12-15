@@ -13,7 +13,7 @@ class LogRuntimeBindingIntegrationSpec extends Specification {
         stdout.contains("BINDING_VISIBILITY_OK")
         stdout.contains("configVolatile=true")
         stdout.contains("maxLengthVolatile=true")
-        stdout.contains("activeConfigRefVolatile=true")
+        stdout.contains("activeConfigSupplierVolatile=true")
         stdout.contains("bindingInitializedVolatile=true")
         stdout.contains("getterValuesMatch=true")
     }
@@ -96,13 +96,13 @@ class LogRuntimeBindingIntegrationSpec extends Specification {
         and: "exactly one of the concurrent callers won the once-only initializeBinding race"
         stdout.contains("WINNERS=1")
 
-        and: "all losing callers received the specific IllegalStateException the once-only guard publishes — none observed any other throwable type"
-        stdout.contains("ISE_COUNT=15")
+        and: "all losing callers received the specific IllegalStateException the once-only guard publishes - none observed any other throwable type"
+        stdout.contains("ALREADY_INITIALIZED_COUNT=15")
         stdout.contains("OTHER_THROWABLES=0")
 
-        and: "the winning binding is the probe-supplied binding (max=4096) — proving that one call did mutate the global state"
+        and: "the published maximum length matches the probe value and differs from the default"
         stdout.contains("BINDING_MAX_LENGTH=4096")
-        stdout.contains("BINDING_IS_DEFAULT=false")
+        stdout.contains("BINDING_MAX_LENGTH_IS_DEFAULT=false")
     }
 
     def "fresh JVM observes linkToDataPlane updates from a reader thread without NPE or value tearing"() {
@@ -112,14 +112,14 @@ class LogRuntimeBindingIntegrationSpec extends Specification {
         then: "the probe ran to completion in the fresh JVM"
         exitCode == 0
 
-        and: "the reader observed both boolean polarities — proving writer's set() became visible cross-thread on subsequent isEnabled() reads"
+        and: "the reader observed both boolean polarities - proving writer's set() became visible cross-thread on subsequent isEnabled() reads"
         stdout.contains("OBSERVED_ENABLED_TRUE=true")
         stdout.contains("OBSERVED_ENABLED_FALSE=true")
 
-        and: "the reader never observed a NullPointerException — the atomic publish never published a null graph"
-        stdout.contains("OBSERVED_NPE=false")
+        and: "the reader never observed a NullPointerException - the atomic publish never published a null graph"
+        stdout.contains("OBSERVED_NULL_POINTER=false")
 
-        and: "the reader observed no other throwable type — the hot-swap path raises no unexpected exceptions"
+        and: "the reader observed no other throwable type - the hot-swap path raises no unexpected exceptions"
         stdout.contains("OBSERVED_OTHER_THROWABLE=false")
     }
 

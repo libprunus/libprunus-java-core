@@ -9,7 +9,7 @@ class AsmGenSupportAlgorithmSpec extends Specification {
     def "pushInt routes #value to the smallest viable opcode tier"() {
         given:
         def events = []
-        def mv = new MethodVisitor(Opcodes.ASM9) {
+        def methodVisitor = new MethodVisitor(Opcodes.ASM9) {
             void visitInsn(int op) { events << [kind: 'insn', op: op] }
             void visitIntInsn(int op, int operand) { events << [kind: 'intInsn', op: op, operand: operand] }
             void visitLdcInsn(Object cst) { events << [kind: 'ldc', value: cst] }
@@ -20,7 +20,7 @@ class AsmGenSupportAlgorithmSpec extends Specification {
         }
 
         when:
-        AsmGenSupport.pushInt(mv, value)
+        AsmGenSupport.pushInt(methodVisitor, value)
 
         then:
         events == [expectedEvent]

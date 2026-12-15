@@ -12,6 +12,7 @@ import java.security.SecureRandom
 import spock.lang.Specification
 
 class ZipRecordsSpec extends Specification {
+    private static final int NTFS_TIME_ID = 0x000a
 
     // Offsets follow APPNOTE 4.3.12 (central header), 4.3.14 (ZIP64 end record), 4.3.15 (locator) and 4.3.16 (end record).
     private static final int CENTRAL_SIGNATURE = 0x02014b50
@@ -174,7 +175,7 @@ class ZipRecordsSpec extends Specification {
         def entry = centralEntry(original, compressed, offset)
         def ownExtra = Arrays.copyOfRange(entry.extraField(), EXTRA_HEADER_BYTES, entry.extraField().length)
         def expectedZip64Data = zip64DataOf(zip64Values)
-        def expectedIds = zip64Values.isEmpty() ? [AES_EXTRA_ID] : [ZIP64_EXTRA_ID, AES_EXTRA_ID]
+        def expectedIds = zip64Values.isEmpty() ? [AES_EXTRA_ID, NTFS_TIME_ID] : [ZIP64_EXTRA_ID, AES_EXTRA_ID, NTFS_TIME_ID]
 
         when:
         records.writeCentralDirectory([entry])
@@ -189,7 +190,7 @@ class ZipRecordsSpec extends Specification {
             header.headerOffset == classic(offset, zip64Values)
             header.extras*.id == expectedIds
             header.extraLength == header.extras.sum { EXTRA_HEADER_BYTES + it.data.length }
-            Arrays.equals(header.extras.last().data, ownExtra)
+            Arrays.equals(header.extras.find { it.id == AES_EXTRA_ID }.data, ownExtra)
             hex(header.zip64Data) == hex(expectedZip64Data)
         }
 
@@ -228,12 +229,12 @@ class ZipRecordsSpec extends Specification {
         def secondHeader = centralHeader(bytes, firstHeader.end)
         def end = classicEnd(bytes, bytes.length - CLASSIC_END_SIZE)
         verifyAll {
-            firstHeader.extras*.id == [AES_EXTRA_ID]
+            firstHeader.extras*.id == [AES_EXTRA_ID, NTFS_TIME_ID]
             firstHeader.uncompressedSize == ORIGINAL_SMALL
             firstHeader.compressedSize == COMPRESSED_SMALL
             firstHeader.headerOffset == OFFSET_SMALL
             secondHeader.signature == CENTRAL_SIGNATURE
-            secondHeader.extras*.id == [ZIP64_EXTRA_ID, AES_EXTRA_ID]
+            secondHeader.extras*.id == [ZIP64_EXTRA_ID, AES_EXTRA_ID, NTFS_TIME_ID]
             secondHeader.uncompressedSize == ALL_ONES
             secondHeader.compressedSize == ALL_ONES
             secondHeader.headerOffset == ALL_ONES

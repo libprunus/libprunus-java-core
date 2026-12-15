@@ -13,43 +13,43 @@ final class SyntheticMethodSkeleton {
         throw new UnsupportedOperationException();
     }
 
-    static String fqcnForHandler(String classInternalName, MethodDescription method) {
+    static String qualifiedMethodSignature(String classInternalName, MethodDescription method) {
         return classInternalName.replace('/', '.') + "#" + method.getInternalName() + method.getDescriptor();
     }
 
-    static void emitAtLevel(MethodVisitor mv, LogLevel level) {
-        mv.visitVarInsn(Opcodes.ALOAD, 0);
-        mv.visitMethodInsn(
+    static void emitAtLevel(MethodVisitor methodVisitor, LogLevel level) {
+        methodVisitor.visitVarInsn(Opcodes.ALOAD, 0);
+        methodVisitor.visitMethodInsn(
                 Opcodes.INVOKEINTERFACE,
                 AsmDescriptors.LOGGER_INTERNAL_NAME,
-                LightweightInjectionPlanConsumer.fluentAtLevelMethod(level),
+                level.fluentMethodName(),
                 AsmDescriptors.LOGGER_FLUENT_DESCRIPTOR,
                 true);
     }
 
-    static void emitEnrichInvocation(MethodVisitor mv, String classInternalName, int eventSlot) {
-        mv.visitVarInsn(Opcodes.ALOAD, eventSlot);
-        mv.visitMethodInsn(
+    static void emitEnrichInvocation(MethodVisitor methodVisitor, String classInternalName, int eventSlot) {
+        methodVisitor.visitVarInsn(Opcodes.ALOAD, eventSlot);
+        methodVisitor.visitMethodInsn(
                 Opcodes.INVOKESTATIC,
                 classInternalName,
                 WeavingInternalNames.SYNTHETIC_ENRICH_METHOD,
                 AsmDescriptors.ENRICH_METHOD_DESCRIPTOR,
                 false);
-        mv.visitVarInsn(Opcodes.ASTORE, eventSlot);
+        methodVisitor.visitVarInsn(Opcodes.ASTORE, eventSlot);
     }
 
-    static void emitMarkRenderTruncationIfTruncated(MethodVisitor mv, int contextSlot) {
+    static void emitMarkRenderTruncationIfTruncated(MethodVisitor methodVisitor, int contextSlot) {
         Label skipMark = new Label();
-        AsmEmitHelper.isTruncated(mv, contextSlot);
-        mv.visitJumpInsn(Opcodes.IFEQ, skipMark);
-        AsmEmitHelper.markRenderTruncation(mv, contextSlot);
-        mv.visitLabel(skipMark);
+        AsmEmitHelper.emitIsTruncated(methodVisitor, contextSlot);
+        methodVisitor.visitJumpInsn(Opcodes.IFEQ, skipMark);
+        AsmEmitHelper.markRenderTruncation(methodVisitor, contextSlot);
+        methodVisitor.visitLabel(skipMark);
     }
 
-    static void logAndReleaseContext(MethodVisitor mv, int contextSlot, int eventSlot) {
-        mv.visitVarInsn(Opcodes.ALOAD, contextSlot);
-        mv.visitVarInsn(Opcodes.ALOAD, eventSlot);
-        mv.visitMethodInsn(
+    static void logAndReleaseContext(MethodVisitor methodVisitor, int contextSlot, int eventSlot) {
+        methodVisitor.visitVarInsn(Opcodes.ALOAD, contextSlot);
+        methodVisitor.visitVarInsn(Opcodes.ALOAD, eventSlot);
+        methodVisitor.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
                 AsmDescriptors.STRING_BUILDER_WITH_CONTEXT_INTERNAL_NAME,
                 "logAndRelease",
@@ -58,11 +58,11 @@ final class SyntheticMethodSkeleton {
     }
 
     interface BodyEmitter {
-        void emit(MethodVisitor mv, int eventSlot, int contextSlot);
+        void emit(MethodVisitor methodVisitor, int eventSlot, int contextSlot);
     }
 
     static void emitWithErrorBoundary(
-            MethodVisitor mv,
+            MethodVisitor methodVisitor,
             String classInternalName,
             MethodDescription method,
             LogLevel level,
@@ -71,40 +71,40 @@ final class SyntheticMethodSkeleton {
             int exceptionSlot,
             List<FieldExtractorRef> fieldExtractors,
             BodyEmitter body) {
-        mv.visitInsn(Opcodes.ACONST_NULL);
-        mv.visitVarInsn(Opcodes.ASTORE, eventSlot);
-        mv.visitInsn(Opcodes.ACONST_NULL);
-        mv.visitVarInsn(Opcodes.ASTORE, contextSlot);
+        methodVisitor.visitInsn(Opcodes.ACONST_NULL);
+        methodVisitor.visitVarInsn(Opcodes.ASTORE, eventSlot);
+        methodVisitor.visitInsn(Opcodes.ACONST_NULL);
+        methodVisitor.visitVarInsn(Opcodes.ASTORE, contextSlot);
 
         Label tryStart = new Label();
         Label tryEnd = new Label();
         Label handler = new Label();
-        mv.visitTryCatchBlock(tryStart, tryEnd, handler, "java/lang/Throwable");
+        methodVisitor.visitTryCatchBlock(tryStart, tryEnd, handler, "java/lang/Throwable");
 
-        mv.visitLabel(tryStart);
-        emitAtLevel(mv, level);
-        mv.visitVarInsn(Opcodes.ASTORE, eventSlot);
+        methodVisitor.visitLabel(tryStart);
+        emitAtLevel(methodVisitor, level);
+        methodVisitor.visitVarInsn(Opcodes.ASTORE, eventSlot);
         if (!fieldExtractors.isEmpty()) {
-            emitEnrichInvocation(mv, classInternalName, eventSlot);
+            emitEnrichInvocation(methodVisitor, classInternalName, eventSlot);
         }
-        body.emit(mv, eventSlot, contextSlot);
-        emitMarkRenderTruncationIfTruncated(mv, contextSlot);
+        body.emit(methodVisitor, eventSlot, contextSlot);
+        emitMarkRenderTruncationIfTruncated(methodVisitor, contextSlot);
 
-        logAndReleaseContext(mv, contextSlot, eventSlot);
-        mv.visitLabel(tryEnd);
-        mv.visitInsn(Opcodes.RETURN);
+        logAndReleaseContext(methodVisitor, contextSlot, eventSlot);
+        methodVisitor.visitLabel(tryEnd);
+        methodVisitor.visitInsn(Opcodes.RETURN);
 
-        mv.visitLabel(handler);
-        mv.visitVarInsn(Opcodes.ASTORE, exceptionSlot);
-        mv.visitLdcInsn(fqcnForHandler(classInternalName, method));
-        mv.visitVarInsn(Opcodes.ALOAD, contextSlot);
-        mv.visitVarInsn(Opcodes.ALOAD, exceptionSlot);
-        mv.visitMethodInsn(
+        methodVisitor.visitLabel(handler);
+        methodVisitor.visitVarInsn(Opcodes.ASTORE, exceptionSlot);
+        methodVisitor.visitLdcInsn(qualifiedMethodSignature(classInternalName, method));
+        methodVisitor.visitVarInsn(Opcodes.ALOAD, contextSlot);
+        methodVisitor.visitVarInsn(Opcodes.ALOAD, exceptionSlot);
+        methodVisitor.visitMethodInsn(
                 Opcodes.INVOKESTATIC,
                 AsmDescriptors.STRING_BUILDER_WITH_CONTEXT_INTERNAL_NAME,
                 "handleRenderFailure",
                 AsmDescriptors.RUNTIME_HANDLE_RENDER_FAILURE_DESCRIPTOR,
                 false);
-        mv.visitInsn(Opcodes.RETURN);
+        methodVisitor.visitInsn(Opcodes.RETURN);
     }
 }

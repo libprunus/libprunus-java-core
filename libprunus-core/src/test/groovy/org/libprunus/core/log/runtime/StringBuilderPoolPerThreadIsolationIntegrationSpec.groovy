@@ -35,10 +35,10 @@ class StringBuilderPoolPerThreadIsolationIntegrationSpec extends Specification {
         threadA.join()
         threadB.join()
 
-        then: "thread A's pool was unaffected by thread B's oversized rejection — A successfully reused its own context"
+        then: "thread A's pool was unaffected by thread B's oversized rejection - A successfully reused its own context"
         threadAReused.get()
 
-        and: "thread A and thread B operated on physically distinct context instances — confirming the ThreadLocal isolation"
+        and: "thread A and thread B operated on physically distinct context instances - confirming the ThreadLocal isolation"
         !threadAOwn.get().is(threadBOwn.get())
 
         cleanup:

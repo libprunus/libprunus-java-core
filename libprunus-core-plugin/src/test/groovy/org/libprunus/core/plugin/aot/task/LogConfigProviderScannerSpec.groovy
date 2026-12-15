@@ -3,6 +3,7 @@ package org.libprunus.core.plugin.aot.task
 import java.io.UncheckedIOException
 import java.util.jar.JarEntry
 import java.util.jar.JarOutputStream
+import org.gradle.testfixtures.ProjectBuilder
 import spock.lang.Specification
 import spock.lang.TempDir
 
@@ -16,8 +17,16 @@ class LogConfigProviderScannerSpec extends Specification {
     static final String CLASS_NAME = "org.libprunus.aot.generated.abc.LogConfigBindingImpl"
     static final String CLASS_PATH = "org/libprunus/aot/generated/abc/LogConfigBindingImpl.class"
 
+    ResolveLogConfigProviderConflictTask task
+
+    def setup() {
+        def project = ProjectBuilder.builder().withProjectDir(tempDir).build()
+        task = project.tasks.register("resolve", ResolveLogConfigProviderConflictTask,
+                project.providers.provider { CLASS_NAME }).get()
+    }
+
     def cleanup() {
-        LogConfigProviderScanner.JAR_INDEX_CACHE.clear()
+        task?.archiveOwner?.get()?.close()
     }
 
     def "scan throws NullPointerException identifying the classpathEntries parameter when classpathEntries is null"() {
@@ -25,7 +34,7 @@ class LogConfigProviderScannerSpec extends Specification {
         def request = new LogConfigProviderScanner.ScanRequest(SPI_NAME, CLASS_NAME)
 
         when:
-        LogConfigProviderScanner.scan(null, request)
+        LogConfigProviderScanner.scan(task, null, request)
 
         then:
         def ex = thrown(NullPointerException)
@@ -37,7 +46,7 @@ class LogConfigProviderScannerSpec extends Specification {
         def classpath = [tempDir] as Set
 
         when:
-        LogConfigProviderScanner.scan(classpath, null)
+        LogConfigProviderScanner.scan(task, classpath, null)
 
         then:
         def ex = thrown(NullPointerException)
@@ -56,6 +65,7 @@ class LogConfigProviderScannerSpec extends Specification {
 
         when:
         def result = LogConfigProviderScanner.scan(
+                task,
                 classpath,
                 new LogConfigProviderScanner.ScanRequest(SPI_NAME, CLASS_NAME))
 
@@ -79,6 +89,7 @@ class LogConfigProviderScannerSpec extends Specification {
 
         when:
         def result = LogConfigProviderScanner.scan(
+                task,
                 classpathEntries,
                 new LogConfigProviderScanner.ScanRequest(SPI_NAME, null))
 
@@ -94,6 +105,7 @@ class LogConfigProviderScannerSpec extends Specification {
 
         when:
         def result = LogConfigProviderScanner.scan(
+                task,
                 classpathEntries,
                 new LogConfigProviderScanner.ScanRequest(SPI_NAME, null)).providerSources()
 
@@ -109,6 +121,7 @@ class LogConfigProviderScannerSpec extends Specification {
 
         when:
         def result = LogConfigProviderScanner.scan(
+                task,
                 [missing] as Set,
                 new LogConfigProviderScanner.ScanRequest(SPI_NAME, CLASS_NAME))
 
@@ -128,9 +141,11 @@ class LogConfigProviderScannerSpec extends Specification {
 
         when:
         def strayOnly = LogConfigProviderScanner.scan(
+                task,
                 [stray] as Set,
                 new LogConfigProviderScanner.ScanRequest(SPI_NAME, CLASS_NAME))
         def mixed = LogConfigProviderScanner.scan(
+                task,
                 [stray, validDir] as LinkedHashSet,
                 new LogConfigProviderScanner.ScanRequest(SPI_NAME, null))
 
@@ -146,10 +161,10 @@ class LogConfigProviderScannerSpec extends Specification {
         def entryRoot = new File(tempDir, "scan-traversal")
         entryRoot.mkdirs()
         def maliciousSpiName = "../../../etc/passwd"
-        def cache = LogConfigProviderScanner.JAR_INDEX_CACHE
 
         when:
         LogConfigProviderScanner.scan(
+                task,
                 [entryRoot] as Set,
                 new LogConfigProviderScanner.ScanRequest(maliciousSpiName, null))
 
@@ -157,7 +172,6 @@ class LogConfigProviderScannerSpec extends Specification {
         def ex = thrown(SecurityException)
         ex.message.contains("Directory traversal detected in path:")
         ex.message.contains("META-INF/services/" + maliciousSpiName)
-        cache.isEmpty()
     }
 
     def "scan reports no provider source when directory entry resource path resolves to a directory rather than a regular file"() {
@@ -168,6 +182,7 @@ class LogConfigProviderScannerSpec extends Specification {
 
         when:
         def result = LogConfigProviderScanner.scan(
+                task,
                 [entryRoot] as Set,
                 new LogConfigProviderScanner.ScanRequest(SPI_NAME, null))
 
@@ -186,6 +201,7 @@ class LogConfigProviderScannerSpec extends Specification {
 
         when:
         LogConfigProviderScanner.scan(
+                task,
                 [validDir, brokenJar] as LinkedHashSet,
                 new LogConfigProviderScanner.ScanRequest(SPI_NAME, null))
 
@@ -194,6 +210,7 @@ class LogConfigProviderScannerSpec extends Specification {
 
         and:
         def baseline = LogConfigProviderScanner.scan(
+                task,
                 [validDir] as Set,
                 new LogConfigProviderScanner.ScanRequest(SPI_NAME, null))
         baseline.providerSources() == [validDir.absolutePath]
@@ -206,6 +223,7 @@ class LogConfigProviderScannerSpec extends Specification {
 
         when:
         LogConfigProviderScanner.scan(
+                task,
                 [jar] as Set,
                 new LogConfigProviderScanner.ScanRequest(SPI_NAME, null))
 
@@ -215,167 +233,78 @@ class LogConfigProviderScannerSpec extends Specification {
         ex.message.contains(jar.absolutePath)
     }
 
-    def "scan ignores jar entries whose name starts with absolute path separators while still surfacing safe entries"() {
+    def "scan refuses the whole dependency when an entry name is ambiguous or unconfined"() {
         given:
-        def mixedJar = createJar("mixed-prefix.jar", ["/" + SPI_PATH, "\\" + SPI_PATH, SPI_PATH])
-        def unsafeOnlyJar = createJar("unsafe-only.jar", ["/" + SPI_PATH, "\\" + SPI_PATH])
+        def jar = createJar("dependency.jar", [SPI_PATH, entry])
 
         when:
-        def mixedResult = LogConfigProviderScanner.scan(
-                [mixedJar] as Set,
-                new LogConfigProviderScanner.ScanRequest(SPI_NAME, null))
-        def unsafeResult = LogConfigProviderScanner.scan(
-                [unsafeOnlyJar] as Set,
-                new LogConfigProviderScanner.ScanRequest(SPI_NAME, null))
-
-        then:
-        mixedResult.providerSources() == [mixedJar.absolutePath]
-        unsafeResult.providerSources().isEmpty()
-    }
-
-    def "scan ignores jar entries whose name contains parent-directory traversal segments"() {
-        given:
-        def jar = createJar("parent-traversal.jar", ["META-INF/services/../services/$SPI_NAME" as String])
-
-        when:
-        def result = LogConfigProviderScanner.scan(
-                [jar] as Set,
-                new LogConfigProviderScanner.ScanRequest(SPI_NAME, null))
-
-        then:
-        result.providerSources().isEmpty()
-    }
-
-    def "scan reuses cached JarEntryIndex when same jar is scanned twice with unchanged mtime and size"() {
-        given:
-        def jar = createJar("cache-hit-stable.jar", [SPI_PATH])
-        def cache = LogConfigProviderScanner.JAR_INDEX_CACHE
-
-        when:
-        def firstResult = LogConfigProviderScanner.scan(
-                [jar] as Set,
-                new LogConfigProviderScanner.ScanRequest(SPI_NAME, null)).providerSources()
-        def keyAfterFirst = cache.keySet().find { it.absolutePath == jar.absolutePath }
-        def indexAfterFirst = cache.get(keyAfterFirst)
-        def secondResult = LogConfigProviderScanner.scan(
-                [jar] as Set,
-                new LogConfigProviderScanner.ScanRequest(SPI_NAME, null)).providerSources()
-        def keyAfterSecond = cache.keySet().find { it.absolutePath == jar.absolutePath }
-        def indexAfterSecond = cache.get(keyAfterSecond)
-
-        then:
-        firstResult == [jar.absolutePath]
-        secondResult == [jar.absolutePath]
-        indexAfterFirst != null
-        indexAfterFirst.is(indexAfterSecond)
-        cache.size() == 1
-    }
-
-    def "scan invalidates cached JarEntryIndex when jar lastModified changes"() {
-        given:
-        def jar = createJar("cache-invalidate-mtime.jar", [SPI_PATH])
-        def cache = LogConfigProviderScanner.JAR_INDEX_CACHE
-
-        when:
-        LogConfigProviderScanner.scan(
-                [jar] as Set,
-                new LogConfigProviderScanner.ScanRequest(SPI_NAME, null))
-        def firstKey = cache.keySet().find { it.absolutePath == jar.absolutePath }
-        def firstIndex = cache.get(firstKey)
-        def shiftedMtime = jar.lastModified() + 5000L
-        assert jar.setLastModified(shiftedMtime)
-        LogConfigProviderScanner.scan(
-                [jar] as Set,
-                new LogConfigProviderScanner.ScanRequest(SPI_NAME, null))
-        def matchingKeys = cache.keySet().findAll { it.absolutePath == jar.absolutePath }
-        def secondKey = matchingKeys.find { it.lastModified == shiftedMtime }
-        def secondIndex = cache.get(secondKey)
-
-        then:
-        firstKey != null
-        secondKey != null
-        firstKey.lastModified != secondKey.lastModified
-        firstIndex != null
-        secondIndex != null
-        !firstIndex.is(secondIndex)
-        matchingKeys.size() == 2
-    }
-
-    def "scan invalidates cached JarEntryIndex when jar size changes"() {
-        given:
-        def jar = createJar("cache-invalidate-size.jar", [SPI_PATH])
-        def cache = LogConfigProviderScanner.JAR_INDEX_CACHE
-
-        when:
-        LogConfigProviderScanner.scan(
-                [jar] as Set,
-                new LogConfigProviderScanner.ScanRequest(SPI_NAME, null))
-        def firstKey = cache.keySet().find { it.absolutePath == jar.absolutePath }
-        def firstIndex = cache.get(firstKey)
-        def originalMtime = jar.lastModified()
-        rewriteJar(jar, [SPI_PATH, "extra/entry-${UUID.randomUUID()}.txt"])
-        assert jar.setLastModified(originalMtime)
-        assert jar.length() != firstKey.size
-        LogConfigProviderScanner.scan(
-                [jar] as Set,
-                new LogConfigProviderScanner.ScanRequest(SPI_NAME, null))
-        def matchingKeys = cache.keySet().findAll { it.absolutePath == jar.absolutePath }
-        def secondKey = matchingKeys.find { it.size == jar.length() && it.size != firstKey.size }
-        def secondIndex = cache.get(secondKey)
-
-        then:
-        firstKey != null
-        secondKey != null
-        firstKey.size != secondKey.size
-        firstIndex != null
-        secondIndex != null
-        !firstIndex.is(secondIndex)
-        matchingKeys.size() == 2
-    }
-
-    def "scan does not cache JarEntryIndex when buildJarEntryIndex throws UncheckedIOException"() {
-        given:
-        def brokenJar = new File(tempDir, "broken-no-poison.jar")
-        brokenJar.bytes = [] as byte[]
-        def cache = LogConfigProviderScanner.JAR_INDEX_CACHE
-
-        when:
-        LogConfigProviderScanner.scan(
-                [brokenJar] as Set,
-                new LogConfigProviderScanner.ScanRequest(SPI_NAME, null))
+        LogConfigProviderScanner.scan(task, [jar] as Set, new LogConfigProviderScanner.ScanRequest(SPI_NAME, null))
 
         then:
         thrown(UncheckedIOException)
-        !cache.keySet().any { it.absolutePath == brokenJar.absolutePath }
-        cache.isEmpty()
+
+        where:
+        entry << ["/" + SPI_PATH, "\\" + SPI_PATH, "META-INF/services/../services/" + SPI_NAME]
+    }
+
+    def "replacing a dependency at the same path with unchanged size and modification time changes its matches"() {
+        given:
+        def jar = createJar("dependency.jar", [SPI_PATH])
+        def request = new LogConfigProviderScanner.ScanRequest(SPI_NAME, CLASS_NAME)
+        assert LogConfigProviderScanner.scan(task, [jar] as Set, request).providerSources() == [jar.absolutePath]
+        def modified = jar.lastModified()
+        def length = jar.length()
+        rewriteJar(jar, [SPI_PATH.replace('services', 'excluded')])
+        assert jar.setLastModified(modified)
+        assert jar.length() == length
 
         when:
-        LogConfigProviderScanner.scan(
-                [brokenJar] as Set,
-                new LogConfigProviderScanner.ScanRequest(SPI_NAME, null))
+        def result = LogConfigProviderScanner.scan(task, [jar] as Set, request)
 
         then:
-        thrown(UncheckedIOException)
-        !cache.keySet().any { it.absolutePath == brokenJar.absolutePath }
-        cache.isEmpty()
+        result.matchingEntries() == 0
+        result.providerSources().empty
+        result.classSources().empty
+    }
+
+    def "scanning the original dependency again after a failed registration accepts its repaired contents"() {
+        given:
+        def jar = new File(tempDir, "dependency.jar")
+        jar.bytes = [] as byte[]
+        def request = new LogConfigProviderScanner.ScanRequest(SPI_NAME, CLASS_NAME)
+        try {
+            LogConfigProviderScanner.scan(task, [jar] as Set, request)
+            throw new AssertionError("Invalid archive was accepted")
+        } catch (UncheckedIOException expected) {
+            assert expected.cause instanceof IOException
+        }
+        rewriteJar(jar, [SPI_PATH, CLASS_PATH])
+
+        when:
+        def result = LogConfigProviderScanner.scan(task, [jar] as Set, request)
+
+        then:
+        result.matchingEntries() == 1
+        result.providerSources() == [jar.absolutePath]
+        result.classSources() == [jar.absolutePath]
     }
 
     private File createJar(String name, List<String> entries) {
         def jar = new File(tempDir, name)
-        new JarOutputStream(new FileOutputStream(jar)).withCloseable { jos ->
+        new JarOutputStream(new FileOutputStream(jar)).withCloseable { jarOutputStream ->
             entries.each { entry ->
-                jos.putNextEntry(new JarEntry(entry))
-                jos.closeEntry()
+                jarOutputStream.putNextEntry(new JarEntry(entry))
+                jarOutputStream.closeEntry()
             }
         }
         jar
     }
 
     private void rewriteJar(File jar, List<String> entries) {
-        new JarOutputStream(new FileOutputStream(jar)).withCloseable { jos ->
+        new JarOutputStream(new FileOutputStream(jar)).withCloseable { jarOutputStream ->
             entries.each { entry ->
-                jos.putNextEntry(new JarEntry(entry))
-                jos.closeEntry()
+                jarOutputStream.putNextEntry(new JarEntry(entry))
+                jarOutputStream.closeEntry()
             }
         }
     }

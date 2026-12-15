@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "module": ":python-test-environment",
+  "moduleRole": "TOOL",
+  "partitions": [],
+  "enabledRules": [],
+  "taskRoles": {},
+  "factBindings": {},
+  "tableBindings": {}
+}

@@ -51,7 +51,8 @@ class DefaultLogPatternContractIntegrationSpec extends Specification {
 
     def "Spring Boot's default #patternName ends at the %m anchor and carries no key-value or MDC converter"() {
         when:
-        def pattern = strippedDefault(patternName)
+        def raw = propertyValue(propertiesOf(DEFAULTS_RESOURCE), patternName)
+        def pattern = stripDefault(raw, patternName)
 
         then:
         pattern.endsWith(MESSAGE_SEGMENT)
@@ -65,18 +66,21 @@ class DefaultLogPatternContractIntegrationSpec extends Specification {
 
     def "the default #patternName is derived from Spring Boot's own defaults.xml, not a hand-copied constant"() {
         when:
-        def raw = propertyValue(DEFAULTS_RESOURCE, patternName)
+        def raw = propertyValue(propertiesOf(DEFAULTS_RESOURCE), patternName)
 
         then:
         raw.startsWith('${' + patternName + ':-')
         raw.endsWith('}')
-        strippedDefault(patternName).startsWith('%')
+        stripDefault(raw, patternName).startsWith('%')
 
         where:
         patternName << ['CONSOLE_LOG_PATTERN', 'FILE_LOG_PATTERN']
     }
 
     def "the #position fragment overrides only the two pattern properties, each Spring Boot's default plus %kvp"() {
+        given:
+        def defaults = propertiesOf(DEFAULTS_RESOURCE)
+
         when:
         def props = propertiesOf(fragment)
 
@@ -84,7 +88,10 @@ class DefaultLogPatternContractIntegrationSpec extends Specification {
         props.size() == 2
         props*.name as Set == ['CONSOLE_LOG_PATTERN', 'FILE_LOG_PATTERN'] as Set
         props.every { it.value.contains(anchor) }
-        props.every { it.value.replace(kvp, '') == strippedDefault(it.name) }
+        props.every {
+            def raw = propertyValue(defaults, it.name)
+            it.value.replace(kvp, '') == stripDefault(raw, it.name)
+        }
 
         where:
         position | fragment                                               | anchor       | kvp
@@ -145,14 +152,13 @@ class DefaultLogPatternContractIntegrationSpec extends Specification {
         }
     }
 
-    private String propertyValue(String resource, String patternName) {
-        def matches = propertiesOf(resource).findAll { it.name == patternName }
-        assert matches.size() == 1: "$resource must declare exactly one $patternName property"
+    private static String propertyValue(List<Map<String, String>> properties, String patternName) {
+        def matches = properties.findAll { it.name == patternName }
+        assert matches.size() == 1: "$DEFAULTS_RESOURCE must declare exactly one $patternName property"
         matches[0].value
     }
 
-    private String strippedDefault(String patternName) {
-        def raw = propertyValue(DEFAULTS_RESOURCE, patternName)
+    private static String stripDefault(String raw, String patternName) {
         def wrapper = '${' + patternName + ':-'
         raw.substring(wrapper.length(), raw.length() - 1)
     }

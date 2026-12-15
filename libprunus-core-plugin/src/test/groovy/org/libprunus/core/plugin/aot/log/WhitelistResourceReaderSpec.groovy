@@ -4,7 +4,7 @@ import java.nio.file.Files
 import java.nio.file.NoSuchFileException
 import java.nio.file.attribute.PosixFilePermissions
 import java.util.zip.ZipException
-import org.libprunus.core.plugin.aot.PrunusPluginConstants
+import org.libprunus.core.plugin.aot.configuration.PrunusPluginConstants
 import spock.lang.IgnoreIf
 import spock.lang.Specification
 import spock.lang.TempDir
@@ -37,14 +37,14 @@ class WhitelistResourceReaderSpec extends Specification {
 
     def "readFrom reads whitelist resource file from directory entry"() {
         given:
-        def cpDir = new File(tempDir, "cp")
-        def whitelistPath = new File(cpDir, PrunusPluginConstants.WHITELIST_RESOURCE_PATH)
+        def classpathDirectory = new File(tempDir, "classpath")
+        def whitelistPath = new File(classpathDirectory, PrunusPluginConstants.WHITELIST_RESOURCE_PATH)
         whitelistPath.parentFile.mkdirs()
         whitelistPath.text = "java.lang.String\njava.util.List\n"
         def target = new LinkedHashSet<String>()
 
         when:
-        WhitelistResourceReader.readFrom(cpDir, target)
+        WhitelistResourceReader.readFrom(classpathDirectory, target)
 
         then:
         noExceptionThrown()
@@ -53,12 +53,12 @@ class WhitelistResourceReaderSpec extends Specification {
 
     def "readFrom leaves target untouched when directory entry has no whitelist resource file"() {
         given:
-        def cpDir = new File(tempDir, "empty-cp")
-        cpDir.mkdirs()
+        def classpathDirectory = new File(tempDir, "empty-classpath")
+        classpathDirectory.mkdirs()
         def target = new LinkedHashSet<String>()
 
         when:
-        WhitelistResourceReader.readFrom(cpDir, target)
+        WhitelistResourceReader.readFrom(classpathDirectory, target)
 
         then:
         noExceptionThrown()
@@ -68,12 +68,12 @@ class WhitelistResourceReaderSpec extends Specification {
     def "readFrom reads whitelist resource entry from jar file"() {
         given:
         def jarFile = new File(tempDir, "lib.jar")
-        jarFile.withOutputStream { os ->
-            def jos = new java.util.jar.JarOutputStream(os)
-            jos.putNextEntry(new java.util.jar.JarEntry(PrunusPluginConstants.WHITELIST_RESOURCE_PATH))
-            jos.write("java.lang.Number\n".bytes)
-            jos.closeEntry()
-            jos.close()
+        jarFile.withOutputStream { outputStream ->
+            def jarOutputStream = new java.util.jar.JarOutputStream(outputStream)
+            jarOutputStream.putNextEntry(new java.util.jar.JarEntry(PrunusPluginConstants.WHITELIST_RESOURCE_PATH))
+            jarOutputStream.write("java.lang.Number\n".bytes)
+            jarOutputStream.closeEntry()
+            jarOutputStream.close()
         }
         def target = new LinkedHashSet<String>()
 
@@ -88,12 +88,12 @@ class WhitelistResourceReaderSpec extends Specification {
     def "readFrom leaves target untouched when jar file does not contain whitelist resource entry"() {
         given:
         def jarFile = new File(tempDir, "no-whitelist.jar")
-        jarFile.withOutputStream { os ->
-            def jos = new java.util.jar.JarOutputStream(os)
-            jos.putNextEntry(new java.util.jar.JarEntry("foo/bar.txt"))
-            jos.write("not the whitelist".bytes)
-            jos.closeEntry()
-            jos.close()
+        jarFile.withOutputStream { outputStream ->
+            def jarOutputStream = new java.util.jar.JarOutputStream(outputStream)
+            jarOutputStream.putNextEntry(new java.util.jar.JarEntry("foo/bar.txt"))
+            jarOutputStream.write("not the whitelist".bytes)
+            jarOutputStream.closeEntry()
+            jarOutputStream.close()
         }
         def target = new LinkedHashSet<String>()
 
@@ -138,8 +138,8 @@ class WhitelistResourceReaderSpec extends Specification {
 
     def "readWhitelistFile wraps read IOException with 'Failed to read whitelist file' diagnostic"() {
         given:
-        def cpDir = new File(tempDir, "dir-as-file")
-        def whitelistPath = new File(cpDir, PrunusPluginConstants.WHITELIST_RESOURCE_PATH)
+        def classpathDirectory = new File(tempDir, "dir-as-file")
+        def whitelistPath = new File(classpathDirectory, PrunusPluginConstants.WHITELIST_RESOURCE_PATH)
         whitelistPath.parentFile.mkdirs()
         Files.createDirectory(whitelistPath.toPath())
         def target = new LinkedHashSet<String>()
@@ -173,12 +173,12 @@ class WhitelistResourceReaderSpec extends Specification {
     def "readWhitelistFromJar wraps non-ZipException IOException with 'Failed to read whitelist from jar' diagnostic"() {
         given:
         def lockedJar = new File(tempDir, "locked.jar")
-        lockedJar.withOutputStream { os ->
-            def jos = new java.util.jar.JarOutputStream(os)
-            jos.putNextEntry(new java.util.jar.JarEntry("placeholder.txt"))
-            jos.write("payload".bytes)
-            jos.closeEntry()
-            jos.close()
+        lockedJar.withOutputStream { outputStream ->
+            def jarOutputStream = new java.util.jar.JarOutputStream(outputStream)
+            jarOutputStream.putNextEntry(new java.util.jar.JarEntry("placeholder.txt"))
+            jarOutputStream.write("payload".bytes)
+            jarOutputStream.closeEntry()
+            jarOutputStream.close()
         }
         Files.setPosixFilePermissions(lockedJar.toPath(), PosixFilePermissions.fromString("---------"))
         def target = new LinkedHashSet<String>()
@@ -201,8 +201,8 @@ class WhitelistResourceReaderSpec extends Specification {
 
     def "readBoundedWhitelist rejects whitelist resource whose pre-checked size exceeds MAX_WHITELIST_RESOURCE_BYTES"() {
         given:
-        def cpDir = new File(tempDir, "oversize")
-        def whitelistPath = new File(cpDir, PrunusPluginConstants.WHITELIST_RESOURCE_PATH)
+        def classpathDirectory = new File(tempDir, "oversize")
+        def whitelistPath = new File(classpathDirectory, PrunusPluginConstants.WHITELIST_RESOURCE_PATH)
         whitelistPath.parentFile.mkdirs()
         def bytes = new byte[(WhitelistResourceReader.MAX_WHITELIST_RESOURCE_BYTES as int) + 1]
         Arrays.fill(bytes, (byte) 'a')
@@ -211,7 +211,7 @@ class WhitelistResourceReaderSpec extends Specification {
         def target = new LinkedHashSet<String>()
 
         when:
-        WhitelistResourceReader.readFrom(cpDir, target)
+        WhitelistResourceReader.readFrom(classpathDirectory, target)
 
         then:
         def ex = thrown(IllegalStateException)
@@ -224,14 +224,14 @@ class WhitelistResourceReaderSpec extends Specification {
 
     def "readBoundedWhitelist rejects whitelist line longer than MAX_WHITELIST_LINE_LENGTH with full diagnostic"() {
         given:
-        def cpDir = new File(tempDir, "longline")
-        def whitelistPath = new File(cpDir, PrunusPluginConstants.WHITELIST_RESOURCE_PATH)
+        def classpathDirectory = new File(tempDir, "longline")
+        def whitelistPath = new File(classpathDirectory, PrunusPluginConstants.WHITELIST_RESOURCE_PATH)
         whitelistPath.parentFile.mkdirs()
         whitelistPath.text = ("a" * 9000) + "\n"
         def target = new LinkedHashSet<String>()
 
         when:
-        WhitelistResourceReader.readFrom(cpDir, target)
+        WhitelistResourceReader.readFrom(classpathDirectory, target)
 
         then:
         def ex = thrown(IllegalStateException)
@@ -272,14 +272,14 @@ class WhitelistResourceReaderSpec extends Specification {
 
     def "readLines skips comment lines and whitespace-only lines"() {
         given:
-        def cpDir = new File(tempDir, "comments")
-        def whitelistPath = new File(cpDir, PrunusPluginConstants.WHITELIST_RESOURCE_PATH)
+        def classpathDirectory = new File(tempDir, "comments")
+        def whitelistPath = new File(classpathDirectory, PrunusPluginConstants.WHITELIST_RESOURCE_PATH)
         whitelistPath.parentFile.mkdirs()
         whitelistPath.text = "# comment\n\njava.lang.String\n  \njava.lang.Number\n"
         def target = new LinkedHashSet<String>()
 
         when:
-        WhitelistResourceReader.readFrom(cpDir, target)
+        WhitelistResourceReader.readFrom(classpathDirectory, target)
 
         then:
         noExceptionThrown()

@@ -5,6 +5,8 @@ import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
+import org.libprunus.core.annotation.NotApi;
+import org.libprunus.core.log.LogRenderingPolicy;
 
 /**
  * Limits the maximum rendered length of a complete log message produced by a logging call site.
@@ -23,9 +25,9 @@ import java.lang.annotation.Target;
  *
  * <ul>
  *   <li>negative: invalid
- *   <li>{@code 0} to {@code 15}: normalized to {@code 16}
- *   <li>{@code >= 16}: strict upper bound on total rendered message length
- *   <li>hard global upper bound: {@code 1048576} (1 MB); values above this are invalid
+ *   <li>nonnegative and below {@value #MIN_VALUE}: normalized to {@value #MIN_VALUE}
+ *   <li>from {@value #MIN_VALUE} to {@value #MAX_VALUE}: strict upper bound on rendered message length
+ *   <li>above {@value #MAX_VALUE}: invalid
  * </ul>
  */
 @Documented
@@ -33,11 +35,14 @@ import java.lang.annotation.Target;
 @Retention(RetentionPolicy.CLASS)
 public @interface MaxMessageLength {
 
-    int MIN_VALUE = 16;
+    @NotApi
+    int MIN_VALUE = LogRenderingPolicy.MINIMUM_MESSAGE_LENGTH;
 
-    int MAX_VALUE = 1_048_576;
+    @NotApi
+    int MAX_VALUE = LogRenderingPolicy.MAXIMUM_MESSAGE_LENGTH;
 
-    int DEFAULT_VALUE = 512;
+    @NotApi
+    int DEFAULT_VALUE = LogRenderingPolicy.DEFAULT_MESSAGE_LENGTH;
 
     /**
      * The maximum total log message length.

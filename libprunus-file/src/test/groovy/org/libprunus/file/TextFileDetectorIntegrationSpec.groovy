@@ -14,7 +14,7 @@ class TextFileDetectorIntegrationSpec extends Specification {
 
     def "strict text accepts unchanged multilingual UTF8 with ordinary line endings"() {
         given:
-        byte[] bytes = 'Sample notes\r\nRésumé,12\n日本語\t8\f'.getBytes(StandardCharsets.UTF_8)
+        byte[] bytes = 'Team minutes\r\nRésumé,12\n日本語\t8\f'.getBytes(StandardCharsets.UTF_8)
         Path file = Files.write(directory.resolve('sample.csv'), bytes)
         def budget = new FileInspectionBudgetBuilder().build()
 
@@ -52,7 +52,7 @@ class TextFileDetectorIntegrationSpec extends Specification {
                   ([254, 255] + '한국어\rSample\n'.getBytes(StandardCharsets.UTF_16BE).toList()) as byte[]]
     }
 
-    def "strict text rejects NUL malformed encoding and truncated Unicode without modifying the file"() {
+    def "strict text accepts NUL and rejects malformed or truncated Unicode without modifying the file"() {
         given:
         Path file = Files.write(directory.resolve('sample.txt'), bytes)
 
@@ -61,14 +61,20 @@ class TextFileDetectorIntegrationSpec extends Specification {
 
         then:
         verifyAll {
-            result == FileInspectionResult.MISMATCH
+            result == expected
             Files.readAllBytes(file) == bytes
         }
 
         where:
-        bytes << [[0] as byte[], [65, 0, 66] as byte[], [195] as byte[],
-                  [237, 160, 128] as byte[], [255, 254, 0, 216] as byte[],
-                  [254, 255, 220, 0] as byte[], [255, 254, 65] as byte[], [233] as byte[]]
+        bytes                        || expected
+        [0] as byte[]                || FileInspectionResult.MATCH
+        [65, 0, 66] as byte[]        || FileInspectionResult.MATCH
+        [195] as byte[]              || FileInspectionResult.MISMATCH
+        [237, 160, 128] as byte[]    || FileInspectionResult.MISMATCH
+        [255, 254, 0, 216] as byte[] || FileInspectionResult.MISMATCH
+        [254, 255, 220, 0] as byte[] || FileInspectionResult.MISMATCH
+        [255, 254, 65] as byte[]     || FileInspectionResult.MISMATCH
+        [233] as byte[]              || FileInspectionResult.MISMATCH
     }
 
     def "strict text validates a malformed final chunk after complete bufferfuls"() {
@@ -89,9 +95,9 @@ class TextFileDetectorIntegrationSpec extends Specification {
         }
     }
 
-    def "strict text read from a caller supplied stream accepts unchanged multilingual UTF8 and charges no allowance"() {
+    def "strict text read from a caller supplied stream accepts multilingual UTF8 and charges the bytes read"() {
         given:
-        byte[] bytes = 'Sample notes\r\nRésumé,12\n日本語\t8\f'.getBytes(StandardCharsets.UTF_8)
+        byte[] bytes = 'Team minutes\r\nRésumé,12\n日本語\t8\f'.getBytes(StandardCharsets.UTF_8)
         def budget = new FileInspectionBudgetBuilder().build()
 
         when:
@@ -100,12 +106,12 @@ class TextFileDetectorIntegrationSpec extends Specification {
         then:
         verifyAll {
             result == FileInspectionResult.MATCH
-            budget.remainingExpandedBytes() == budget.maximumExpandedBytes()
+            budget.remainingExpandedBytes() == budget.maximumExpandedBytes() - bytes.length
             budget.remainingPhysicalBytes() == 0
         }
     }
 
-    def "strict text read from a caller supplied stream rejects NUL and a truncated sequence and charges no allowance"() {
+    def "strict text read from a caller supplied stream accepts NUL and rejects truncated UTF8 while charging the bytes read"() {
         given:
         def budget = new FileInspectionBudgetBuilder().build()
 
@@ -114,12 +120,14 @@ class TextFileDetectorIntegrationSpec extends Specification {
 
         then:
         verifyAll {
-            result == FileInspectionResult.MISMATCH
-            budget.remainingExpandedBytes() == budget.maximumExpandedBytes()
+            result == expected
+            budget.remainingExpandedBytes() == budget.maximumExpandedBytes() - bytes.length
             budget.remainingPhysicalBytes() == 0
         }
 
         where:
-        bytes << [[65, 0, 66] as byte[], [195] as byte[]]
+        bytes                        || expected
+        [65, 0, 66] as byte[]        || FileInspectionResult.MATCH
+        [195] as byte[]              || FileInspectionResult.MISMATCH
     }
 }

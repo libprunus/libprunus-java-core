@@ -10,7 +10,6 @@ public class EligibilityPrivateMethodWithSensitiveParamSubject {
         return privateMethod(value);
     }
 
-    @SuppressWarnings("unused")
     private String privateMethod(@Sensitive String secret) {
         return secret;
     }

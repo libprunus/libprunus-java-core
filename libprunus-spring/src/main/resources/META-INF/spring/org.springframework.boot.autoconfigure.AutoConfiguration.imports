@@ -1,3 +1,4 @@
+org.libprunus.spring.ai.ModelAiAutoConfiguration
 org.libprunus.spring.config.CoreRuntimeConfigAutoConfiguration
 org.libprunus.spring.config.json.SafeJacksonAutoConfiguration
 org.libprunus.spring.error.ApiErrorAutoConfiguration

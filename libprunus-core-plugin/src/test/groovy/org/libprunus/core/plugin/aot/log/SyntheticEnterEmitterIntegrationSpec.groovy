@@ -42,10 +42,10 @@ class SyntheticEnterEmitterIntegrationSpec extends Specification {
                 context,
                 "")
 
-        def cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS)
-        cw.visit(Opcodes.V21, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, internalName, null, "java/lang/Object", null)
+        def classWriter = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS)
+        classWriter.visit(Opcodes.V21, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, internalName, null, "java/lang/Object", null)
 
-        MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null)
+        MethodVisitor init = classWriter.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null)
         init.visitCode()
         init.visitVarInsn(Opcodes.ALOAD, 0)
         init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false)
@@ -53,10 +53,10 @@ class SyntheticEnterEmitterIntegrationSpec extends Specification {
         init.visitMaxs(0, 0)
         init.visitEnd()
 
-        SyntheticEnterEmitter.emit(cw, internalName, request, [])
-        cw.visitEnd()
+        SyntheticEnterEmitter.emit(classWriter, internalName, request, [])
+        classWriter.visitEnd()
 
-        def bytes = cw.toByteArray()
+        def bytes = classWriter.toByteArray()
         def loaded = loadClass(className, bytes)
         def logger = LoggerFactory.getLogger(className)
         def syntheticName = WeavingInternalNames.SYNTHETIC_ENTER_PREFIX + "staticInts"
@@ -82,12 +82,12 @@ class SyntheticEnterEmitterIntegrationSpec extends Specification {
                 context,
                 "")
 
-        def cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS)
-        cw.visit(Opcodes.V21, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, internalName, null, "java/lang/Object", null)
-        SyntheticEnterEmitter.emit(cw, internalName, request, [])
-        cw.visitEnd()
+        def classWriter = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS)
+        classWriter.visit(Opcodes.V21, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, internalName, null, "java/lang/Object", null)
+        SyntheticEnterEmitter.emit(classWriter, internalName, request, [])
+        classWriter.visitEnd()
 
-        def loaded = loadClass(className, cw.toByteArray())
+        def loaded = loadClass(className, classWriter.toByteArray())
         def logger = LoggerFactory.getLogger(className)
         def syntheticName = WeavingInternalNames.SYNTHETIC_ENTER_PREFIX + "staticLongs"
         def syntheticMethod = loaded.getDeclaredMethod(syntheticName, org.slf4j.Logger, Long.TYPE, Long.TYPE)
@@ -113,10 +113,10 @@ class SyntheticEnterEmitterIntegrationSpec extends Specification {
                 "")
         def extractors = [new FieldExtractorRef("myField", internalName, "getMyField", "()Ljava/lang/String;", false)]
 
-        def cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS)
-        cw.visit(Opcodes.V21, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, internalName, null, "java/lang/Object", null)
+        def classWriter = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS)
+        classWriter.visit(Opcodes.V21, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, internalName, null, "java/lang/Object", null)
 
-        MethodVisitor getter = cw.visitMethod(
+        MethodVisitor getter = classWriter.visitMethod(
                 Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "getMyField", "()Ljava/lang/String;", null, null)
         getter.visitCode()
         getter.visitLdcInsn("v")
@@ -124,11 +124,11 @@ class SyntheticEnterEmitterIntegrationSpec extends Specification {
         getter.visitMaxs(0, 0)
         getter.visitEnd()
 
-        SyntheticMethodEmitter.emitEnrichMethod(cw, extractors)
-        SyntheticEnterEmitter.emit(cw, internalName, request, extractors)
-        cw.visitEnd()
+        SyntheticMethodEmitter.emitEnrichMethod(classWriter, extractors)
+        SyntheticEnterEmitter.emit(classWriter, internalName, request, extractors)
+        classWriter.visitEnd()
 
-        def loaded = loadClass(className, cw.toByteArray())
+        def loaded = loadClass(className, classWriter.toByteArray())
         def logger = LoggerFactory.getLogger(className)
         def syntheticName = WeavingInternalNames.SYNTHETIC_ENTER_PREFIX + "staticInts"
         def syntheticMethod = loaded.getDeclaredMethod(syntheticName, org.slf4j.Logger, Integer.TYPE, Integer.TYPE)
@@ -151,12 +151,12 @@ class SyntheticEnterEmitterIntegrationSpec extends Specification {
         def request = new AotMethodLoggingTransformer.SyntheticMethodRequest(
                 method, methodPlan(method, LogLevel.INFO, LogLevel.OFF), context, "")
 
-        def cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS)
-        cw.visit(Opcodes.V21, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, internalName, null, "java/lang/Object", null)
-        SyntheticEnterEmitter.emit(cw, internalName, request, [])
-        cw.visitEnd()
+        def classWriter = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS)
+        classWriter.visit(Opcodes.V21, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, internalName, null, "java/lang/Object", null)
+        SyntheticEnterEmitter.emit(classWriter, internalName, request, [])
+        classWriter.visitEnd()
 
-        def loaded = loadClass(className, cw.toByteArray())
+        def loaded = loadClass(className, classWriter.toByteArray())
         def syntheticName = WeavingInternalNames.SYNTHETIC_ENTER_PREFIX + "staticInts"
         def syntheticMethod = loaded.getDeclaredMethod(
                 syntheticName, org.slf4j.Logger, Integer.TYPE, Integer.TYPE)
@@ -176,9 +176,9 @@ class SyntheticEnterEmitterIntegrationSpec extends Specification {
         noExceptionThrown()
     }
 
-    def "emit produces a synthetic enter that propagates a non-SOE Error thrown by atInfo when contextSlot was never acquired"() {
+    def "emit produces a synthetic enter that propagates a non-StackOverflowError Error thrown by atInfo when contextSlot was never acquired"() {
         given:
-        def className = "sample.synthetic.OomEarlyEnter${System.nanoTime()}"
+        def className = "sample.synthetic.OutOfMemoryErrorEarlyEnter${System.nanoTime()}"
         def internalName = className.replace('.', '/')
         def method = fixtureMethod("staticInts")
         def context = new AotMethodLoggingTransformer.MethodLogContext(
@@ -186,20 +186,20 @@ class SyntheticEnterEmitterIntegrationSpec extends Specification {
         def request = new AotMethodLoggingTransformer.SyntheticMethodRequest(
                 method, methodPlan(method, LogLevel.INFO, LogLevel.OFF), context, "")
 
-        def cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS)
-        cw.visit(Opcodes.V21, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, internalName, null, "java/lang/Object", null)
-        SyntheticEnterEmitter.emit(cw, internalName, request, [])
-        cw.visitEnd()
+        def classWriter = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS)
+        classWriter.visit(Opcodes.V21, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, internalName, null, "java/lang/Object", null)
+        SyntheticEnterEmitter.emit(classWriter, internalName, request, [])
+        classWriter.visitEnd()
 
-        def loaded = loadClass(className, cw.toByteArray())
+        def loaded = loadClass(className, classWriter.toByteArray())
         def syntheticName = WeavingInternalNames.SYNTHETIC_ENTER_PREFIX + "staticInts"
         def syntheticMethod = loaded.getDeclaredMethod(
                 syntheticName, org.slf4j.Logger, Integer.TYPE, Integer.TYPE)
         syntheticMethod.setAccessible(true)
 
-        def oom = new OutOfMemoryError("heap exhausted")
+        def outOfMemoryError = new OutOfMemoryError("heap exhausted")
         def failingLogger = Stub(org.slf4j.Logger) {
-            atInfo() >> { throw oom }
+            atInfo() >> { throw outOfMemoryError }
         }
 
         when:
@@ -207,23 +207,23 @@ class SyntheticEnterEmitterIntegrationSpec extends Specification {
 
         then:
         def ex = thrown(java.lang.reflect.InvocationTargetException)
-        ex.cause.is(oom)
+        ex.cause.is(outOfMemoryError)
     }
 
     def "emit embeds the original method descriptor in the handler ownerAndMethod LDC string of the synthetic enter"() {
         given:
         def internalName = "sample/synthetic/LdcDescriptorEnter"
         def method = fixtureMethod("staticInts")
-        def ctx = new AotMethodLoggingTransformer.MethodLogContext(
+        def context = new AotMethodLoggingTransformer.MethodLogContext(
                 "Fixture", "staticInts", LogLevel.INFO, LogLevel.INFO)
         def request = new AotMethodLoggingTransformer.SyntheticMethodRequest(
-                method, methodPlan(method, LogLevel.INFO, LogLevel.INFO), ctx, "")
+                method, methodPlan(method, LogLevel.INFO, LogLevel.INFO), context, "")
 
-        def cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS)
-        cw.visit(Opcodes.V21, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, internalName, null, "java/lang/Object", null)
-        SyntheticEnterEmitter.emit(cw, internalName, request, [])
-        cw.visitEnd()
-        def bytes = cw.toByteArray()
+        def classWriter = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS)
+        classWriter.visit(Opcodes.V21, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, internalName, null, "java/lang/Object", null)
+        SyntheticEnterEmitter.emit(classWriter, internalName, request, [])
+        classWriter.visitEnd()
+        def bytes = classWriter.toByteArray()
 
         def enterSyntheticName = WeavingInternalNames.SYNTHETIC_ENTER_PREFIX + "staticInts"
 

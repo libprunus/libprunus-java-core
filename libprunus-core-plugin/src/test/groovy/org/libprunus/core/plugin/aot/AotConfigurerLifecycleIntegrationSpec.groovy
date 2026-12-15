@@ -1,14 +1,18 @@
 package org.libprunus.core.plugin.aot
 
 import org.gradle.api.plugins.JavaLibraryPlugin
+import org.gradle.api.plugins.JavaPluginExtension
 import org.gradle.testfixtures.ProjectBuilder
+import org.libprunus.core.plugin.aot.binding.BindingIdGenerator
+import org.libprunus.core.plugin.aot.configuration.PrunusPluginConstants
+import org.libprunus.core.plugin.aot.fixture.FakeShadowPlugin
+import org.libprunus.core.plugin.aot.fixture.FakeSpringBootPlugin
 import org.libprunus.core.plugin.aot.task.GenerateAotBindingTask
 import org.libprunus.core.plugin.aot.task.ResolveLogConfigProviderConflictTask
 import org.libprunus.core.plugin.aot.task.VerifyPackagedProviderBindingTask
 import org.libprunus.core.plugin.buildlogic.JavaBuildExtension
-import org.libprunus.core.plugin.testutil.FakeShadowPlugin
-import org.libprunus.core.plugin.testutil.FakeSpringBootPlugin
 import spock.lang.Specification
+import spock.lang.TempDir
 
 class AotConfigurerLifecycleIntegrationSpec extends Specification {
 
@@ -131,6 +135,44 @@ class AotConfigurerLifecycleIntegrationSpec extends Specification {
         verifyShadowTask.bindingId.get() == expected
     }
 
+    def "application binding generation supplies the runtime classpath according to the provider selection"(
+            @TempDir File projectDirectory) {
+        given:
+        def selectionProperty = PrunusPluginConstants.AOT_PROVIDER_BINDING_CLASS_PROPERTY
+        new File(projectDirectory, "gradle.properties").setText("${selectionProperty}=${explicitBinding}\n", "UTF-8")
+        def project = ProjectBuilder.builder().withProjectDir(projectDirectory).build()
+        project.pluginManager.apply(JavaLibraryPlugin)
+        def dependency = new File(projectDirectory, "runtime-dependency.jar")
+        dependency.bytes = new byte[0]
+        project.dependencies.add("runtimeOnly", project.files(dependency))
+        def aot = project.objects.newInstance(AotExtension)
+        aot.enabled.set(true)
+        aot.mode.set(AotMode.APPLICATION)
+        aot.logRegistryClass.set("sample.Registry")
+        def javaBuild = project.objects.newInstance(JavaBuildExtension)
+        assert project.providers.gradleProperty(selectionProperty).isPresent()
+
+        when:
+        new AotConfigurer(project, aot, javaBuild).apply()
+        project.evaluate()
+        def generator = project.tasks.named(
+                PrunusPluginConstants.GENERATE_AOT_BINDING_TASK, GenerateAotBindingTask).get()
+        def runtimeClasspath = generator.runtimeClasspath.files
+
+        then:
+        verifyAll {
+            runtimeClasspath.size() == expectedCount
+            runtimeClasspath.contains(dependency) == (expectedCount == 1)
+        }
+
+        where:
+        explicitBinding           || expectedCount
+        "sample.ExternalBinding"  || 0
+        ""                        || 1
+        "   "                     || 1
+        "\t"                      || 1
+    }
+
     def "application bindingId resolves provider-backed project coordinates by value"() {
         given:
         def project = ProjectBuilder.builder().withName("apply-provider-coordinate-binding-id").build()
@@ -177,7 +219,7 @@ class AotConfigurerLifecycleIntegrationSpec extends Specification {
         task.bindingId.get() == expected
     }
 
-    def "generateAotBinding output is registered on main source set output"() {
+    def "APPLICATION mode attaches the binding generator directory and producer to main output"() {
         given:
         def project = ProjectBuilder.builder().withName("apply-aot-binding-output-registered").build()
         project.pluginManager.apply(JavaLibraryPlugin)
@@ -185,16 +227,19 @@ class AotConfigurerLifecycleIntegrationSpec extends Specification {
         def aot = project.objects.newInstance(AotExtension)
         aot.enabled.set(true)
         aot.logRegistryClass.set("sample.Registry")
-        aot.mode.set(AotMode.APPLICATION)
+        new AotConfigurer(project, aot, javaBuild).apply()
 
         when:
-        new AotConfigurer(project, aot, javaBuild).apply()
+        aot.mode.set(AotMode.APPLICATION)
         project.evaluate()
-        def mainOutput = project.extensions.getByType(org.gradle.api.plugins.JavaPluginExtension)
-                .sourceSets.getByName("main").output
+        def mainOutput = project.extensions.getByType(JavaPluginExtension).sourceSets.getByName("main").output
+        def generator = project.tasks.getByName(PrunusPluginConstants.GENERATE_AOT_BINDING_TASK) as GenerateAotBindingTask
 
         then:
-        mainOutput.dirs.files.any { it.absolutePath.contains("aot-binding") }
+        verifyAll {
+            mainOutput.dirs.files == [generator.outputDirectory.get().asFile] as Set
+            generator.path in mainOutput.dirs.buildDependencies.getDependencies(null)*.path
+        }
     }
 
     def "packaging tasks depend on provider conflict and aot binding tasks in APPLICATION mode"() {

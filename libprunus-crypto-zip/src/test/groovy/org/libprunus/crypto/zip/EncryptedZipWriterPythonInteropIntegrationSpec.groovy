@@ -13,7 +13,10 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.time.LocalDateTime
 import java.util.concurrent.TimeUnit
+import org.libprunus.crypto.zip.fixture.PythonInteropProcess
+import org.libprunus.crypto.zip.fixture.PythonInteropProcess.PythonInteropWaitBudget
 import org.libprunus.crypto.zip.fixture.RecordingOutputStream
+import org.libprunus.crypto.zip.fixture.ZipCountNames
 import spock.lang.Requires
 import spock.lang.Specification
 import spock.lang.TempDir
@@ -22,11 +25,7 @@ import spock.lang.Timeout
 @Requires({ sys['libprunus.python'] && new File(sys['libprunus.python']).absoluteFile.parentFile?.parentFile?.directory })
 class EncryptedZipWriterPythonInteropIntegrationSpec extends Specification {
 
-    private static final Path SCRIPT = Path.of("src", "test", "python", "read_archive.py").toAbsolutePath()
-    private static final int PROCESS_TIMEOUT_SECONDS = 60
-    private static final int LARGE_PROCESS_TIMEOUT_SECONDS = 600
     private static final int LARGE_SPEC_TIMEOUT_MINUTES = 20
-    private static final int LARGE_ENTRY_COUNT = 65_536
     private static final int TAMPER_OFFSET_IN_CIPHERTEXT = 1000
     private static final String TAMPERED_ENTRY = "random.bin"
     private static final String HMAC_REFUSAL_PREFIX = "Bad HMAC check for file"
@@ -58,23 +57,12 @@ class EncryptedZipWriterPythonInteropIntegrationSpec extends Specification {
     }
 
     private Map<String, Object> readWithPython(
-            byte[] archive, String pythonEncryption, String password, int timeoutSeconds = PROCESS_TIMEOUT_SECONDS) {
+            byte[] archive, String pythonEncryption, String password,
+            PythonInteropWaitBudget budget = PythonInteropWaitBudget.ENTRIES) {
         def file = directory.resolve("interop.zip")
         Files.write(file, archive)
-        def process = new ProcessBuilder(
-                System.getProperty("libprunus.python"), "-B", SCRIPT.toString(), file.toString(), pythonEncryption).start()
-        try {
-            def stdout = new ByteArrayOutputStream()
-            def outputThread = process.consumeProcessOutputStream(stdout)
-            process.consumeProcessErrorStream(new ByteArrayOutputStream())
-            process.outputStream.withCloseable { it.write(password.getBytes(UTF_8)) }
-            process.waitForOrKill(TimeUnit.SECONDS.toMillis(timeoutSeconds))
-            outputThread.join()
-            def text = stdout.toString(UTF_8)
-            [exitCode: process.exitValue(), json: text.isBlank() ? [error: "NoOutput"] : new JsonSlurper().parseText(text)]
-        } finally {
-            process.destroyForcibly()
-        }
+        def result = PythonInteropProcess.read(file, pythonEncryption, password.getBytes(UTF_8), budget)
+        [exitCode: result.exitCode, json: result.text.isBlank() ? [error: "NoOutput"] : new JsonSlurper().parseText(result.text)]
     }
 
     def "python reads the #encryption entries with exact names, sizes, content digests and DOS times"() {
@@ -155,23 +143,20 @@ class EncryptedZipWriterPythonInteropIntegrationSpec extends Specification {
     def "python counts more than 65535 AES_256 entries and reads their names and content digests"() {
         given:
         def entries = new LinkedHashMap<String, byte[]>()
-        (0..<LARGE_ENTRY_COUNT).each { entries[String.format("entry-%05d", it)] = it.toString().getBytes(UTF_8) }
+        ZipCountNames.NAMES.eachWithIndex { name, index -> entries[name] = index.toString().getBytes(UTF_8) }
         def expectedNameDigest = digestOf(entries.keySet())
         def expectedContentDigest = digestOf(entries.values().collect { sha256Hex(it) })
 
         when:
         def archive = archiveOf(AES_256, PASSWORD, entries)
-        def result = readWithPython(archive, "aes", PASSWORD, LARGE_PROCESS_TIMEOUT_SECONDS)
+        def result = readWithPython(archive, "aes", PASSWORD, PythonInteropWaitBudget.DIGESTS)
 
         then:
-        def pythonEntries = result.json.entries
-        def actualNameDigest = digestOf(pythonEntries*.name)
-        def actualContentDigest = digestOf(pythonEntries*.sha256)
         verifyAll {
             result.exitCode == 0
-            pythonEntries.size() == LARGE_ENTRY_COUNT
-            actualNameDigest == expectedNameDigest
-            actualContentDigest == expectedContentDigest
+            result.json.count == ZipCountNames.NAMES.size()
+            result.json.names_sha256 == expectedNameDigest
+            result.json.content_sha256 == expectedContentDigest
         }
     }
 }

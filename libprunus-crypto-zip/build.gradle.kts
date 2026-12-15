@@ -6,9 +6,12 @@ plugins {
 
 dependencies {
     api(project(":libprunus-crypto"))
+    implementation(project(":libprunus-core"))
 
+    testImplementation(project(":libprunus-dependency-test"))
     testImplementation(libs.groovy.json)
     testImplementation(libs.zip4j)
+    testImplementation(libs.commons.compress)
 }
 
 pitest {

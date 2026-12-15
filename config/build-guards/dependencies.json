@@ -1,0 +1,1702 @@
+{
+  "schemaVersion": 1,
+  "units": [
+    {
+      "unit": ":libprunus-ai-anthropic/main/org.libprunus.ai.anthropic.messages",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-ai-anthropic/main/org.libprunus.ai.anthropic.registration",
+      "dependsOn": [
+        ":libprunus-ai-anthropic/main/org.libprunus.ai.anthropic.messages"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai-http/main/org.libprunus.ai.http",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-ai-http/performanceTest/org.libprunus.ai.http",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-ai-http/test/org.libprunus.ai.http",
+      "dependsOn": [
+        ":libprunus-ai-http/test/org.libprunus.ai.http.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai-http/test/org.libprunus.ai.http.fixture",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-ai-openai/main/org.libprunus.ai.openai.batches",
+      "dependsOn": [
+        ":libprunus-ai-openai/main/org.libprunus.ai.openai.responses"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai-openai/main/org.libprunus.ai.openai.registration",
+      "dependsOn": [
+        ":libprunus-ai-openai/main/org.libprunus.ai.openai.batches",
+        ":libprunus-ai-openai/main/org.libprunus.ai.openai.reranking",
+        ":libprunus-ai-openai/main/org.libprunus.ai.openai.responses"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai-openai/main/org.libprunus.ai.openai.reranking",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-ai-openai/main/org.libprunus.ai.openai.responses",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-ai-openai/modulePathTest/org.libprunus.ai.openai.consumer",
+      "dependsOn": [
+        ":libprunus-ai-openai/modulePathTest/org.libprunus.ai.openai.responses.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai-openai/modulePathTest/org.libprunus.ai.openai.responses.fixture",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-ai-openai/test/org.libprunus.ai.openai",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-ai-openai/test/org.libprunus.ai.openai.batches",
+      "dependsOn": [
+        ":libprunus-ai-openai/test/org.libprunus.ai.openai.responses.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai-openai/test/org.libprunus.ai.openai.registration",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-ai-openai/test/org.libprunus.ai.openai.reranking",
+      "dependsOn": [
+        ":libprunus-ai-openai/test/org.libprunus.ai.openai.responses.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai-openai/test/org.libprunus.ai.openai.responses",
+      "dependsOn": [
+        ":libprunus-ai-openai/test/org.libprunus.ai.openai.responses.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai-openai/test/org.libprunus.ai.openai.responses.fixture",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-ai-openai/testFixtures/org.libprunus.ai.openai.batches.fixture",
+      "dependsOn": [
+        ":libprunus-ai-openai/testFixtures/org.libprunus.ai.openai.responses.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai-openai/testFixtures/org.libprunus.ai.openai.registration.fixture",
+      "dependsOn": [
+        ":libprunus-ai-openai/testFixtures/org.libprunus.ai.openai.responses.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai-openai/testFixtures/org.libprunus.ai.openai.responses.fixture",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-ai/main/org.libprunus.ai.admission",
+      "dependsOn": [
+        ":libprunus-ai/main/org.libprunus.ai.clock",
+        ":libprunus-ai/main/org.libprunus.ai.construction",
+        ":libprunus-ai/main/org.libprunus.ai.identity",
+        ":libprunus-ai/main/org.libprunus.ai.logging",
+        ":libprunus-ai/main/org.libprunus.ai.routing"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/main/org.libprunus.ai.batch",
+      "dependsOn": [
+        ":libprunus-ai/main/org.libprunus.ai.admission",
+        ":libprunus-ai/main/org.libprunus.ai.catalog",
+        ":libprunus-ai/main/org.libprunus.ai.clock",
+        ":libprunus-ai/main/org.libprunus.ai.construction",
+        ":libprunus-ai/main/org.libprunus.ai.construction.diagnostic",
+        ":libprunus-ai/main/org.libprunus.ai.identity",
+        ":libprunus-ai/main/org.libprunus.ai.logging",
+        ":libprunus-ai/main/org.libprunus.ai.outcome",
+        ":libprunus-ai/main/org.libprunus.ai.protocol",
+        ":libprunus-ai/main/org.libprunus.ai.request",
+        ":libprunus-ai/main/org.libprunus.ai.schema",
+        ":libprunus-ai/main/org.libprunus.ai.snapshot",
+        ":libprunus-ai/main/org.libprunus.ai.wire"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/main/org.libprunus.ai.cache",
+      "dependsOn": [
+        ":libprunus-ai/main/org.libprunus.ai.cache.encoding",
+        ":libprunus-ai/main/org.libprunus.ai.catalog",
+        ":libprunus-ai/main/org.libprunus.ai.construction",
+        ":libprunus-ai/main/org.libprunus.ai.construction.diagnostic",
+        ":libprunus-ai/main/org.libprunus.ai.identity",
+        ":libprunus-ai/main/org.libprunus.ai.logging",
+        ":libprunus-ai/main/org.libprunus.ai.request",
+        ":libprunus-ai/main/org.libprunus.ai.routing",
+        ":libprunus-ai/main/org.libprunus.ai.schema"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/main/org.libprunus.ai.cache.encoding",
+      "dependsOn": [
+        ":libprunus-ai/main/org.libprunus.ai.catalog",
+        ":libprunus-ai/main/org.libprunus.ai.construction",
+        ":libprunus-ai/main/org.libprunus.ai.identity",
+        ":libprunus-ai/main/org.libprunus.ai.logging",
+        ":libprunus-ai/main/org.libprunus.ai.reasoning",
+        ":libprunus-ai/main/org.libprunus.ai.routing",
+        ":libprunus-ai/main/org.libprunus.ai.schema",
+        ":libprunus-ai/main/org.libprunus.ai.search"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/main/org.libprunus.ai.catalog",
+      "dependsOn": [
+        ":libprunus-ai/main/org.libprunus.ai.construction",
+        ":libprunus-ai/main/org.libprunus.ai.construction.diagnostic",
+        ":libprunus-ai/main/org.libprunus.ai.identity",
+        ":libprunus-ai/main/org.libprunus.ai.logging",
+        ":libprunus-ai/main/org.libprunus.ai.reasoning",
+        ":libprunus-ai/main/org.libprunus.ai.routing",
+        ":libprunus-ai/main/org.libprunus.ai.schema",
+        ":libprunus-ai/main/org.libprunus.ai.search"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/main/org.libprunus.ai.catalog.limits",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-ai/main/org.libprunus.ai.client",
+      "dependsOn": [
+        ":libprunus-ai/main/org.libprunus.ai.admission",
+        ":libprunus-ai/main/org.libprunus.ai.batch",
+        ":libprunus-ai/main/org.libprunus.ai.cache",
+        ":libprunus-ai/main/org.libprunus.ai.cache.encoding",
+        ":libprunus-ai/main/org.libprunus.ai.catalog",
+        ":libprunus-ai/main/org.libprunus.ai.clock",
+        ":libprunus-ai/main/org.libprunus.ai.construction",
+        ":libprunus-ai/main/org.libprunus.ai.identity",
+        ":libprunus-ai/main/org.libprunus.ai.logging",
+        ":libprunus-ai/main/org.libprunus.ai.observation",
+        ":libprunus-ai/main/org.libprunus.ai.outcome",
+        ":libprunus-ai/main/org.libprunus.ai.protocol",
+        ":libprunus-ai/main/org.libprunus.ai.request",
+        ":libprunus-ai/main/org.libprunus.ai.routing",
+        ":libprunus-ai/main/org.libprunus.ai.search",
+        ":libprunus-ai/main/org.libprunus.ai.snapshot",
+        ":libprunus-ai/main/org.libprunus.ai.usage",
+        ":libprunus-ai/main/org.libprunus.ai.wire"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/main/org.libprunus.ai.clock",
+      "dependsOn": [
+        ":libprunus-ai/main/org.libprunus.ai.construction",
+        ":libprunus-ai/main/org.libprunus.ai.construction.diagnostic"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/main/org.libprunus.ai.construction",
+      "dependsOn": [
+        ":libprunus-ai/main/org.libprunus.ai.construction.diagnostic",
+        ":libprunus-ai/main/org.libprunus.ai.logging"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/main/org.libprunus.ai.construction.decimal",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-ai/main/org.libprunus.ai.construction.diagnostic",
+      "dependsOn": [
+        ":libprunus-ai/main/org.libprunus.ai.logging"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/main/org.libprunus.ai.cost",
+      "dependsOn": [
+        ":libprunus-ai/main/org.libprunus.ai.construction",
+        ":libprunus-ai/main/org.libprunus.ai.construction.decimal",
+        ":libprunus-ai/main/org.libprunus.ai.identity",
+        ":libprunus-ai/main/org.libprunus.ai.identity.region",
+        ":libprunus-ai/main/org.libprunus.ai.logging",
+        ":libprunus-ai/main/org.libprunus.ai.usage"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/main/org.libprunus.ai.credential",
+      "dependsOn": [
+        ":libprunus-ai/main/org.libprunus.ai.identity",
+        ":libprunus-ai/main/org.libprunus.ai.logging"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/main/org.libprunus.ai.credential.limits",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-ai/main/org.libprunus.ai.identity",
+      "dependsOn": [
+        ":libprunus-ai/main/org.libprunus.ai.construction",
+        ":libprunus-ai/main/org.libprunus.ai.identity.region",
+        ":libprunus-ai/main/org.libprunus.ai.logging"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/main/org.libprunus.ai.identity.region",
+      "dependsOn": [
+        ":libprunus-ai/main/org.libprunus.ai.construction",
+        ":libprunus-ai/main/org.libprunus.ai.logging"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/main/org.libprunus.ai.logging",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-ai/main/org.libprunus.ai.observation",
+      "dependsOn": [
+        ":libprunus-ai/main/org.libprunus.ai.construction",
+        ":libprunus-ai/main/org.libprunus.ai.logging",
+        ":libprunus-ai/main/org.libprunus.ai.outcome"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/main/org.libprunus.ai.outcome",
+      "dependsOn": [
+        ":libprunus-ai/main/org.libprunus.ai.catalog",
+        ":libprunus-ai/main/org.libprunus.ai.construction",
+        ":libprunus-ai/main/org.libprunus.ai.construction.decimal",
+        ":libprunus-ai/main/org.libprunus.ai.construction.diagnostic",
+        ":libprunus-ai/main/org.libprunus.ai.identity",
+        ":libprunus-ai/main/org.libprunus.ai.logging",
+        ":libprunus-ai/main/org.libprunus.ai.request",
+        ":libprunus-ai/main/org.libprunus.ai.usage"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/main/org.libprunus.ai.protocol",
+      "dependsOn": [
+        ":libprunus-ai/main/org.libprunus.ai.admission",
+        ":libprunus-ai/main/org.libprunus.ai.cache",
+        ":libprunus-ai/main/org.libprunus.ai.catalog",
+        ":libprunus-ai/main/org.libprunus.ai.clock",
+        ":libprunus-ai/main/org.libprunus.ai.construction",
+        ":libprunus-ai/main/org.libprunus.ai.identity",
+        ":libprunus-ai/main/org.libprunus.ai.logging",
+        ":libprunus-ai/main/org.libprunus.ai.outcome",
+        ":libprunus-ai/main/org.libprunus.ai.request",
+        ":libprunus-ai/main/org.libprunus.ai.routing",
+        ":libprunus-ai/main/org.libprunus.ai.search",
+        ":libprunus-ai/main/org.libprunus.ai.wire"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/main/org.libprunus.ai.reasoning",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-ai/main/org.libprunus.ai.request",
+      "dependsOn": [
+        ":libprunus-ai/main/org.libprunus.ai.catalog",
+        ":libprunus-ai/main/org.libprunus.ai.construction",
+        ":libprunus-ai/main/org.libprunus.ai.construction.diagnostic",
+        ":libprunus-ai/main/org.libprunus.ai.identity",
+        ":libprunus-ai/main/org.libprunus.ai.logging",
+        ":libprunus-ai/main/org.libprunus.ai.reasoning",
+        ":libprunus-ai/main/org.libprunus.ai.routing",
+        ":libprunus-ai/main/org.libprunus.ai.schema",
+        ":libprunus-ai/main/org.libprunus.ai.search",
+        ":libprunus-ai/main/org.libprunus.ai.snapshot",
+        ":libprunus-ai/main/org.libprunus.ai.wire"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/main/org.libprunus.ai.request.limits",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-ai/main/org.libprunus.ai.routing",
+      "dependsOn": [
+        ":libprunus-ai/main/org.libprunus.ai.construction",
+        ":libprunus-ai/main/org.libprunus.ai.construction.diagnostic",
+        ":libprunus-ai/main/org.libprunus.ai.identity",
+        ":libprunus-ai/main/org.libprunus.ai.identity.region",
+        ":libprunus-ai/main/org.libprunus.ai.logging"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/main/org.libprunus.ai.routing.limits",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-ai/main/org.libprunus.ai.schema",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-ai/main/org.libprunus.ai.search",
+      "dependsOn": [
+        ":libprunus-ai/main/org.libprunus.ai.construction",
+        ":libprunus-ai/main/org.libprunus.ai.logging"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/main/org.libprunus.ai.snapshot",
+      "dependsOn": [
+        ":libprunus-ai/main/org.libprunus.ai.construction",
+        ":libprunus-ai/main/org.libprunus.ai.identity",
+        ":libprunus-ai/main/org.libprunus.ai.logging"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/main/org.libprunus.ai.usage",
+      "dependsOn": [
+        ":libprunus-ai/main/org.libprunus.ai.construction",
+        ":libprunus-ai/main/org.libprunus.ai.logging"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/main/org.libprunus.ai.usage.limits",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-ai/main/org.libprunus.ai.wire",
+      "dependsOn": [
+        ":libprunus-ai/main/org.libprunus.ai.catalog",
+        ":libprunus-ai/main/org.libprunus.ai.construction",
+        ":libprunus-ai/main/org.libprunus.ai.logging"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/main/org.libprunus.ai.wire.limits",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-ai/performanceTest/org.libprunus.ai.client",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-ai/test/org.libprunus.ai",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-ai/test/org.libprunus.ai.admission",
+      "dependsOn": [
+        ":libprunus-ai/test/org.libprunus.ai.admission.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.construction.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.credential.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.identity.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.logging.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.routing.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/test/org.libprunus.ai.admission.fixture",
+      "dependsOn": [
+        ":libprunus-ai/test/org.libprunus.ai.credential.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.identity.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.routing.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/test/org.libprunus.ai.batch",
+      "dependsOn": [
+        ":libprunus-ai/test/org.libprunus.ai.batch.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.catalog.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.credential.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.logging.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.protocol.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.request.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/test/org.libprunus.ai.batch.fixture",
+      "dependsOn": [
+        ":libprunus-ai/test/org.libprunus.ai.catalog.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.credential.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.protocol.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.request.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/test/org.libprunus.ai.cache",
+      "dependsOn": [
+        ":libprunus-ai/test/org.libprunus.ai.cache.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.catalog.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.construction.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.logging.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.protocol.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.request.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.routing.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/test/org.libprunus.ai.cache.encoding",
+      "dependsOn": [
+        ":libprunus-ai/test/org.libprunus.ai.catalog.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.logging.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.protocol.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.request.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.routing.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/test/org.libprunus.ai.cache.fixture",
+      "dependsOn": [
+        ":libprunus-ai/test/org.libprunus.ai.protocol.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.request.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/test/org.libprunus.ai.catalog",
+      "dependsOn": [
+        ":libprunus-ai/test/org.libprunus.ai.catalog.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.clock.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.construction.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.identity.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.logging.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.request.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.routing.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/test/org.libprunus.ai.catalog.fixture",
+      "dependsOn": [
+        ":libprunus-ai/test/org.libprunus.ai.construction.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/test/org.libprunus.ai.client",
+      "dependsOn": [
+        ":libprunus-ai/test/org.libprunus.ai.batch.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.catalog.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.client.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.construction.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.credential.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.logging.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.observation.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.outcome.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.protocol.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.request.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.routing.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/test/org.libprunus.ai.client.fixture",
+      "dependsOn": [
+        ":libprunus-ai/test/org.libprunus.ai.catalog.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.outcome.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.protocol.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.request.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/test/org.libprunus.ai.clock",
+      "dependsOn": [
+        ":libprunus-ai/test/org.libprunus.ai.admission.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.clock.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.construction.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.credential.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.logging.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/test/org.libprunus.ai.clock.fixture",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-ai/test/org.libprunus.ai.construction",
+      "dependsOn": [
+        ":libprunus-ai/test/org.libprunus.ai.catalog.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.construction.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.cost.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.logging.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.request.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.routing.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/test/org.libprunus.ai.construction.decimal",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-ai/test/org.libprunus.ai.construction.diagnostic",
+      "dependsOn": [
+        ":libprunus-ai/test/org.libprunus.ai.clock.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.logging.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/test/org.libprunus.ai.construction.fixture",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-ai/test/org.libprunus.ai.cost",
+      "dependsOn": [
+        ":libprunus-ai/test/org.libprunus.ai.construction.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.cost.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.logging.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.request.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.usage.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/test/org.libprunus.ai.cost.fixture",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-ai/test/org.libprunus.ai.credential",
+      "dependsOn": [
+        ":libprunus-ai/test/org.libprunus.ai.credential.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.identity.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.logging.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.routing.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/test/org.libprunus.ai.credential.fixture",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-ai/test/org.libprunus.ai.identity",
+      "dependsOn": [
+        ":libprunus-ai/test/org.libprunus.ai.admission.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.construction.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.identity.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.logging.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.routing.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/test/org.libprunus.ai.identity.fixture",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-ai/test/org.libprunus.ai.logging",
+      "dependsOn": [
+        ":libprunus-ai/test/org.libprunus.ai.admission.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.clock.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.construction.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.logging.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.request.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.routing.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/test/org.libprunus.ai.logging.fixture",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-ai/test/org.libprunus.ai.observation",
+      "dependsOn": [
+        ":libprunus-ai/test/org.libprunus.ai.logging.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/test/org.libprunus.ai.observation.fixture",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-ai/test/org.libprunus.ai.outcome",
+      "dependsOn": [
+        ":libprunus-ai/test/org.libprunus.ai.construction.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.identity.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.logging.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.outcome.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.request.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.routing.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.wire.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/test/org.libprunus.ai.outcome.fixture",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-ai/test/org.libprunus.ai.protocol",
+      "dependsOn": [
+        ":libprunus-ai/test/org.libprunus.ai.batch.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.catalog.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.construction.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.identity.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.logging.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.outcome.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.protocol.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.request.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.routing.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.wire.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/test/org.libprunus.ai.protocol.fixture",
+      "dependsOn": [
+        ":libprunus-ai/test/org.libprunus.ai.catalog.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.identity.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.request.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.routing.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.wire.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/test/org.libprunus.ai.reasoning",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-ai/test/org.libprunus.ai.request",
+      "dependsOn": [
+        ":libprunus-ai/test/org.libprunus.ai.catalog.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.construction.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.identity.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.logging.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.request.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.routing.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/test/org.libprunus.ai.request.fixture",
+      "dependsOn": [
+        ":libprunus-ai/test/org.libprunus.ai.construction.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.identity.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/test/org.libprunus.ai.routing",
+      "dependsOn": [
+        ":libprunus-ai/test/org.libprunus.ai.clock.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.construction.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.identity.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.logging.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.request.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.routing.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/test/org.libprunus.ai.routing.fixture",
+      "dependsOn": [
+        ":libprunus-ai/test/org.libprunus.ai.construction.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.identity.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/test/org.libprunus.ai.schema",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-ai/test/org.libprunus.ai.search",
+      "dependsOn": [
+        ":libprunus-ai/test/org.libprunus.ai.construction.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.logging.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.request.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.routing.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/test/org.libprunus.ai.usage",
+      "dependsOn": [
+        ":libprunus-ai/test/org.libprunus.ai.construction.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.logging.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.usage.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/test/org.libprunus.ai.usage.fixture",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-ai/test/org.libprunus.ai.wire",
+      "dependsOn": [
+        ":libprunus-ai/test/org.libprunus.ai.construction.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.logging.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.request.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.routing.fixture",
+        ":libprunus-ai/test/org.libprunus.ai.wire.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/test/org.libprunus.ai.wire.fixture",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-ai/testFixtures/org.libprunus.ai.batch.fixture",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-ai/testFixtures/org.libprunus.ai.client.fixture",
+      "dependsOn": [
+        ":libprunus-ai/testFixtures/org.libprunus.ai.clock.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-ai/testFixtures/org.libprunus.ai.clock.fixture",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-ai/testFixtures/org.libprunus.ai.credential.fixture",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-core-plugin/main/org.libprunus.core.plugin",
+      "dependsOn": [
+        ":libprunus-core-plugin/main/org.libprunus.core.plugin.aot",
+        ":libprunus-core-plugin/main/org.libprunus.core.plugin.buildlogic"
+      ]
+    },
+    {
+      "unit": ":libprunus-core-plugin/main/org.libprunus.core.plugin.aot",
+      "dependsOn": [
+        ":libprunus-core-plugin/main/org.libprunus.core.plugin.aot.binding",
+        ":libprunus-core-plugin/main/org.libprunus.core.plugin.aot.classfile",
+        ":libprunus-core-plugin/main/org.libprunus.core.plugin.aot.log",
+        ":libprunus-core-plugin/main/org.libprunus.core.plugin.aot.task",
+        ":libprunus-core-plugin/main/org.libprunus.core.plugin.buildlogic"
+      ]
+    },
+    {
+      "unit": ":libprunus-core-plugin/main/org.libprunus.core.plugin.aot.binding",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-core-plugin/main/org.libprunus.core.plugin.aot.classfile",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-core-plugin/main/org.libprunus.core.plugin.aot.configuration",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-core-plugin/main/org.libprunus.core.plugin.aot.io",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-core-plugin/main/org.libprunus.core.plugin.aot.log",
+      "dependsOn": [
+        ":libprunus-core-plugin/main/org.libprunus.core.plugin.aot.classfile",
+        ":libprunus-core-plugin/main/org.libprunus.core.plugin.aot.io",
+        ":libprunus-core-plugin/main/org.libprunus.core.plugin.weaving"
+      ]
+    },
+    {
+      "unit": ":libprunus-core-plugin/main/org.libprunus.core.plugin.aot.task",
+      "dependsOn": [
+        ":libprunus-core-plugin/main/org.libprunus.core.plugin.aot.binding",
+        ":libprunus-core-plugin/main/org.libprunus.core.plugin.aot.classfile",
+        ":libprunus-core-plugin/main/org.libprunus.core.plugin.aot.io",
+        ":libprunus-core-plugin/main/org.libprunus.core.plugin.aot.log"
+      ]
+    },
+    {
+      "unit": ":libprunus-core-plugin/main/org.libprunus.core.plugin.buildlogic",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-core-plugin/main/org.libprunus.core.plugin.weaving",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-core-plugin/test/<default>",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-core-plugin/test/org.libprunus.buildlogic.fixture",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-core-plugin/test/org.libprunus.core.plugin",
+      "dependsOn": [
+        ":libprunus-core-plugin/test/org.libprunus.core.plugin.aot.fixture",
+        ":libprunus-core-plugin/test/org.libprunus.core.plugin.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-core-plugin/test/org.libprunus.core.plugin.aot",
+      "dependsOn": [
+        ":libprunus-core-plugin/test/org.libprunus.core.plugin.aot.fixture",
+        ":libprunus-core-plugin/test/org.libprunus.core.plugin.aot.testutil"
+      ]
+    },
+    {
+      "unit": ":libprunus-core-plugin/test/org.libprunus.core.plugin.aot.binding",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-core-plugin/test/org.libprunus.core.plugin.aot.classfile",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-core-plugin/test/org.libprunus.core.plugin.aot.configuration",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-core-plugin/test/org.libprunus.core.plugin.aot.fixture",
+      "dependsOn": [
+        ":libprunus-core-plugin/test/org.libprunus.core.plugin.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-core-plugin/test/org.libprunus.core.plugin.aot.io",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-core-plugin/test/org.libprunus.core.plugin.aot.log",
+      "dependsOn": [
+        ":libprunus-core-plugin/main/org.libprunus.core.plugin.weaving",
+        ":libprunus-core-plugin/test/org.libprunus.core.plugin.aot.log.fixture.crosspackage",
+        ":libprunus-core-plugin/test/org.libprunus.core.plugin.aot.log.fixture.inspect",
+        ":libprunus-core-plugin/test/org.libprunus.core.plugin.aot.log.fixture.methodplan",
+        ":libprunus-core-plugin/test/org.libprunus.core.plugin.aot.log.fixture.pojo",
+        ":libprunus-core-plugin/test/org.libprunus.core.plugin.aot.log.fixture.registry",
+        ":libprunus-core-plugin/test/org.libprunus.core.plugin.aot.log.fixture.sensitive",
+        ":libprunus-core-plugin/test/org.libprunus.core.plugin.aot.log.fixture.shadow.collision.api",
+        ":libprunus-core-plugin/test/org.libprunus.core.plugin.aot.log.fixture.shadow.collision.db",
+        ":libprunus-core-plugin/test/org.libprunus.core.plugin.aot.log.fixture.svc",
+        ":libprunus-core-plugin/test/org.libprunus.core.plugin.aot.log.fixture.typenodebuilder"
+      ]
+    },
+    {
+      "unit": ":libprunus-core-plugin/test/org.libprunus.core.plugin.aot.log.contract",
+      "dependsOn": [
+        ":libprunus-core-plugin/test/org.libprunus.core.plugin.aot.fixture",
+        ":libprunus-core-plugin/test/org.libprunus.core.plugin.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-core-plugin/test/org.libprunus.core.plugin.aot.log.fixture",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-core-plugin/test/org.libprunus.core.plugin.aot.log.fixture.crosspackage",
+      "dependsOn": [
+        ":libprunus-core-plugin/test/org.libprunus.core.plugin.aot.log.fixture.typenodebuilder"
+      ]
+    },
+    {
+      "unit": ":libprunus-core-plugin/test/org.libprunus.core.plugin.aot.log.fixture.inspect",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-core-plugin/test/org.libprunus.core.plugin.aot.log.fixture.methodplan",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-core-plugin/test/org.libprunus.core.plugin.aot.log.fixture.pojo",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-core-plugin/test/org.libprunus.core.plugin.aot.log.fixture.registry",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-core-plugin/test/org.libprunus.core.plugin.aot.log.fixture.sensitive",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-core-plugin/test/org.libprunus.core.plugin.aot.log.fixture.shadow.collision.api",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-core-plugin/test/org.libprunus.core.plugin.aot.log.fixture.shadow.collision.db",
+      "dependsOn": [
+        ":libprunus-core-plugin/test/org.libprunus.core.plugin.aot.log.fixture.shadow.collision.api"
+      ]
+    },
+    {
+      "unit": ":libprunus-core-plugin/test/org.libprunus.core.plugin.aot.log.fixture.svc",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-core-plugin/test/org.libprunus.core.plugin.aot.log.fixture.typenodebuilder",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-core-plugin/test/org.libprunus.core.plugin.aot.other",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-core-plugin/test/org.libprunus.core.plugin.aot.task",
+      "dependsOn": [
+        ":libprunus-core-plugin/test/org.libprunus.core.plugin.aot.fixture",
+        ":libprunus-core-plugin/test/org.libprunus.core.plugin.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-core-plugin/test/org.libprunus.core.plugin.aot.task.fixture",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-core-plugin/test/org.libprunus.core.plugin.aot.testutil",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-core-plugin/test/org.libprunus.core.plugin.buildlogic",
+      "dependsOn": [
+        ":libprunus-core-plugin/test/org.libprunus.core.plugin.aot.fixture",
+        ":libprunus-core-plugin/test/org.libprunus.core.plugin.buildlogic.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-core-plugin/test/org.libprunus.core.plugin.buildlogic.fixture",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-core-plugin/test/org.libprunus.core.plugin.fixture",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-core/main/org.libprunus.core.annotation",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-core/main/org.libprunus.core.bytes",
+      "dependsOn": [
+        ":libprunus-core/main/org.libprunus.core.annotation",
+        ":libprunus-core/main/org.libprunus.core.text"
+      ]
+    },
+    {
+      "unit": ":libprunus-core/main/org.libprunus.core.config",
+      "dependsOn": [
+        ":libprunus-core/main/org.libprunus.core.log.runtime"
+      ]
+    },
+    {
+      "unit": ":libprunus-core/main/org.libprunus.core.credential",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-core/main/org.libprunus.core.decimal",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-core/main/org.libprunus.core.error",
+      "dependsOn": [
+        ":libprunus-core/main/org.libprunus.core.annotation"
+      ]
+    },
+    {
+      "unit": ":libprunus-core/main/org.libprunus.core.file",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-core/main/org.libprunus.core.log",
+      "dependsOn": [
+        ":libprunus-core/main/org.libprunus.core.annotation"
+      ]
+    },
+    {
+      "unit": ":libprunus-core/main/org.libprunus.core.log.annotation",
+      "dependsOn": [
+        ":libprunus-core/main/org.libprunus.core.annotation",
+        ":libprunus-core/main/org.libprunus.core.log",
+        ":libprunus-core/main/org.libprunus.core.log.runtime"
+      ]
+    },
+    {
+      "unit": ":libprunus-core/main/org.libprunus.core.log.runtime",
+      "dependsOn": [
+        ":libprunus-core/main/org.libprunus.core.annotation",
+        ":libprunus-core/main/org.libprunus.core.log"
+      ]
+    },
+    {
+      "unit": ":libprunus-core/main/org.libprunus.core.secret",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-core/main/org.libprunus.core.text",
+      "dependsOn": [
+        ":libprunus-core/main/org.libprunus.core.annotation"
+      ]
+    },
+    {
+      "unit": ":libprunus-core/main/org.libprunus.core.time",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-core/performanceTest/org.libprunus.core.bytes",
+      "dependsOn": [
+        ":libprunus-core/performanceTest/org.libprunus.core.bytes.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-core/performanceTest/org.libprunus.core.bytes.fixture",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-core/performanceTest/org.libprunus.core.log.runtime",
+      "dependsOn": [
+        ":libprunus-core/performanceTest/org.libprunus.core.log.runtime.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-core/performanceTest/org.libprunus.core.log.runtime.fixture",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-core/test/org.libprunus.core",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-core/test/org.libprunus.core.annotation",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-core/test/org.libprunus.core.bytes",
+      "dependsOn": [
+        ":libprunus-core/test/org.libprunus.core.bytes.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-core/test/org.libprunus.core.bytes.fixture",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-core/test/org.libprunus.core.config",
+      "dependsOn": [
+        ":libprunus-core/test/org.libprunus.core.log.runtime"
+      ]
+    },
+    {
+      "unit": ":libprunus-core/test/org.libprunus.core.error",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-core/test/org.libprunus.core.log.runtime",
+      "dependsOn": [
+        ":libprunus-core/test/org.libprunus.core.log.runtime.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-core/test/org.libprunus.core.log.runtime.fixture",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-core/test/org.libprunus.core.text",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-crypto-zip/main/org.libprunus.crypto.zip",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-crypto-zip/test/org.libprunus.crypto.zip",
+      "dependsOn": [
+        ":libprunus-crypto-zip/test/org.libprunus.crypto.zip.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-crypto-zip/test/org.libprunus.crypto.zip.fixture",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-crypto/main/org.libprunus.crypto",
+      "dependsOn": [
+        ":libprunus-crypto/main/org.libprunus.crypto.algorithm"
+      ]
+    },
+    {
+      "unit": ":libprunus-crypto/main/org.libprunus.crypto.algorithm",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-crypto/main/org.libprunus.crypto.command",
+      "dependsOn": [
+        ":libprunus-core/main/org.libprunus.core.file",
+        ":libprunus-crypto/main/org.libprunus.crypto",
+        ":libprunus-crypto/main/org.libprunus.crypto.algorithm"
+      ]
+    },
+    {
+      "unit": ":libprunus-crypto/test/org.libprunus.crypto",
+      "dependsOn": [
+        ":libprunus-crypto/test/org.libprunus.crypto.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-crypto/test/org.libprunus.crypto.fixture",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-dependency-test/main/org.libprunus.dependency.test",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-dependency-test/test/org.libprunus.dependency.test",
+      "dependsOn": [
+        ":libprunus-dependency-test/test/org.libprunus.dependency.test.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-dependency-test/test/org.libprunus.dependency.test.fixture",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-document-rendering/main/org.libprunus.document.rendering",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-document-rendering/test/org.libprunus.document.rendering",
+      "dependsOn": [
+        ":libprunus-document-rendering/test/org.libprunus.document.rendering.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-document-rendering/test/org.libprunus.document.rendering.fixture",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-document/main/org.libprunus.document",
+      "dependsOn": [
+        ":libprunus-core/main/org.libprunus.core.file",
+        ":libprunus-document/main/org.libprunus.document.opc"
+      ]
+    },
+    {
+      "unit": ":libprunus-document/main/org.libprunus.document.archive",
+      "dependsOn": [
+        ":libprunus-document/main/org.libprunus.document"
+      ]
+    },
+    {
+      "unit": ":libprunus-document/main/org.libprunus.document.link",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-document/main/org.libprunus.document.mail",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-document/main/org.libprunus.document.markdown",
+      "dependsOn": [
+        ":libprunus-document/main/org.libprunus.document",
+        ":libprunus-document/main/org.libprunus.document.link",
+        ":libprunus-document/main/org.libprunus.document.text.visible"
+      ]
+    },
+    {
+      "unit": ":libprunus-document/main/org.libprunus.document.opc",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-document/main/org.libprunus.document.preparation",
+      "dependsOn": [
+        ":libprunus-document/main/org.libprunus.document.template",
+        ":libprunus-document/main/org.libprunus.document.template.mapping",
+        ":libprunus-document/main/org.libprunus.document.template.syntax",
+        ":libprunus-document/main/org.libprunus.document.text.output",
+        ":libprunus-document/main/org.libprunus.document.word.template"
+      ]
+    },
+    {
+      "unit": ":libprunus-document/main/org.libprunus.document.spreadsheet",
+      "dependsOn": [
+        ":libprunus-core/main/org.libprunus.core.file",
+        ":libprunus-document/main/org.libprunus.document",
+        ":libprunus-document/main/org.libprunus.document.opc",
+        ":libprunus-document/main/org.libprunus.document.template.syntax"
+      ]
+    },
+    {
+      "unit": ":libprunus-document/main/org.libprunus.document.template",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-document/main/org.libprunus.document.template.mapping",
+      "dependsOn": [
+        ":libprunus-document/main/org.libprunus.document",
+        ":libprunus-document/main/org.libprunus.document.template",
+        ":libprunus-document/main/org.libprunus.document.template.syntax"
+      ]
+    },
+    {
+      "unit": ":libprunus-document/main/org.libprunus.document.template.syntax",
+      "dependsOn": [
+        ":libprunus-document/main/org.libprunus.document.template"
+      ]
+    },
+    {
+      "unit": ":libprunus-document/main/org.libprunus.document.text",
+      "dependsOn": [
+        ":libprunus-document/main/org.libprunus.document",
+        ":libprunus-document/main/org.libprunus.document.markdown",
+        ":libprunus-document/main/org.libprunus.document.word.body",
+        ":libprunus-document/main/org.libprunus.document.word.inspection"
+      ]
+    },
+    {
+      "unit": ":libprunus-document/main/org.libprunus.document.text.output",
+      "dependsOn": [
+        ":libprunus-document/main/org.libprunus.document",
+        ":libprunus-document/main/org.libprunus.document.link",
+        ":libprunus-document/main/org.libprunus.document.markdown",
+        ":libprunus-document/main/org.libprunus.document.template",
+        ":libprunus-document/main/org.libprunus.document.template.mapping",
+        ":libprunus-document/main/org.libprunus.document.template.syntax",
+        ":libprunus-document/main/org.libprunus.document.text.preparation",
+        ":libprunus-document/main/org.libprunus.document.text.report"
+      ]
+    },
+    {
+      "unit": ":libprunus-document/main/org.libprunus.document.text.preparation",
+      "dependsOn": [
+        ":libprunus-document/main/org.libprunus.document.markdown"
+      ]
+    },
+    {
+      "unit": ":libprunus-document/main/org.libprunus.document.text.report",
+      "dependsOn": [
+        ":libprunus-document/main/org.libprunus.document.markdown",
+        ":libprunus-document/main/org.libprunus.document.template.mapping",
+        ":libprunus-document/main/org.libprunus.document.template.syntax"
+      ]
+    },
+    {
+      "unit": ":libprunus-document/main/org.libprunus.document.text.visible",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-document/main/org.libprunus.document.word",
+      "dependsOn": [
+        ":libprunus-document/main/org.libprunus.document",
+        ":libprunus-document/main/org.libprunus.document.markdown",
+        ":libprunus-document/main/org.libprunus.document.template",
+        ":libprunus-document/main/org.libprunus.document.word.body",
+        ":libprunus-document/main/org.libprunus.document.word.inspection",
+        ":libprunus-document/main/org.libprunus.document.word.markdown",
+        ":libprunus-document/main/org.libprunus.document.word.markdown.content",
+        ":libprunus-document/main/org.libprunus.document.word.template"
+      ]
+    },
+    {
+      "unit": ":libprunus-document/main/org.libprunus.document.word.body",
+      "dependsOn": [
+        ":libprunus-document/main/org.libprunus.document.text.visible",
+        ":libprunus-document/main/org.libprunus.document.word.inspection",
+        ":libprunus-document/main/org.libprunus.document.word.packagefile"
+      ]
+    },
+    {
+      "unit": ":libprunus-document/main/org.libprunus.document.word.inspection",
+      "dependsOn": [
+        ":libprunus-document/main/org.libprunus.document",
+        ":libprunus-document/main/org.libprunus.document.link",
+        ":libprunus-document/main/org.libprunus.document.template",
+        ":libprunus-document/main/org.libprunus.document.text.preparation",
+        ":libprunus-document/main/org.libprunus.document.word.structure"
+      ]
+    },
+    {
+      "unit": ":libprunus-document/main/org.libprunus.document.word.markdown",
+      "dependsOn": [
+        ":libprunus-document/main/org.libprunus.document.word.value"
+      ]
+    },
+    {
+      "unit": ":libprunus-document/main/org.libprunus.document.word.markdown.content",
+      "dependsOn": [
+        ":libprunus-document/main/org.libprunus.document.markdown",
+        ":libprunus-document/main/org.libprunus.document.word.inspection",
+        ":libprunus-document/main/org.libprunus.document.word.markdown",
+        ":libprunus-document/main/org.libprunus.document.word.output",
+        ":libprunus-document/main/org.libprunus.document.word.packagefile",
+        ":libprunus-document/main/org.libprunus.document.word.structure.content",
+        ":libprunus-document/main/org.libprunus.document.word.value"
+      ]
+    },
+    {
+      "unit": ":libprunus-document/main/org.libprunus.document.word.output",
+      "dependsOn": [
+        ":libprunus-document/main/org.libprunus.document",
+        ":libprunus-document/main/org.libprunus.document.word.structure.content"
+      ]
+    },
+    {
+      "unit": ":libprunus-document/main/org.libprunus.document.word.packagefile",
+      "dependsOn": [
+        ":libprunus-core/main/org.libprunus.core.file",
+        ":libprunus-document/main/org.libprunus.document.word.inspection"
+      ]
+    },
+    {
+      "unit": ":libprunus-document/main/org.libprunus.document.word.structure",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-document/main/org.libprunus.document.word.structure.content",
+      "dependsOn": [
+        ":libprunus-document/main/org.libprunus.document.word.structure"
+      ]
+    },
+    {
+      "unit": ":libprunus-document/main/org.libprunus.document.word.template",
+      "dependsOn": [
+        ":libprunus-document/main/org.libprunus.document.markdown",
+        ":libprunus-document/main/org.libprunus.document.template",
+        ":libprunus-document/main/org.libprunus.document.template.mapping",
+        ":libprunus-document/main/org.libprunus.document.template.syntax",
+        ":libprunus-document/main/org.libprunus.document.text.output",
+        ":libprunus-document/main/org.libprunus.document.text.preparation",
+        ":libprunus-document/main/org.libprunus.document.text.report",
+        ":libprunus-document/main/org.libprunus.document.word.inspection",
+        ":libprunus-document/main/org.libprunus.document.word.markdown.content",
+        ":libprunus-document/main/org.libprunus.document.word.output",
+        ":libprunus-document/main/org.libprunus.document.word.packagefile",
+        ":libprunus-document/main/org.libprunus.document.word.structure",
+        ":libprunus-document/main/org.libprunus.document.word.structure.content",
+        ":libprunus-document/main/org.libprunus.document.word.value"
+      ]
+    },
+    {
+      "unit": ":libprunus-document/main/org.libprunus.document.word.value",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-document/performanceTest/org.libprunus.document.archive",
+      "dependsOn": [
+        ":libprunus-document/performanceTest/org.libprunus.document.archive.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-document/performanceTest/org.libprunus.document.archive.fixture",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-document/test/consumer",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-document/test/org.libprunus.document",
+      "dependsOn": [
+        ":libprunus-document/test/org.libprunus.document.markdown.fixture",
+        ":libprunus-document/test/org.libprunus.document.text.fixture",
+        ":libprunus-document/test/org.libprunus.document.text.output.fixture",
+        ":libprunus-document/test/org.libprunus.document.word.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-document/test/org.libprunus.document.archive",
+      "dependsOn": [
+        ":libprunus-document/test/org.libprunus.document.archive.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-document/test/org.libprunus.document.archive.fixture",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-document/test/org.libprunus.document.markdown",
+      "dependsOn": [
+        ":libprunus-document/test/org.libprunus.document.markdown.fixture",
+        ":libprunus-document/test/org.libprunus.document.text.output"
+      ]
+    },
+    {
+      "unit": ":libprunus-document/test/org.libprunus.document.markdown.fixture",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-document/test/org.libprunus.document.template",
+      "dependsOn": [
+        ":libprunus-document/test/org.libprunus.document.template.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-document/test/org.libprunus.document.template.fixture",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-document/test/org.libprunus.document.template.mapping",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-document/test/org.libprunus.document.template.syntax",
+      "dependsOn": [
+        ":libprunus-document/test/org.libprunus.document.template.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-document/test/org.libprunus.document.text",
+      "dependsOn": [
+        ":libprunus-document/test/org.libprunus.document.text.fixture",
+        ":libprunus-document/test/org.libprunus.document.word.fixture",
+        ":libprunus-document/test/org.libprunus.document.word.inspection.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-document/test/org.libprunus.document.text.fixture",
+      "dependsOn": [
+        ":libprunus-document/test/org.libprunus.document.word.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-document/test/org.libprunus.document.text.output",
+      "dependsOn": [
+        ":libprunus-document/test/org.libprunus.document.markdown.fixture",
+        ":libprunus-document/test/org.libprunus.document.template.fixture",
+        ":libprunus-document/test/org.libprunus.document.text.output.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-document/test/org.libprunus.document.text.output.fixture",
+      "dependsOn": [
+        ":libprunus-document/test/org.libprunus.document.template.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-document/test/org.libprunus.document.word",
+      "dependsOn": [
+        ":libprunus-document/test/org.libprunus.document.markdown.fixture",
+        ":libprunus-document/test/org.libprunus.document.word.fixture",
+        ":libprunus-document/test/org.libprunus.document.word.markdown.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-document/test/org.libprunus.document.word.body",
+      "dependsOn": [
+        ":libprunus-document/test/org.libprunus.document.word.body.fixture",
+        ":libprunus-document/test/org.libprunus.document.word.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-document/test/org.libprunus.document.word.body.fixture",
+      "dependsOn": [
+        ":libprunus-document/test/org.libprunus.document.word.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-document/test/org.libprunus.document.word.fixture",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-document/test/org.libprunus.document.word.inspection",
+      "dependsOn": [
+        ":libprunus-document/test/org.libprunus.document.markdown.fixture",
+        ":libprunus-document/test/org.libprunus.document.word.fixture",
+        ":libprunus-document/test/org.libprunus.document.word.inspection.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-document/test/org.libprunus.document.word.inspection.fixture",
+      "dependsOn": [
+        ":libprunus-document/test/org.libprunus.document.word.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-document/test/org.libprunus.document.word.markdown",
+      "dependsOn": [
+        ":libprunus-document/test/org.libprunus.document.markdown.fixture",
+        ":libprunus-document/test/org.libprunus.document.template.fixture",
+        ":libprunus-document/test/org.libprunus.document.word.fixture",
+        ":libprunus-document/test/org.libprunus.document.word.markdown.fixture",
+        ":libprunus-document/test/org.libprunus.document.word.template.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-document/test/org.libprunus.document.word.markdown.content",
+      "dependsOn": [
+        ":libprunus-document/test/org.libprunus.document.markdown.fixture",
+        ":libprunus-document/test/org.libprunus.document.word.fixture",
+        ":libprunus-document/test/org.libprunus.document.word.markdown.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-document/test/org.libprunus.document.word.markdown.fixture",
+      "dependsOn": [
+        ":libprunus-document/test/org.libprunus.document.word.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-document/test/org.libprunus.document.word.output",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-document/test/org.libprunus.document.word.packagefile",
+      "dependsOn": [
+        ":libprunus-document/test/org.libprunus.document.word.fixture",
+        ":libprunus-document/test/org.libprunus.document.word.inspection.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-document/test/org.libprunus.document.word.structure.content",
+      "dependsOn": [
+        ":libprunus-document/test/org.libprunus.document.word.fixture",
+        ":libprunus-document/test/org.libprunus.document.word.template.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-document/test/org.libprunus.document.word.structure.fixture",
+      "dependsOn": [
+        ":libprunus-document/test/org.libprunus.document.word.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-document/test/org.libprunus.document.word.template",
+      "dependsOn": [
+        ":libprunus-document/test/org.libprunus.document.markdown.fixture",
+        ":libprunus-document/test/org.libprunus.document.template.fixture",
+        ":libprunus-document/test/org.libprunus.document.text.output",
+        ":libprunus-document/test/org.libprunus.document.word.fixture",
+        ":libprunus-document/test/org.libprunus.document.word.inspection.fixture",
+        ":libprunus-document/test/org.libprunus.document.word.markdown.fixture",
+        ":libprunus-document/test/org.libprunus.document.word.structure.fixture",
+        ":libprunus-document/test/org.libprunus.document.word.template.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-document/test/org.libprunus.document.word.template.fixture",
+      "dependsOn": [
+        ":libprunus-document/test/org.libprunus.document.template.fixture",
+        ":libprunus-document/test/org.libprunus.document.word.fixture",
+        ":libprunus-document/test/org.libprunus.document.word.structure.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-file/main/org.libprunus.file",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-file/test/org.libprunus.file",
+      "dependsOn": [
+        ":libprunus-file/test/org.libprunus.file.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-file/test/org.libprunus.file.fixture",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-flyway/main/org.libprunus.flyway",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-flyway/test/org.libprunus.flyway",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-json/main/org.libprunus.json",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-json/main/org.libprunus.json.type",
+      "dependsOn": [
+        ":libprunus-json/main/org.libprunus.json"
+      ]
+    },
+    {
+      "unit": ":libprunus-json/main/org.libprunus.json.type.schema",
+      "dependsOn": [
+        ":libprunus-json/main/org.libprunus.json",
+        ":libprunus-json/main/org.libprunus.json.type"
+      ]
+    },
+    {
+      "unit": ":libprunus-json/performanceTest/org.libprunus.json",
+      "dependsOn": [
+        ":libprunus-json/performanceTest/org.libprunus.json.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-json/performanceTest/org.libprunus.json.fixture",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-json/test/org.libprunus.json",
+      "dependsOn": [
+        ":libprunus-json/test/org.libprunus.json.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-json/test/org.libprunus.json.fixture",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-spring/main/org.libprunus.spring.ai",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-spring/main/org.libprunus.spring.config",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-spring/main/org.libprunus.spring.config.json",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-spring/main/org.libprunus.spring.config.required",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-spring/main/org.libprunus.spring.error",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-spring/test/consumer",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-spring/test/org.libprunus.spring",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-spring/test/org.libprunus.spring.ai",
+      "dependsOn": [
+        ":libprunus-spring/test/org.libprunus.spring.ai.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-spring/test/org.libprunus.spring.ai.fixture",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-spring/test/org.libprunus.spring.config",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-spring/test/org.libprunus.spring.config.json",
+      "dependsOn": [
+        ":libprunus-spring/test/org.libprunus.spring.config.json.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-spring/test/org.libprunus.spring.config.json.fixture",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-spring/test/org.libprunus.spring.config.required",
+      "dependsOn": [
+        ":libprunus-spring/test/org.libprunus.spring.config.required.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-spring/test/org.libprunus.spring.config.required.fixture",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-spring/test/org.libprunus.spring.error",
+      "dependsOn": [
+        ":libprunus-spring/test/org.libprunus.spring.error.fixture"
+      ]
+    },
+    {
+      "unit": ":libprunus-spring/test/org.libprunus.spring.error.fixture",
+      "dependsOn": []
+    },
+    {
+      "unit": ":libprunus-spring/test/org.libprunus.spring.logging",
+      "dependsOn": []
+    }
+  ]
+}

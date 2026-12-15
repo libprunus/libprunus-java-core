@@ -12,20 +12,25 @@ final class BaseTemplates {
     static final String ORPHAN_IMAGE = 'word/media/old.png'
     static final String ORPHAN_XML = 'word/orphan.xml'
     static final String TEMPLATE_TARGET = 'https://example.com/sample.dotm'
+    static final String AUTHOR = 'Mira Quillfern'
+    private static final String EDITOR = 'Oren Thistlewick'
+    static final String COMPANY = 'Brindlequill Press'
+    static final String APPLICATION = 'Quillgrove Writer'
+    private static final String LABEL = 'Review copy'
     static final List<String> PLANTED_TEXTS = [
-        'Sample Author', 'Sample Editor', 'Status notes', 'Quarter items', 'alpha, beta', 'Notes on the review', 'Example Ltd',
-        'sample.dotm', 'example.com', 'en-GB', 'Final draft', 'urn:draft:1', '9.9', 'Draft memo', 'Sample Writer', '16.4321', 'Secret Heading',
-        'Sample label'
+        AUTHOR, EDITOR, 'Status notes', 'Quarter items', 'alpha, beta', 'Notes on the review', COMPANY,
+        'sample.dotm', 'example.com', 'en-GB', 'Final draft', 'urn:draft:1', '9.9', 'Draft memo', APPLICATION, '16.4321', 'Secret Heading',
+        LABEL
     ]
 
     private BaseTemplates() {}
 
-    static byte[] withMetadata(String bodyText) {
+    static byte[] withMetadata(String bodyText, boolean attachTemplate = true) {
         XWPFDocument document = new XWPFDocument()
         document.createParagraph().createRun().setText(bodyText)
         def core = document.properties.coreProperties
-        core.setCreator('Sample Author')
-        core.setLastModifiedByUser('Sample Editor')
+        core.setCreator(AUTHOR)
+        core.setLastModifiedByUser(EDITOR)
         core.setTitle('Status notes')
         core.setSubjectProperty('Quarter items')
         core.setKeywords('alpha, beta')
@@ -40,13 +45,13 @@ final class BaseTemplates {
         core.underlyingProperties.setVersionProperty(Optional.of('9.9'))
         core.underlyingProperties.setContentTypeProperty(Optional.of('Draft memo'))
         core.underlyingProperties.setLastPrintedProperty(Optional.of(new Date(0L)))
-        document.properties.customProperties.addProperty('Label', 'Sample label')
+        document.properties.customProperties.addProperty('Label', LABEL)
         def extended = document.properties.extendedProperties.underlyingProperties
-        extended.setCompany('Example Ltd')
-        extended.setManager('Sample Editor')
+        extended.setCompany(COMPANY)
+        extended.setManager(EDITOR)
         extended.setTemplate('sample.dotm')
         extended.setHyperlinkBase('https://example.com/base/')
-        extended.setApplication('Sample Writer')
+        extended.setApplication(APPLICATION)
         extended.setAppVersion('16.4321')
         extended.setPages(12)
         extended.setWords(3456)
@@ -57,7 +62,9 @@ final class BaseTemplates {
         titles.setSize(1)
         titles.addLpstr('Secret Heading')
         document.package.addThumbnail('thumbnail.jpeg', new ByteArrayInputStream([1, 2, 3, 4] as byte[]))
-        document.settings.packagePart.addExternalRelationship(TEMPLATE_TARGET, ATTACHED_TEMPLATE_RELATIONSHIP)
+        if (attachTemplate) {
+            document.settings.packagePart.addExternalRelationship(TEMPLATE_TARGET, ATTACHED_TEMPLATE_RELATIONSHIP)
+        }
         write(document)
     }
 

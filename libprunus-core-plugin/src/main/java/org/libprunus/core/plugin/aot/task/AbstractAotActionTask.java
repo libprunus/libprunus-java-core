@@ -14,8 +14,8 @@ import org.gradle.api.tasks.PathSensitive;
 import org.gradle.api.tasks.PathSensitivity;
 import org.gradle.api.tasks.SkipWhenEmpty;
 import org.gradle.work.DisableCachingByDefault;
-import org.libprunus.core.plugin.aot.AotClassFileLocatorFactory;
-import org.libprunus.core.plugin.aot.PrunusPluginConstants;
+import org.libprunus.core.plugin.aot.classfile.AotClassFileLocatorFactory;
+import org.libprunus.core.plugin.aot.configuration.PrunusPluginConstants;
 
 @DisableCachingByDefault(because = "Abstract base task; concrete subclasses declare cacheability")
 public abstract class AbstractAotActionTask extends DefaultTask {

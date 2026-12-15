@@ -1,11 +1,13 @@
 package org.libprunus.document.word
 
+import org.libprunus.document.markdown.fixture.NestedShape
 import org.libprunus.document.word.fixture.ConversionRun
 import org.libprunus.document.word.fixture.IllegalCharacters
-import org.libprunus.document.word.fixture.MarkdownShapes
-import org.libprunus.document.word.fixture.NestedShape
 import org.libprunus.document.word.fixture.WordLimitsBuilder
 import org.libprunus.document.word.fixture.WordReadback
+import org.libprunus.document.word.markdown.WordConversion
+import org.libprunus.document.word.markdown.fixture.MarkdownShapes
+import org.libprunus.document.word.value.WordValueRefusal
 import spock.lang.Specification
 
 class WordDocumentsIntegrationSpec extends Specification {

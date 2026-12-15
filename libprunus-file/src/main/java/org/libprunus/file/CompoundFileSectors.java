@@ -1,6 +1,7 @@
 package org.libprunus.file;
 
 import static org.libprunus.file.CompoundFileHeader.*;
+import static org.libprunus.file.LittleEndian.int32;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -46,8 +47,8 @@ final class CompoundFileSectors {
             claim(next, DIFAT_OWNER);
             extensions.add(next);
             readPage(next, page);
-            for (int offset = 0; offset < page.length - 4; offset += 4) addFat(littleEndianInt(page, offset));
-            next = littleEndianInt(page, page.length - 4);
+            for (int offset = 0; offset < page.length - 4; offset += 4) addFat(int32(page, offset));
+            next = int32(page, page.length - 4);
             extensionCount++;
         }
         require(extensionCount == header.difatCount() && fatSectors.size() == header.fatCount());
@@ -58,7 +59,7 @@ final class CompoundFileSectors {
             for (int offset = 0; offset < page.length; offset += 4) {
                 budget.consumeWork();
                 long sector = table * (long) (page.length / 4) + offset / 4;
-                int value = littleEndianInt(page, offset);
+                int value = int32(page, offset);
                 require(sector < header.sectorCount() ? validLink(value) : value == FREE);
                 require(value != FAT && value != DIFAT || claimed.containsKey((int) sector));
             }
@@ -88,8 +89,13 @@ final class CompoundFileSectors {
         budget.consumeWork();
         require(sector >= 0 && sector < header.sectorCount());
         Integer previous = claimed.putIfAbsent(sector, owner);
-        if (previous != null && owner != ALLOCATION_OWNER && previous == owner) throw FileInspectionBudget.exceeded();
+        if (previous != null && owner != ALLOCATION_OWNER && previous == owner)
+            throw FileInspectionBudget.complexityExceeded();
         require(previous == null);
+    }
+
+    void checkDirectoryVisit() throws IOException {
+        input.checkDirectoryVisit();
     }
 
     void claimDirectory(int sector) throws IOException {
@@ -97,7 +103,7 @@ final class CompoundFileSectors {
     }
 
     private int chainOwner() {
-        if (nextChainOwner == Integer.MAX_VALUE) throw FileInspectionBudget.exceeded();
+        if (nextChainOwner == Integer.MAX_VALUE) throw FileInspectionBudget.complexityExceeded();
         return nextChainOwner++;
     }
 
@@ -121,7 +127,7 @@ final class CompoundFileSectors {
         require(table < fatSectors.size());
         int slot = sector % (header.sectorSize() / 4);
         cachedFat = lookupPage(fatSectors.get(table), slot, fatPage, cachedFat);
-        return littleEndianInt(fatPage, slot * 4 % fatPage.length);
+        return int32(fatPage, slot * 4 % fatPage.length);
     }
 
     private long lookupPage(int sector, int slot, byte[] page, long cached) throws IOException {
@@ -141,7 +147,8 @@ final class CompoundFileSectors {
     void prepareMiniStream(int start, long size) throws IOException {
         require(size >= 0 && size <= header.sectorCount() * (long) header.sectorSize());
         miniStreamSize = size;
-        chain(start, sectorsFor(size, header.sectorSize()), null);
+        @Nullable List<Integer> noSectorDestination = null;
+        chain(start, sectorsFor(size, header.sectorSize()), noSectorDestination);
         miniFat = new ArrayList<>();
         chain(header.miniFatStart(), header.miniFatCount(), miniFat);
         require(size % 64 == 0);
@@ -151,7 +158,7 @@ final class CompoundFileSectors {
             for (int offset = 0; offset < page.length; offset += 4) {
                 budget.consumeWork();
                 long sector = table * (long) (page.length / 4) + offset / 4;
-                int next = littleEndianInt(page, offset);
+                int next = int32(page, offset);
                 require(
                         sector < size / 64
                                 ? next == END || next == FREE || next >= 0 && next < size / 64
@@ -163,7 +170,8 @@ final class CompoundFileSectors {
     void stream(int start, long size) throws IOException {
         require(size >= 0 && size <= header.sectorCount() * (long) header.sectorSize());
         if (size >= 4096) {
-            chain(start, sectorsFor(size, header.sectorSize()), null);
+            @Nullable List<Integer> noSectorDestination = null;
+            chain(start, sectorsFor(size, header.sectorSize()), noSectorDestination);
             return;
         }
         int owner = chainOwner();
@@ -174,26 +182,19 @@ final class CompoundFileSectors {
             budget.consumeWork();
             require(sector >= 0 && (sector + 1L) * 64 <= miniStreamSize);
             Integer previous = miniClaimed.putIfAbsent(sector, owner);
-            if (previous != null && previous == owner) throw FileInspectionBudget.exceeded();
+            if (previous != null && previous == owner) throw FileInspectionBudget.complexityExceeded();
             require(previous == null);
             count++;
             int table = sector / (header.sectorSize() / 4);
             require(table < miniFat.size());
             int slot = sector % (header.sectorSize() / 4);
             cachedMiniFat = lookupPage(miniFat.get(table), slot, miniPage, cachedMiniFat);
-            sector = littleEndianInt(miniPage, slot * 4 % miniPage.length);
+            sector = int32(miniPage, slot * 4 % miniPage.length);
         }
         require(count == expected);
     }
 
     static long sectorsFor(long size, int sectorSize) {
         return size / sectorSize + (size % sectorSize == 0 ? 0 : 1);
-    }
-
-    static int littleEndianInt(byte[] bytes, int offset) {
-        return Byte.toUnsignedInt(bytes[offset])
-                | Byte.toUnsignedInt(bytes[offset + 1]) << 8
-                | Byte.toUnsignedInt(bytes[offset + 2]) << 16
-                | Byte.toUnsignedInt(bytes[offset + 3]) << 24;
     }
 }

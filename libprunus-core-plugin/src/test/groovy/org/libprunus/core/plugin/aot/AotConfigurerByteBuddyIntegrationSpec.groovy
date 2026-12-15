@@ -8,6 +8,7 @@ import org.gradle.api.Project
 import org.gradle.api.plugins.JavaLibraryPlugin
 import org.gradle.api.plugins.JavaPluginExtension
 import org.gradle.testfixtures.ProjectBuilder
+import org.libprunus.core.plugin.aot.configuration.PrunusPluginConstants
 import org.libprunus.core.plugin.buildlogic.JavaBuildExtension
 import spock.lang.Specification
 import spock.lang.TempDir
@@ -168,9 +169,25 @@ class AotConfigurerByteBuddyIntegrationSpec extends Specification {
         !files.any { it.absolutePath == dummyJar.absolutePath }
     }
 
-    def "byteBuddy task exposes AOT input properties from extension and main source set"() {
-        given:
-        def project = ProjectBuilder.builder().withName("cb-input-property-${propertyKey}").build()
+    def "byteBuddy task exposes the configured registry class as an AOT input property"() {
+        when:
+        def actual = byteBuddyTaskInputProperty("cb-input-property-registry", PrunusPluginConstants.AOT_INPUT_REGISTRY_CLASS)
+
+        then:
+        actual == "sample.Registry"
+    }
+
+    def "byteBuddy task exposes the main classes output directory as an AOT input property"() {
+        when:
+        def actual = byteBuddyTaskInputProperty("cb-input-property-classes-output", PrunusPluginConstants.AOT_INPUT_CLASSES_OUTPUT_DIR)
+
+        then:
+        actual != null
+        (actual as String).replace('\\', '/').contains("classes/java/main")
+    }
+
+    private static Object byteBuddyTaskInputProperty(String projectName, String propertyKey) {
+        def project = ProjectBuilder.builder().withName(projectName).build()
         project.pluginManager.apply(JavaLibraryPlugin)
         withJavaSource(project)
         def aot = project.objects.newInstance(AotExtension)
@@ -178,20 +195,10 @@ class AotConfigurerByteBuddyIntegrationSpec extends Specification {
         aot.logRegistryClass.set("sample.Registry")
         def javaBuild = project.objects.newInstance(JavaBuildExtension)
         def configurer = new AotConfigurer(project, aot, javaBuild)
-
-        when:
         configurer.configureByteBuddy()
         project.evaluate()
         def task = project.tasks.getByName("byteBuddy") as AbstractByteBuddyTask
-        def actual = task.inputs.properties.get(propertyKey)
-
-        then:
-        expectedValueMatcher(actual)
-
-        where:
-        propertyKey                                        || expectedValueMatcher
-        PrunusPluginConstants.AOT_INPUT_REGISTRY_CLASS     || { it == "sample.Registry" }
-        PrunusPluginConstants.AOT_INPUT_CLASSES_OUTPUT_DIR || { it != null && (it as String).replace('\\', '/').contains("classes/java/main") }
+        return task.inputs.properties.get(propertyKey)
     }
 
     def "configureByteBuddy writes empty registry argument when logRegistryClass is left unset and aot is disabled"() {
@@ -209,8 +216,8 @@ class AotConfigurerByteBuddyIntegrationSpec extends Specification {
         def transformationArguments = byteBuddy.transformations.first().arguments
 
         then:
-        transformationArguments.size() == 1
-        transformationArguments[0].value == ""
+        transformationArguments.size() == 2
+        transformationArguments*.value == ["", ""]
     }
 
     def "configureByteBuddy registers a typed transformation with config-time registry argument"() {
@@ -230,12 +237,12 @@ class AotConfigurerByteBuddyIntegrationSpec extends Specification {
 
         then:
         byteBuddy.transformations.size() == 1
-        byteBuddy.transformations.first().plugin == AotByteBuddyDispatcher
-        transformationArguments.size() == 1
-        transformationArguments[0].value == "com.example.SampleRegistry"
+        byteBuddy.transformations.first().plugin == AotClassFileDispatcher
+        transformationArguments.size() == 2
+        transformationArguments*.value == ["com.example.SampleRegistry", ""]
     }
 
-    def "configureByteBuddy sets transformation argument from registryClass set after configureByteBuddy call and before project evaluate"() {
+    def "dispatcher argument reflects the registry set after project evaluation"() {
         given:
         def project = ProjectBuilder.builder().withName("byte-buddy-late-registry").build()
         project.pluginManager.apply(JavaLibraryPlugin)
@@ -243,16 +250,75 @@ class AotConfigurerByteBuddyIntegrationSpec extends Specification {
         def aot = project.objects.newInstance(AotExtension)
         def configurer = new AotConfigurer(project, aot, javaBuild)
         configurer.configureByteBuddy()
+        project.evaluate()
 
         when:
         aot.logRegistryClass.set("com.example.LateRegistry")
-        project.evaluate()
         def byteBuddy = project.extensions.getByType(ByteBuddyTaskExtension)
         def transformationArguments = byteBuddy.transformations.first().arguments
 
         then:
-        transformationArguments.size() == 1
-        transformationArguments[0].value == "com.example.LateRegistry"
+        transformationArguments.size() == 2
+        transformationArguments*.value == ["com.example.LateRegistry", ""]
+    }
+
+    def "byteBuddy tracks a generated provider as a task input only in application mode"() {
+        given:
+        def project = ProjectBuilder.builder().withName("byte-buddy-binding-input").build()
+        project.pluginManager.apply(JavaLibraryPlugin)
+        withJavaSource(project)
+        def aot = project.objects.newInstance(AotExtension)
+        aot.enabled.set(true)
+        aot.logRegistryClass.set("sample.Registry")
+        aot.mode.set(mode)
+        def javaBuild = project.objects.newInstance(JavaBuildExtension)
+
+        when:
+        new AotConfigurer(project, aot, javaBuild).configureByteBuddy()
+        project.evaluate()
+        def task = project.tasks.getByName("byteBuddy") as ByteBuddyTask
+        def providerName = task.inputs.properties.get(PrunusPluginConstants.AOT_INPUT_MODULE_BINDING_CLASS)
+
+        then:
+        if (mode == AotMode.APPLICATION) {
+            assert providerName.startsWith(PrunusPluginConstants.GENERATED_AOT_PACKAGE + '.')
+            assert providerName.endsWith('.' + PrunusPluginConstants.GENERATED_AOT_BINDING_IMPL_SIMPLE_NAME)
+        } else {
+            assert providerName == ""
+        }
+
+        where:
+        mode << [AotMode.APPLICATION, AotMode.LIBRARY]
+    }
+
+    def "an explicit dependency provider in application mode leaves the module binding input and argument empty"() {
+        given:
+        def explicitProvider = 'sample.dependency.Binding'
+        new File(tempDir, 'gradle.properties').text =
+                "${PrunusPluginConstants.AOT_PROVIDER_BINDING_CLASS_PROPERTY}=${explicitProvider}\n"
+        def project = ProjectBuilder.builder().withName('byte-buddy-explicit-binding').withProjectDir(tempDir).build()
+        project.pluginManager.apply(JavaLibraryPlugin)
+        withJavaSource(project)
+        def aot = project.objects.newInstance(AotExtension)
+        aot.enabled.set(true)
+        aot.mode.set(AotMode.APPLICATION)
+        aot.logRegistryClass.set('sample.Registry')
+        def javaBuild = project.objects.newInstance(JavaBuildExtension)
+        assert project.providers.gradleProperty(PrunusPluginConstants.AOT_PROVIDER_BINDING_CLASS_PROPERTY).get() ==
+                explicitProvider
+
+        when:
+        new AotConfigurer(project, aot, javaBuild).configureByteBuddy()
+        project.evaluate()
+        def task = project.tasks.getByName('byteBuddy') as ByteBuddyTask
+        def transformationArguments = task.transformations.first().arguments
+
+        then:
+        verifyAll {
+            task.inputs.properties.get(PrunusPluginConstants.AOT_INPUT_MODULE_BINDING_CLASS) == ''
+            transformationArguments.size() == 2
+            transformationArguments*.value == ['sample.Registry', '']
+        }
     }
 
     def "configureByteBuddy installs the registry-aware resolver on the byteBuddy task before byte-buddy snapshots it"() {

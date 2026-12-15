@@ -5,6 +5,9 @@ import java.lang.reflect.Field
 import java.lang.reflect.Member
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
+import org.libprunus.crypto.CharacterClass
+import org.libprunus.crypto.LookAlikes
+import org.libprunus.crypto.PasswordGenerator
 import org.libprunus.crypto.SecretText
 import org.libprunus.crypto.zip.fixture.ModuleClasses
 import spock.lang.Shared
@@ -38,10 +41,10 @@ class ModuleSurfaceIntegrationSpec extends Specification {
         types.collect { it.simpleName }.join(", ")
     }
 
-    private static List<String> surfaceOf(ModuleClasses module) {
-        module.classes().findAll { isExposed(it) }.collectMany { type ->
+    private static List<String> surfaceOf(ModuleClasses module, List<Class> types) {
+        types.findAll { isExposed(it) }.collectMany { type ->
             def name = module.simpleName(type)
-            def fields = type.declaredFields.findAll { isExposed(it) }.collect { Field field -> "${name}.${field.name}".toString() }
+            def fields = type.declaredFields.findAll { isExposed(it) }.collect { Field field -> "${name}.${field.name} -> ${field.type.simpleName}".toString() }
             def constructors = type.declaredConstructors.findAll { isExposed(it) }.collect { Constructor constructor ->
                 "${name}.<init>(${describe(constructor.parameterTypes)})".toString()
             }
@@ -52,14 +55,24 @@ class ModuleSurfaceIntegrationSpec extends Specification {
         }.sort()
     }
 
-    def "only the secret carrier takes or returns a character array and no member takes or returns a byte array"() {
+    def "only the secret carrier exposes character arrays and neither the password nor the ZIP API exposes byte arrays"() {
+        given:
+        def passwordTypes = cryptoModule.classes().findAll {
+            it.nestHost in [PasswordGenerator, CharacterClass, LookAlikes, SecretText]
+        }
+
         when:
-        def surface = surfaceOf(cryptoModule) + surfaceOf(zipModule)
+        def passwords = surfaceOf(cryptoModule, passwordTypes)
+        def archives = surfaceOf(zipModule, zipModule.classes())
+        def surface = passwords + archives
+        def characterArrays = surface.findAll { it.contains("char[]") }.sort()
 
         then:
         verifyAll {
-            !surface.isEmpty()
-            surface.findAll { it.contains("char[]") }.sort() == CHARACTER_ARRAY_MEMBERS.sort(false)
+            !passwords.isEmpty()
+            !archives.isEmpty()
+            characterArrays.size() == CHARACTER_ARRAY_MEMBERS.size()
+            characterArrays == CHARACTER_ARRAY_MEMBERS.sort(false)
             surface.findAll { it.contains("byte[]") }.isEmpty()
         }
     }

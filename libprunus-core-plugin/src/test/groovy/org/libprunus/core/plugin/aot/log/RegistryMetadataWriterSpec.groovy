@@ -7,8 +7,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import net.bytebuddy.dynamic.ClassFileLocator
 import org.libprunus.core.log.annotation.DirectToStringWhitelist
 import org.libprunus.core.log.annotation.LogRegistry
-import org.libprunus.core.plugin.aot.PrunusPluginConstants
-import org.libprunus.core.plugin.aot.log.RuntimeBindingAbi
+import org.libprunus.core.plugin.aot.configuration.PrunusPluginConstants
 import spock.lang.Specification
 import spock.lang.TempDir
 

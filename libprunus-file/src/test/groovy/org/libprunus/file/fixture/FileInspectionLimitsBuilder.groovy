@@ -7,6 +7,10 @@ final class FileInspectionLimitsBuilder {
     private long maximumExpandedBytes = 1_000_000
     private int maximumMembers = 1000
     private int maximumDepth = 8
+    private Integer maximumOfficeXmlDepth
+    private Integer maximumOfficeRelationshipsPerSource
+    private Integer maximumOfficeRelationshipsPerPackage
+    private Integer maximumOfficeContentTypeEntries
     private int jsonMaximumDepth = 500
     private int jsonMaximumNumberLength = 1000
     private int jsonMaximumStringLength = 100_000_000
@@ -24,6 +28,26 @@ final class FileInspectionLimitsBuilder {
 
     FileInspectionLimitsBuilder maximumDepth(int maximumDepth) {
         this.maximumDepth = maximumDepth
+        this
+    }
+
+    FileInspectionLimitsBuilder maximumOfficeXmlDepth(int maximumOfficeXmlDepth) {
+        this.maximumOfficeXmlDepth = maximumOfficeXmlDepth
+        this
+    }
+
+    FileInspectionLimitsBuilder maximumOfficeRelationshipsPerSource(int limit) {
+        maximumOfficeRelationshipsPerSource = limit
+        this
+    }
+
+    FileInspectionLimitsBuilder maximumOfficeRelationshipsPerPackage(int limit) {
+        maximumOfficeRelationshipsPerPackage = limit
+        this
+    }
+
+    FileInspectionLimitsBuilder maximumOfficeContentTypeEntries(int limit) {
+        maximumOfficeContentTypeEntries = limit
         this
     }
 
@@ -48,7 +72,7 @@ final class FileInspectionLimitsBuilder {
     }
 
     FileInspectionLimits build() {
-        FileInspectionLimits.builder()
+        def builder = FileInspectionLimits.builder()
                 .maximumExpandedBytes(maximumExpandedBytes)
                 .maximumMembers(maximumMembers)
                 .maximumDepth(maximumDepth)
@@ -56,6 +80,10 @@ final class FileInspectionLimitsBuilder {
                 .jsonMaximumNumberLength(jsonMaximumNumberLength)
                 .jsonMaximumStringLength(jsonMaximumStringLength)
                 .jsonMaximumNameLength(jsonMaximumNameLength)
-                .build()
+        if (maximumOfficeXmlDepth != null) builder.maximumOfficeXmlDepth(maximumOfficeXmlDepth)
+        if (maximumOfficeRelationshipsPerSource != null) builder.maximumOfficeRelationshipsPerSource(maximumOfficeRelationshipsPerSource)
+        if (maximumOfficeRelationshipsPerPackage != null) builder.maximumOfficeRelationshipsPerPackage(maximumOfficeRelationshipsPerPackage)
+        if (maximumOfficeContentTypeEntries != null) builder.maximumOfficeContentTypeEntries(maximumOfficeContentTypeEntries)
+        builder.build()
     }
 }

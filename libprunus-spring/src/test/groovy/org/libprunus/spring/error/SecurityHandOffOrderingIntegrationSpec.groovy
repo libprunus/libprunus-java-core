@@ -4,6 +4,7 @@ import static org.springframework.security.test.web.servlet.setup.SecurityMockMv
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 
 import org.libprunus.spring.error.fixture.MethodSecurityTestApp
+import org.spockframework.spring.EnableSharedInjection
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.core.Ordered
@@ -19,17 +20,20 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.context.WebApplicationContext
+import spock.lang.Shared
 import spock.lang.Specification
 
 @SpringBootTest(classes = [MethodSecurityTestApp, UnorderedApplicationAdvice, PrioritisedApplicationAdvice])
+@EnableSharedInjection
 class SecurityHandOffOrderingIntegrationSpec extends Specification {
 
+    @Shared
     @Autowired
     WebApplicationContext context
 
-    private MockMvc mockMvc
+    @Shared private MockMvc mockMvc
 
-    def setup() {
+    def setupSpec() {
         mockMvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build()
     }
 

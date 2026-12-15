@@ -2,35 +2,41 @@ package org.libprunus.core.plugin.aot.task;
 
 import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
+import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipFile;
-import org.gradle.api.DefaultTask;
+import java.util.Optional;
+import javax.inject.Inject;
 import org.gradle.api.GradleException;
+import org.gradle.api.file.ConfigurableFileCollection;
 import org.gradle.api.file.RegularFileProperty;
 import org.gradle.api.provider.Property;
+import org.gradle.api.provider.Provider;
+import org.gradle.api.tasks.Classpath;
 import org.gradle.api.tasks.Input;
 import org.gradle.api.tasks.InputFile;
-import org.gradle.api.tasks.Optional;
 import org.gradle.api.tasks.PathSensitive;
 import org.gradle.api.tasks.PathSensitivity;
 import org.gradle.api.tasks.TaskAction;
 import org.gradle.work.DisableCachingByDefault;
-import org.libprunus.core.plugin.aot.PrunusPluginConstants;
-import org.libprunus.core.plugin.aot.log.RuntimeBindingCallsiteGenerator;
-import org.libprunus.core.plugin.aot.util.BoundedInputStream;
-import org.libprunus.core.plugin.aot.util.ResourceLimitExceededException;
+import org.libprunus.buildguard.archive.ArchiveFormatViews;
+import org.libprunus.core.plugin.aot.configuration.PrunusPluginConstants;
 
 @DisableCachingByDefault(because = "Validates packaged provider binding output")
-public abstract class VerifyPackagedProviderBindingTask extends DefaultTask {
+public abstract class VerifyPackagedProviderBindingTask extends AotArchiveTask {
 
-    private static final long MAX_SPI_ENTRY_BYTES = 1024L * 1024L;
+    private static final int MAX_SPI_ENTRY_BYTES = 1024 * 1024;
     private static final int MAX_SPI_LINE_LENGTH = 8192;
     private static final String MAX_SUFFIX = ", max=";
+    private static final String BOOT_CLASSES_PREFIX = "BOOT-INF/classes/";
+
+    private final Provider<String> providerBindingClass;
+
+    @Inject
+    public VerifyPackagedProviderBindingTask(Provider<String> providerBindingClass) {
+        this.providerBindingClass = providerBindingClass;
+    }
 
     @InputFile
     @PathSensitive(PathSensitivity.NONE)
@@ -39,72 +45,116 @@ public abstract class VerifyPackagedProviderBindingTask extends DefaultTask {
     @Input
     public abstract Property<String> getBindingId();
 
+    @Classpath
+    public abstract ConfigurableFileCollection getRuntimeClasspath();
+
     @Input
-    @Optional
-    public abstract Property<String> getExplicitBindingClass();
+    @org.gradle.api.tasks.Optional
+    public final Provider<String> getProviderBindingClass() {
+        return providerBindingClass;
+    }
 
     @TaskAction
     public void verify() throws IOException {
         String archivePath = getArchiveFile().get().getAsFile().getAbsolutePath();
         String bindingId = getBindingId().get();
-        String defaultBinding = BindingClassSelector.defaultBindingClassName(bindingId);
-        String explicitBinding =
-                PrunusStringUtils.normalize(getExplicitBindingClass().getOrNull());
-        BindingClassSelector.SelectionResult selected = BindingClassSelector.select(explicitBinding, defaultBinding);
+        BindingClassSelector.SelectionResult selected =
+                BindingClassSelector.derive(bindingId, getProviderBindingClass().getOrNull());
         VerifyContext ctx = new VerifyContext(archivePath, bindingId, selected.bindingClassName());
 
-        String selectedClassEntry = selected.bindingClassName().replace('.', '/') + ".class";
-        String callsiteClassEntry =
-                RuntimeBindingCallsiteGenerator.callsiteClassName(bindingId).replace('.', '/') + ".class";
-        String spiEntry = PrunusPluginConstants.SPI_SERVICES_DIR + "/" + PrunusPluginConstants.ABSTRACT_LOG_CONFIG_FQCN;
+        String selectedClassEntry = classEntry(selected.bindingClassName());
 
-        try (ZipFile zipFile = new ZipFile(getArchiveFile().get().getAsFile())) {
-            requireEntry(zipFile, selectedClassEntry, ctx, "Packaged binding class must be present");
-            requireEntry(zipFile, callsiteClassEntry, ctx, "Packaged runtime binding callsite class must be present");
-            ZipEntry targetSpiEntry = requireEntry(zipFile, spiEntry, ctx, "Packaged SPI entry must be present");
-
-            List<String> providers = readProviders(zipFile, targetSpiEntry, ctx);
-            if (providers.size() != 1) {
-                throw ctx.failure("Packaged SPI provider list must contain exactly one entry but found "
-                        + providers.size()
-                        + ", providers="
-                        + providers);
-            }
-            if (!selected.bindingClassName().equals(providers.get(0))) {
-                throw ctx.failure("Packaged SPI provider must equal selected binding class but was "
-                        + providers.get(0)
-                        + ", providers="
-                        + providers);
-            }
-
-            getLogger()
-                    .lifecycle(
-                            "Packaged provider binding verified: archive={}, bindingId={}, selectedBinding={}, explicitOverride={}, callsiteClass={}, spiProvider={}",
-                            archivePath,
-                            bindingId,
+        var zipFile = archive(getArchiveFile().get().getAsFile());
+        var descriptor = findEntry(zipFile, PrunusPluginConstants.MODULE_DESCRIPTOR_PATH);
+        boolean bootClasses = PrunusPluginConstants.VERIFY_BOOT_JAR_PROVIDER_BINDING_TASK.equals(getName())
+                || descriptor.orElse("").startsWith(BOOT_CLASSES_PREFIX);
+        boolean packagedBinding = (bootClasses || descriptor.isPresent())
+                ? zipFile.fileSize(inClassLayout(bootClasses, selectedClassEntry))
+                        .isPresent()
+                : findEntry(zipFile, selectedClassEntry).isPresent();
+        boolean dependencyProvider = !packagedBinding
+                && selected.explicit()
+                && (descriptor
+                                .filter(PrunusPluginConstants.MODULE_DESCRIPTOR_PATH::equals)
+                                .isPresent()
+                        || getName().equals(PrunusPluginConstants.VERIFY_JAR_PROVIDER_BINDING_TASK));
+        if (!packagedBinding && !dependencyProvider) {
+            throw ctx.failure("Packaged binding class must be present");
+        }
+        if (dependencyProvider) {
+            var dependencies = LogConfigProviderScanner.scan(
+                    this,
+                    getRuntimeClasspath().getFiles(),
+                    LogConfigProviderScanner.ScanRequest.forLogConfigBinding(selected.bindingClassName()));
+            BindingClassConflictChecker.checkBindingClassPresent(
                             selected.bindingClassName(),
-                            selected.explicit(),
-                            callsiteClassEntry,
-                            providers.get(0));
+                            !dependencies.classSources().isEmpty())
+                    .ifPresent(detail -> {
+                        throw ctx.failure(detail);
+                    });
         }
+        String targetSpiEntry = findEntry(zipFile, PrunusPluginConstants.ABSTRACT_LOG_CONFIG_SERVICE_PATH)
+                .orElseThrow(() -> ctx.failure("Packaged SPI entry must be present"));
+
+        List<String> providers = readProviders(zipFile, targetSpiEntry, ctx);
+        if (providers.size() != 1) {
+            throw ctx.failure("Packaged SPI provider list must contain exactly one entry but found "
+                    + providers.size()
+                    + ", providers="
+                    + providers);
+        }
+        if (!selected.bindingClassName().equals(providers.get(0))) {
+            throw ctx.failure("Packaged SPI provider must equal selected binding class but was "
+                    + providers.get(0)
+                    + ", providers="
+                    + providers);
+        }
+
+        if (descriptor.isPresent()) {
+            String descriptorPath = descriptor.orElseThrow();
+            List<String> moduleProviders = bindingModuleProviders(zipFile, descriptorPath);
+            boolean needsPackagedProvider = !dependencyProvider || !moduleProviders.isEmpty();
+            if (needsPackagedProvider
+                    && moduleProviders.stream()
+                            .map(name -> inClassLayout(bootClasses, classEntry(name)))
+                            .noneMatch(entry -> zipFile.fileSize(entry).isPresent())) {
+                throw ctx.failure("Packaged module descriptor must declare a provider belonging to the module for "
+                        + PrunusPluginConstants.ABSTRACT_LOG_CONFIG_FQCN + " in " + descriptorPath);
+            }
+        }
+
+        getLogger()
+                .lifecycle(
+                        "Packaged provider binding verified: archive={}, bindingId={}, selectedBinding={}, explicitOverride={}, spiProvider={}",
+                        archivePath,
+                        bindingId,
+                        selected.bindingClassName(),
+                        selected.explicit(),
+                        providers.get(0));
     }
 
-    private static ZipEntry requireEntry(ZipFile zipFile, String entryName, VerifyContext ctx, String detail) {
-        ZipEntry entry = zipFile.getEntry(entryName);
-        if (entry == null) {
-            entry = zipFile.getEntry("BOOT-INF/classes/" + entryName);
+    private static Optional<String> findEntry(ArchiveFormatViews.Archive archive, String name) {
+        if (archive.fileSize(name).isPresent()) {
+            return Optional.of(name);
         }
-        if (entry == null) {
-            throw ctx.failure(detail);
-        }
-        return entry;
+        String boot = BOOT_CLASSES_PREFIX + name;
+        return archive.fileSize(boot).isPresent() ? Optional.of(boot) : Optional.empty();
     }
 
-    private static List<String> readProviders(ZipFile zipFile, ZipEntry entry, VerifyContext ctx) throws IOException {
-        long entrySize = entry.getSize();
+    private static String inClassLayout(boolean bootClasses, String entry) {
+        return bootClasses ? BOOT_CLASSES_PREFIX + entry : entry;
+    }
+
+    private static String classEntry(String binaryName) {
+        return binaryName.replace('.', '/') + ".class";
+    }
+
+    private static List<String> readProviders(ArchiveFormatViews.Archive archive, String entry, VerifyContext ctx)
+            throws IOException {
+        long entrySize = archive.fileSize(entry).orElseThrow();
         if (entrySize > MAX_SPI_ENTRY_BYTES) {
             throw ctx.failure("Packaged SPI entry is too large: entry="
-                    + entry.getName()
+                    + entry
                     + ", size="
                     + entrySize
                     + MAX_SUFFIX
@@ -112,14 +162,15 @@ public abstract class VerifyPackagedProviderBindingTask extends DefaultTask {
         }
 
         List<String> providers = new ArrayList<>();
-        try (InputStream raw = zipFile.getInputStream(entry);
-                InputStream bounded = new BoundedInputStream(raw, MAX_SPI_ENTRY_BYTES, "Packaged SPI entry");
-                BufferedReader reader = new BufferedReader(new InputStreamReader(bounded, StandardCharsets.UTF_8))) {
+        try (var reader = new BufferedReader(new StringReader(StandardCharsets.UTF_8
+                .newDecoder()
+                .decode(archive.read(entry, MAX_SPI_ENTRY_BYTES))
+                .toString()))) {
             String line;
             while ((line = reader.readLine()) != null) {
                 if (line.length() > MAX_SPI_LINE_LENGTH) {
                     throw ctx.failure("Packaged SPI entry line is too long: entry="
-                            + entry.getName()
+                            + entry
                             + ", lineLength="
                             + line.length()
                             + MAX_SUFFIX
@@ -134,9 +185,9 @@ public abstract class VerifyPackagedProviderBindingTask extends DefaultTask {
                     providers.add(normalized);
                 }
             }
-        } catch (ResourceLimitExceededException _) {
+        } catch (ArchiveFormatViews.EntryLimitExceeded _) {
             throw ctx.failure("Packaged SPI entry exceeded max bytes while reading: entry="
-                    + entry.getName()
+                    + entry
                     + MAX_SUFFIX
                     + MAX_SPI_ENTRY_BYTES);
         }

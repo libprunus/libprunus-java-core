@@ -8,9 +8,9 @@ import net.bytebuddy.jar.asm.ClassWriter;
 import net.bytebuddy.jar.asm.FieldVisitor;
 import net.bytebuddy.jar.asm.MethodVisitor;
 import net.bytebuddy.jar.asm.Opcodes;
-import org.libprunus.core.plugin.aot.AsmClassFileVersionResolver;
-import org.libprunus.core.plugin.aot.PrunusPluginConstants;
-import org.libprunus.core.plugin.aot.util.AtomicFileWriter;
+import org.libprunus.core.plugin.aot.classfile.AsmClassFileVersionResolver;
+import org.libprunus.core.plugin.aot.configuration.PrunusPluginConstants;
+import org.libprunus.core.plugin.aot.io.AtomicFileWriter;
 
 public final class BindingClassGenerator {
 
@@ -49,9 +49,10 @@ public final class BindingClassGenerator {
         String logRuntimeInternal = RuntimeBindingAbi.AOT_RUNTIME_INTERNAL_NAME;
         int classFileVersion = AsmClassFileVersionResolver.resolve(targetCompatibility);
 
-        ClassWriter cw = AsmGenSupport.beginPublicFinalClass(classFileVersion, bindingInternal, abstractInternal);
+        ClassWriter classWriter =
+                AsmGenSupport.beginPublicFinalClass(classFileVersion, bindingInternal, abstractInternal);
 
-        FieldVisitor whitelistField = cw.visitField(
+        FieldVisitor whitelistField = classWriter.visitField(
                 Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC | Opcodes.ACC_FINAL,
                 WHITELIST_FIELD_NAME,
                 WHITELIST_FIELD_DESCRIPTOR,
@@ -59,7 +60,7 @@ public final class BindingClassGenerator {
                 null);
         whitelistField.visitEnd();
 
-        FieldVisitor whitelistCacheField = cw.visitField(
+        FieldVisitor whitelistCacheField = classWriter.visitField(
                 Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC | Opcodes.ACC_FINAL,
                 WHITELIST_CACHE_FIELD_NAME,
                 WHITELIST_CACHE_FIELD_DESCRIPTOR,
@@ -67,18 +68,19 @@ public final class BindingClassGenerator {
                 null);
         whitelistCacheField.visitEnd();
 
-        emitClinit(cw, bindingInternal, logRuntimeInternal, whitelistNames);
+        emitClinit(classWriter, bindingInternal, logRuntimeInternal, whitelistNames);
 
-        AsmGenSupport.emitDefaultCtor(cw, abstractInternal, Opcodes.ACC_PUBLIC);
+        AsmGenSupport.emitDefaultCtor(classWriter, abstractInternal, Opcodes.ACC_PUBLIC);
 
-        MethodVisitor maxLenMethod = cw.visitMethod(Opcodes.ACC_PUBLIC, "getMaxMessageLength", "()I", null, null);
+        MethodVisitor maxLenMethod =
+                classWriter.visitMethod(Opcodes.ACC_PUBLIC, "getMaxMessageLength", "()I", null, null);
         maxLenMethod.visitCode();
         AsmGenSupport.pushInt(maxLenMethod, maxMessageLength);
         maxLenMethod.visitInsn(Opcodes.IRETURN);
         maxLenMethod.visitMaxs(0, 0);
         maxLenMethod.visitEnd();
 
-        MethodVisitor whiteListMethod = cw.visitMethod(
+        MethodVisitor whiteListMethod = classWriter.visitMethod(
                 Opcodes.ACC_PUBLIC, "isWhitelisted", "(Ljava/lang/Class;)Z", "(Ljava/lang/Class<*>;)Z", null);
         whiteListMethod.visitCode();
         whiteListMethod.visitVarInsn(Opcodes.ALOAD, 1);
@@ -94,34 +96,35 @@ public final class BindingClassGenerator {
         whiteListMethod.visitMaxs(0, 0);
         whiteListMethod.visitEnd();
 
-        cw.visitEnd();
-        return cw.toByteArray();
+        classWriter.visitEnd();
+        return classWriter.toByteArray();
     }
 
     private static void emitClinit(
-            ClassWriter cw, String bindingInternal, String logRuntimeInternal, List<String> whitelistNames) {
-        MethodVisitor mv = cw.visitMethod(Opcodes.ACC_STATIC, "<clinit>", "()V", null, null);
-        mv.visitCode();
-        AsmGenSupport.pushInt(mv, whitelistNames.size());
-        mv.visitTypeInsn(Opcodes.ANEWARRAY, "java/lang/String");
+            ClassWriter classWriter, String bindingInternal, String logRuntimeInternal, List<String> whitelistNames) {
+        MethodVisitor methodVisitor = classWriter.visitMethod(Opcodes.ACC_STATIC, "<clinit>", "()V", null, null);
+        methodVisitor.visitCode();
+        AsmGenSupport.pushInt(methodVisitor, whitelistNames.size());
+        methodVisitor.visitTypeInsn(Opcodes.ANEWARRAY, "java/lang/String");
         for (int i = 0; i < whitelistNames.size(); i++) {
-            mv.visitInsn(Opcodes.DUP);
-            AsmGenSupport.pushInt(mv, i);
-            mv.visitLdcInsn(whitelistNames.get(i));
-            mv.visitInsn(Opcodes.AASTORE);
+            methodVisitor.visitInsn(Opcodes.DUP);
+            AsmGenSupport.pushInt(methodVisitor, i);
+            methodVisitor.visitLdcInsn(whitelistNames.get(i));
+            methodVisitor.visitInsn(Opcodes.AASTORE);
         }
-        mv.visitInsn(Opcodes.DUP);
-        mv.visitFieldInsn(Opcodes.PUTSTATIC, bindingInternal, WHITELIST_FIELD_NAME, WHITELIST_FIELD_DESCRIPTOR);
-        mv.visitMethodInsn(
+        methodVisitor.visitInsn(Opcodes.DUP);
+        methodVisitor.visitFieldInsn(
+                Opcodes.PUTSTATIC, bindingInternal, WHITELIST_FIELD_NAME, WHITELIST_FIELD_DESCRIPTOR);
+        methodVisitor.visitMethodInsn(
                 Opcodes.INVOKESTATIC,
                 logRuntimeInternal,
                 RuntimeBindingAbi.RUNTIME_BUILD_WHITELIST_CACHE_METHOD,
                 RuntimeBindingAbi.RUNTIME_BUILD_WHITELIST_CACHE_DESCRIPTOR,
                 false);
-        mv.visitFieldInsn(
+        methodVisitor.visitFieldInsn(
                 Opcodes.PUTSTATIC, bindingInternal, WHITELIST_CACHE_FIELD_NAME, WHITELIST_CACHE_FIELD_DESCRIPTOR);
-        mv.visitInsn(Opcodes.RETURN);
-        mv.visitMaxs(0, 0);
-        mv.visitEnd();
+        methodVisitor.visitInsn(Opcodes.RETURN);
+        methodVisitor.visitMaxs(0, 0);
+        methodVisitor.visitEnd();
     }
 }

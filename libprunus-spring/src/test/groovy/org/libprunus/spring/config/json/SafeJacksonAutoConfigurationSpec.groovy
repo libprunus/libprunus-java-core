@@ -75,7 +75,7 @@ class SafeJacksonAutoConfigurationSpec extends Specification {
     }
 
     private JsonMapper mapperAllowing(List<String> allowedPackages) {
-        def customizer = autoConfiguration.prunusPolymorphicTypeValidatorCustomizer(new SafeJacksonProperties(allowedPackages))
+        def customizer = autoConfiguration.libprunusPolymorphicTypeValidatorCustomizer(new SafeJacksonProperties(allowedPackages))
         def builder = JsonMapper.builder()
         customizer.customize(builder)
         return builder.build()

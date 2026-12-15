@@ -5,7 +5,6 @@ import org.libprunus.core.log.annotation.Sensitive;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-@SuppressWarnings("unused")
 public class AutomatedPrivateMethodIgnoreSubject {
 
     @AutomatedProcessingIgnore

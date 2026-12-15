@@ -5,7 +5,10 @@
     { "moduleLicense": "The 2-Clause BSD License" },
     { "moduleLicense": "The 3-Clause BSD License" },
     { "moduleLicense": "PUBLIC DOMAIN" },
+    { "moduleLicense": "Unicode-3\\.0" },
 
+    { "moduleName": "ch\\.qos\\.logback:logback-(classic|core)", "moduleLicense": "Eclipse Public License - v 2\\.0" },
+    { "moduleName": "jakarta\\.annotation:jakarta\\.annotation-api", "moduleLicense": "Eclipse Public License - v 2\\.0" },
     { "moduleName": "dev\\.equo\\.ide:solstice", "moduleLicense": "Eclipse Public License - v 2\\.0" },
     { "moduleName": "info\\.solidsoft\\.gradle\\.pitest:gradle-pitest-plugin", "moduleVersion": "1\\.19\\.0" }
   ]

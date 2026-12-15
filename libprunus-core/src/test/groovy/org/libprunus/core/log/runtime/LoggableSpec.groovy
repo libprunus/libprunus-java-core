@@ -51,10 +51,10 @@ class LoggableSpec extends Specification {
         def defaultCount = declared.count { it.isDefault() }
         def staticCount = declared.count { Modifier.isStatic(it.modifiers) }
 
-        expect: "no default methods exist — preserves the SAM shape AOT-generated classes implement"
+        expect: "no default methods exist - preserves the SAM shape AOT-generated classes implement"
         defaultCount == 0
 
-        and: "no static methods exist — preserves the SAM shape"
+        and: "no static methods exist - preserves the SAM shape"
         staticCount == 0
     }
 
@@ -69,18 +69,18 @@ class LoggableSpec extends Specification {
     }
 
     def "type stays a public non-sealed interface so user code can implement it"() {
-        expect: "Loggable is an interface — AOT generation implements it from arbitrary user classes"
+        expect: "Loggable is an interface - AOT generation implements it from arbitrary user classes"
         Loggable.isInterface()
 
-        and: "Loggable is public — user POJOs in any package can implement it"
+        and: "Loggable is public - user POJOs in any package can implement it"
         Modifier.isPublic(Loggable.modifiers)
 
-        and: "Loggable is not sealed — AOT plugin must be free to generate implementing subclasses from any user type"
+        and: "Loggable is not sealed - AOT plugin must be free to generate implementing subclasses from any user type"
         !Loggable.isSealed()
     }
 
     def "any concrete subtype of Loggable resolves to LoggableRenderer through StringBuilderWithContext's type dispatch table"() {
-        given: "an anonymous Loggable subtype — the broadest shape of user-side implementations the AOT-rewritten pipeline produces"
+        given: "an anonymous Loggable subtype - the broadest shape of user-side implementations the AOT-rewritten pipeline produces"
         def loggableImpl = new Loggable() {
             @Override
             void _libprunus_render(StringBuilderWithContext ctx) {
@@ -88,13 +88,13 @@ class LoggableSpec extends Specification {
             }
         }
 
-        when: "the (package-private static) resolveRenderer is invoked with the Loggable subtype — Groovy's dynamic dispatch reaches the production routing decision directly"
+        when: "the (package-private static) resolveRenderer is invoked with the Loggable subtype - Groovy's dynamic dispatch reaches the production routing decision directly"
         def renderer = StringBuilderWithContext.resolveRenderer(loggableImpl.class)
 
         then: "the dispatch table routes Loggable subtypes to the LoggableRenderer.INSTANCE singleton"
         renderer.is(LoggableRenderer.INSTANCE)
 
-        and: "the route is not the identity fallback — proving the Loggable predicate fired before the general fallback branch"
+        and: "the route is not the identity fallback - proving the Loggable predicate fired before the general fallback branch"
         !renderer.is(IdentityRenderer.INSTANCE)
     }
 }

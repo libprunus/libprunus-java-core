@@ -4,6 +4,7 @@ import com.diffplug.gradle.spotless.SpotlessExtension
 import com.diffplug.gradle.spotless.SpotlessPlugin
 import com.github.jk1.license.LicenseReportExtension
 import com.github.jk1.license.LicenseReportPlugin
+import com.github.jk1.license.filter.LicenseBundleNormalizer
 import info.solidsoft.gradle.pitest.PitestPlugin
 import info.solidsoft.gradle.pitest.PitestPluginExtension
 import java.nio.file.Files
@@ -580,7 +581,7 @@ class JavaBuildLogicSpec extends Specification {
         javaLibraryTiming << ["none", "before", "after"]
     }
 
-    def "configureErrorProne enables NullAway on all compile tasks and RequireExplicitNullMarking only on the main source set compile"() {
+    def "configureErrorProne rejects nullness errors and incomplete enum switches on all Java compile tasks and requires explicit null marking only on main"() {
         given:
         project = createProject("configure-errorprone-options")
         subject = new JavaBuildLogic(project, project.objects.newInstance(JavaBuildExtension))
@@ -598,11 +599,12 @@ class JavaBuildLogicSpec extends Specification {
         compileTasks.every { task ->
             def errorProne = (task.options as ExtensionAware).extensions.getByType(ErrorProneOptions)
             def expectedChecks = task.name == "compileJava"
-                    ? ["NullAway", "RequireExplicitNullMarking"] as Set
-                    : ["NullAway"] as Set
+                    ? ["NullAway", "ExplicitEnumLabels", "RequireExplicitNullMarking"] as Set
+                    : ["NullAway", "ExplicitEnumLabels"] as Set
+            def checks = errorProne.checks.get()
             errorProne.disableAllChecks.get() &&
-                    errorProne.checks.get().keySet() == expectedChecks &&
-                    errorProne.checks.get()["NullAway"] == CheckSeverity.ERROR &&
+                    checks.keySet() == expectedChecks &&
+                    checks.values().every { it == CheckSeverity.ERROR } &&
                     errorProne.checkOptions.get()["NullAway:OnlyNullMarked"] == "true" &&
                     errorProne.checkOptions.get()["NullAway:JSpecifyMode"] == "true"
         }
@@ -690,6 +692,7 @@ class JavaBuildLogicSpec extends Specification {
         licenseReport.allowedLicensesFile ==
                 project.layout.settingsDirectory.file("config/allowed-licenses.json").asFile
         licenseReport.configurations.toList() == ["runtimeClasspath"]
+        licenseReport.filters*.class == [LicenseBundleNormalizer]
         project.tasks.getByName("check").dependsOn.contains("checkLicense")
     }
 

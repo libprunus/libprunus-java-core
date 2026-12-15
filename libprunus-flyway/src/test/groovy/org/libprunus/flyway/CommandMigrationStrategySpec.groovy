@@ -31,7 +31,7 @@ class CommandMigrationStrategySpec extends Specification {
 
     def "dispatches #command to #operation and invokes no other Flyway operation"() {
         given:
-        def flyway = new RecordingFlyway(Stub(MigrationInfoService) { all() >> new MigrationInfo[0] })
+        def flyway = new RecordingFlyway()
 
         when:
         new CommandMigrationStrategy(command).migrate(flyway)
@@ -48,19 +48,17 @@ class CommandMigrationStrategySpec extends Specification {
 
     def "logs version, state and description at INFO, rendering an absent version as null"() {
         given:
-        def versioned = Stub(MigrationInfo) {
-            getVersion() >> MigrationVersion.fromVersion('1')
-            getState() >> MigrationState.SUCCESS
-            getDescription() >> 'create orders'
-        }
-        def repeatable = Stub(MigrationInfo) {
-            getVersion() >> null
-            getState() >> MigrationState.PENDING
-            getDescription() >> 'refresh views'
-        }
-        def flyway = new RecordingFlyway(Stub(MigrationInfoService) {
-            all() >> ([versioned, repeatable] as MigrationInfo[])
-        })
+        def versioned = [
+            getVersion: { MigrationVersion.fromVersion('1') },
+            getState: { MigrationState.SUCCESS },
+            getDescription: { 'create orders' }
+        ] as MigrationInfo
+        def repeatable = [
+            getVersion: { null },
+            getState: { MigrationState.PENDING },
+            getDescription: { 'refresh views' }
+        ] as MigrationInfo
+        def flyway = new RecordingFlyway(versioned, repeatable)
 
         when:
         new CommandMigrationStrategy(FlywayCommand.INFO).migrate(flyway)
@@ -73,7 +71,7 @@ class CommandMigrationStrategySpec extends Specification {
 
     def "logs nothing when no migration is known"() {
         given:
-        def flyway = new RecordingFlyway(Stub(MigrationInfoService) { all() >> new MigrationInfo[0] })
+        def flyway = new RecordingFlyway()
 
         when:
         new CommandMigrationStrategy(FlywayCommand.INFO).migrate(flyway)
@@ -86,11 +84,11 @@ class CommandMigrationStrategySpec extends Specification {
     private static class RecordingFlyway extends Flyway {
 
         final List<String> calls = []
-        private final MigrationInfoService infoService
+        private final MigrationInfo[] migrations
 
-        RecordingFlyway(MigrationInfoService infoService) {
+        RecordingFlyway(MigrationInfo... migrations) {
             super(Flyway.configure())
-            this.infoService = infoService
+            this.migrations = migrations
         }
 
         @Override
@@ -107,7 +105,7 @@ class CommandMigrationStrategySpec extends Specification {
         @Override
         MigrationInfoService info() {
             calls << 'info'
-            infoService
+            [all: { migrations }] as MigrationInfoService
         }
 
         @Override

@@ -16,7 +16,7 @@ public abstract class JavaBuildExtension {
         getLineCoverageThreshold().convention(DEFAULT_COVERAGE_THRESHOLD);
         getBranchCoverageThreshold().convention(DEFAULT_COVERAGE_THRESHOLD);
         getSpockEnabled().convention(false);
-        getPitestEnabled().convention(true);
+        getPitestCheckEnabled().convention(true);
         getMutationThreshold().convention(DEFAULT_MUTATION_THRESHOLD);
         getLicenseGateEnabled().convention(false);
     }
@@ -31,7 +31,7 @@ public abstract class JavaBuildExtension {
 
     public abstract Property<Boolean> getSpockEnabled();
 
-    public abstract Property<Boolean> getPitestEnabled();
+    public abstract Property<Boolean> getPitestCheckEnabled();
 
     public abstract Property<Integer> getMutationThreshold();
 

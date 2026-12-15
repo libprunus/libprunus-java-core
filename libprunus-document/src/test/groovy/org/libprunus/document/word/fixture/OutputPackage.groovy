@@ -108,6 +108,13 @@ final class OutputPackage {
         (0..<references.length).collect { ((Element) references.item(it)).getAttributeNS(WORD_NAMESPACE, 'id') }
     }
 
+    static List<String> normalFootnoteIds(byte[] docx) {
+        def notes = parse(requiredPart(docx, 'word/footnotes.xml')).getElementsByTagNameNS(WORD_NAMESPACE, 'footnote')
+        (0..<notes.length).collect { (Element) notes.item(it) }
+                .findAll { it.getAttributeNS(WORD_NAMESPACE, 'type') in ['', 'normal'] }
+                .collect { it.getAttributeNS(WORD_NAMESPACE, 'id') }
+    }
+
     static Map<String, String> footnoteTexts(byte[] docx) {
         textsOfFootnotes(requiredPart(docx, 'word/footnotes.xml'))
     }
@@ -164,8 +171,8 @@ final class OutputPackage {
 
     private static String outlineOfParagraph(Element paragraph) {
         String kind = 'P'
-        if (paragraph.getElementsByTagNameNS(WORD_NAMESPACE, 'rFonts').length > 0 &&
-                ((Element) paragraph.getElementsByTagNameNS(WORD_NAMESPACE, 'rFonts').item(0)).getAttributeNS(WORD_NAMESPACE, 'ascii') == 'Consolas') {
+        def bookmarks = paragraph.getElementsByTagNameNS(WORD_NAMESPACE, 'bookmarkStart')
+        if ((0..<bookmarks.length).any { ((Element) bookmarks.item(it)).getAttributeNS(WORD_NAMESPACE, 'name').startsWith('_PrunusCode') }) {
             kind = 'C'
         }
         def indents = paragraph.getElementsByTagNameNS(WORD_NAMESPACE, 'ind')

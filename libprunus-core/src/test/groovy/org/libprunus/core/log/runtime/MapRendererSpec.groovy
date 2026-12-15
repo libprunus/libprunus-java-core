@@ -1,5 +1,7 @@
 package org.libprunus.core.log.runtime
 
+import static org.libprunus.core.log.runtime.fixture.BudgetContextBuilder.contextWithBudget
+
 import java.util.ConcurrentModificationException
 import java.util.NoSuchElementException
 import org.libprunus.core.log.runtime.fixture.ExplodingEntryMap
@@ -11,16 +13,6 @@ class MapRendererSpec extends Specification {
         def builder = new StringBuilder()
         call(builder)
         builder.toString()
-    }
-
-    private static StringBuilderWithContext contextOf(
-            StringBuilder builder,
-            int objectStartLength,
-            int maxObjectLength) {
-        def context = new StringBuilderWithContext(builder)
-        int absLimit = maxObjectLength < 0 ? Integer.MAX_VALUE : objectStartLength + maxObjectLength
-        context.setMaxMessageLength(absLimit)
-        context
     }
 
     private static Map<?, ?> mapEmittingThenThrowing(Object firstKey, Object firstValue, Throwable throwOnSecondNext) {
@@ -92,7 +84,7 @@ class MapRendererSpec extends Specification {
 
     def "render produces correct output for various map sizes with unlimited budget"() {
         expect:
-        render { b -> MapRenderer.INSTANCE.render(contextOf(b, 0, -1), map) } == expected
+        render { b -> MapRenderer.INSTANCE.render(contextWithBudget(b, -1), map) } == expected
 
         where:
         map                                                            || expected
@@ -102,14 +94,14 @@ class MapRendererSpec extends Specification {
         (1..10).collectEntries { ["k$it", it] } as LinkedHashMap       || "{k1=1, k2=2, k3=3, k4=4, k5=5, k6=6, k7=7, k8=8, k9=9, k10=10}"
     }
 
-    def "render stops before separator when absoluteCap - builder.length() < 2"() {
-        given: "budget=6: contentBudget=5, absoluteCap=5; after '{a=1' (length=4), 5-4=1 < 2 → separator blocked; forceAppendAuditMarker rewinds to cutPoint=2, replacing '=1' with '...'"
+    def "render keeps the first key and equals sign before the truncation suffix"() {
+        given: "the complete two-entry map exceeds the rendering budget"
         def map = new LinkedHashMap<String, String>()
         map.put("a", "1")
         map.put("b", "2")
 
         when:
-        def result = render { b -> MapRenderer.INSTANCE.render(contextOf(b, 0, 6), map) }
+        def result = render { b -> MapRenderer.INSTANCE.render(contextWithBudget(b, 6), map) }
 
         then:
         result == "{a=..."
@@ -117,7 +109,7 @@ class MapRendererSpec extends Specification {
 
     def "render respects maxObjectLength on constrained budgets covering all boundary paths for a single-entry map"() {
         when:
-        def result = render { b -> MapRenderer.INSTANCE.render(contextOf(b, 0, budget), ["a": "1"]) }
+        def result = render { b -> MapRenderer.INSTANCE.render(contextWithBudget(b, budget), ["a": "1"]) }
 
         then:
         result == expected
@@ -134,7 +126,7 @@ class MapRendererSpec extends Specification {
 
     def "render returns early when the equals sign cannot fit after the first key"() {
         when:
-        def result = render { b -> MapRenderer.INSTANCE.render(contextOf(b, 0, budget), ["abc": "1"]) }
+        def result = render { b -> MapRenderer.INSTANCE.render(contextWithBudget(b, budget), ["abc": "1"]) }
 
         then: "budget=4 fills '{abc' exactly, then append('=') fails, triggerTruncationBase rewinds to '{' and writes '...'"
         result == expected
@@ -150,17 +142,17 @@ class MapRendererSpec extends Specification {
     def "render respects maxObjectLength on constrained budgets covering separator-committed and second-entry boundary paths for a two-entry map"() {
         when:
         def result = render {
-            b -> MapRenderer.INSTANCE.render(contextOf(b, 0, budget), ["a": "1", "b": "2"])
+            b -> MapRenderer.INSTANCE.render(contextWithBudget(b, budget), ["a": "1", "b": "2"])
         }
 
         then:
         result == expected
 
-        and: "negative: only the full-budget=10 case produces a closing brace — truncated outputs never fabricate '}'"
+        and: "negative: only the full-budget=10 case produces a closing brace - truncated outputs never fabricate '}'"
         budget == 10 || !result.endsWith("}")
 
-        and: "negative: the separator ', ' is never fully committed below budget=9 — the comma+space pair only fits once the prefix is at least 6 chars"
-        budget >= 8  || !result.contains(", ")
+        and: "negative: the separator ', ' is never fully committed below budget=9"
+        budget >= 9  || !result.contains(", ")
 
         where:
         budget || expected
@@ -173,16 +165,16 @@ class MapRendererSpec extends Specification {
     }
 
     def "render returns after committing two entries when the third entry's prependSeparator exhausts the remaining budget"() {
-        given: "a 3-entry LinkedHashMap whose first two entries fit exactly within budget=10, so the third entry's prependSeparator triggers triggerTruncationBase"
+        given: "the first two entries fit but the next separator does not"
         def map = new LinkedHashMap<String, String>()
         map.put("a", "1")
         map.put("b", "2")
         map.put("c", "3")
 
         when:
-        def result = render { b -> MapRenderer.INSTANCE.render(contextOf(b, 0, 10), map) }
+        def result = render { b -> MapRenderer.INSTANCE.render(contextWithBudget(b, 10), map) }
 
-        then: "after '{a=1, b=2' (length 9), separator needs maxMessageLength - 9 >= 2 which fails at budget=10; triggerTruncationBase rewinds to length 7 and appends '...'"
+        then: "the truncation marker replaces the end of the second entry"
         result == "{a=1, b..."
 
         and: "negative: the third entry's key/value never reach the buffer"
@@ -195,7 +187,7 @@ class MapRendererSpec extends Specification {
 
     def "render breaks out of entry loop when the second entry key write hits truncation after separator commits"() {
         when:
-        def result = render { b -> MapRenderer.INSTANCE.render(contextOf(b, 0, budget), ["a": "1", "longKey": "v"] as LinkedHashMap) }
+        def result = render { b -> MapRenderer.INSTANCE.render(contextWithBudget(b, budget), ["a": "1", "longKey": "v"] as LinkedHashMap) }
 
         then: "budget allows '{a=1, ' to commit, but appending the 7-char key 'longKey' overflows and triggerTruncation lands the '...' suffix; the break exits the while loop and the closing brace is suppressed by the latched truncated flag"
         result == expected
@@ -215,7 +207,7 @@ class MapRendererSpec extends Specification {
         def builder = new StringBuilder("prefix")
 
         when: "objectStartLength=6 means budget counts from position 6; 5 chars fit exactly: {k=v}"
-        MapRenderer.INSTANCE.render(contextOf(builder, 6, 5), ["k": "v"])
+        MapRenderer.INSTANCE.render(contextWithBudget(builder, 6 + 5), ["k": "v"])
 
         then:
         builder.toString() == "prefix{k=v}"
@@ -226,7 +218,7 @@ class MapRendererSpec extends Specification {
         def builder = new StringBuilder(prefix)
 
         when:
-        MapRenderer.INSTANCE.render(contextOf(builder, builder.length(), -1), map)
+        MapRenderer.INSTANCE.render(contextWithBudget(builder, -1), map)
 
         then:
         builder.toString() == expected
@@ -244,7 +236,7 @@ class MapRendererSpec extends Specification {
         def nested = ["outerKey": ["innerKey": 1]]
 
         expect:
-        render { b -> MapRenderer.INSTANCE.render(contextOf(b, 0, -1), nested) } ==
+        render { b -> MapRenderer.INSTANCE.render(contextWithBudget(b, -1), nested) } ==
                 "{outerKey={innerKey=1}}"
     }
 
@@ -254,12 +246,12 @@ class MapRendererSpec extends Specification {
         nestedKeyMap.put(["x", "y"], 1)
 
         expect:
-        render { b -> MapRenderer.INSTANCE.render(contextOf(b, 0, -1), nestedKeyMap) } == "{[x, y]=1}"
+        render { b -> MapRenderer.INSTANCE.render(contextWithBudget(b, -1), nestedKeyMap) } == "{[x, y]=1}"
     }
 
     def "render emits NPE fallback marker when the map argument is null"() {
         when:
-        def result = render { b -> MapRenderer.INSTANCE.render(contextOf(b, 0, -1), null) }
+        def result = render { b -> MapRenderer.INSTANCE.render(contextWithBudget(b, -1), null) }
 
         then:
         noExceptionThrown()
@@ -269,13 +261,13 @@ class MapRendererSpec extends Specification {
     def "render absorbs ClassCastException as fallback marker after committing the opening brace when value is not a Map"() {
         given:
         def builder = new StringBuilder()
-        def context = contextOf(builder, 0, 100)
+        def context = contextWithBudget(builder, 100)
         int depthBefore = context.@renderDepth
 
         when:
         MapRenderer.INSTANCE.render(context, new Object())
 
-        then: "the cast moved inside try; CCE is bucketed by catch(Throwable) and recorded as fallback marker"
+        then: "CCE is bucketed by catch(Throwable) and recorded as a fallback marker"
         noExceptionThrown()
         builder.toString().startsWith("{")
         builder.toString().contains("[java.lang.ClassCastException]")
@@ -286,35 +278,35 @@ class MapRendererSpec extends Specification {
 
     def "render degrades to CME marker when map entry iteration throws ConcurrentModificationException"() {
         given:
-        def cmeMap = mapEmittingThenThrowing("first", 1, new ConcurrentModificationException())
+        def concurrentModificationMap = mapEmittingThenThrowing("first", 1, new ConcurrentModificationException())
 
         when:
-        def result = render { b -> MapRenderer.INSTANCE.render(contextOf(b, 0, -1), cmeMap) }
+        def result = render { b -> MapRenderer.INSTANCE.render(contextWithBudget(b, -1), concurrentModificationMap) }
 
         then:
         noExceptionThrown()
         result == "{first=1, ...[CME]"
     }
 
-    def "render CME marker overwrites partial content when remaining budget is less than marker length"() {
-        given: "a map: first entry key=abcde value=fgh fills budget so remaining is 5 < 8 when CME fires on second next()"
-        def cmeMap = mapEmittingThenThrowing("abcde", "fgh", new ConcurrentModificationException())
+    def "render CME marker lands in full when the remaining budget equals the marker length"() {
+        given: "a map whose first entry is committed and whose second next() throws CME"
+        def concurrentModificationMap = mapEmittingThenThrowing("abcde", "fgh", new ConcurrentModificationException())
 
         when:
-        def result = render { b -> MapRenderer.INSTANCE.render(contextOf(b, 0, 18), cmeMap) }
+        def result = render { b -> MapRenderer.INSTANCE.render(contextWithBudget(b, 18), concurrentModificationMap) }
 
-        then: "partial entry content is rolled back to make room; the full CME marker is forced into the output"
+        then: "the full CME marker is appended after the committed first entry"
         result == "{abcde=fgh...[CME]"
     }
 
     def "render CME marker uses marker prefix when object budget is smaller than marker length and lands the full marker once budget reaches its length"() {
         given: "a map whose very first iterator next() call throws CME, with a budget too small for the full marker"
-        def cmeMap = mapThrowingOnFirstNext(new ConcurrentModificationException())
+        def concurrentModificationMap = mapThrowingOnFirstNext(new ConcurrentModificationException())
         def builder = new StringBuilder()
-        def context = contextOf(builder, 0, budget)
+        def context = contextWithBudget(builder, budget)
 
         when:
-        MapRenderer.INSTANCE.render(context, cmeMap)
+        MapRenderer.INSTANCE.render(context, concurrentModificationMap)
 
         then: "the leftmost characters of the marker that fit within the budget are written; once budget == marker length the full marker is emitted with no trailing '}'"
         builder.toString() == expected
@@ -336,10 +328,10 @@ class MapRendererSpec extends Specification {
 
     def "render degrades to CME marker when map entry hasNext throws ConcurrentModificationException before any entry is committed"() {
         given:
-        def cmeMap = mapThrowingOnHasNext(new ConcurrentModificationException("simulated"))
+        def concurrentModificationMap = mapThrowingOnHasNext(new ConcurrentModificationException("simulated"))
 
         when:
-        def result = render { b -> MapRenderer.INSTANCE.render(contextOf(b, 0, -1), cmeMap) }
+        def result = render { b -> MapRenderer.INSTANCE.render(contextWithBudget(b, -1), concurrentModificationMap) }
 
         then:
         noExceptionThrown()
@@ -351,7 +343,7 @@ class MapRendererSpec extends Specification {
         def throwingMap = mapFactory(throwable)
 
         when:
-        def result = render { b -> MapRenderer.INSTANCE.render(contextOf(b, 0, -1), throwingMap) }
+        def result = render { b -> MapRenderer.INSTANCE.render(contextWithBudget(b, -1), throwingMap) }
 
         then:
         noExceptionThrown()
@@ -371,7 +363,7 @@ class MapRendererSpec extends Specification {
         def explodingMap = new ExplodingEntryMap(failOnKey, error)
 
         when:
-        def result = render { b -> MapRenderer.INSTANCE.render(contextOf(b, 0, -1), explodingMap) }
+        def result = render { b -> MapRenderer.INSTANCE.render(contextWithBudget(b, -1), explodingMap) }
 
         then: "CME is bucketed to ...[CME]; non-CME RuntimeExceptions are labelled with their FQCN"
         noExceptionThrown()
@@ -406,7 +398,7 @@ class MapRendererSpec extends Specification {
         }
 
         when:
-        def result = render { b -> MapRenderer.INSTANCE.render(contextOf(b, 0, -1), emptyMap) }
+        def result = render { b -> MapRenderer.INSTANCE.render(contextWithBudget(b, -1), emptyMap) }
 
         then:
         result == "{}"
@@ -434,7 +426,7 @@ class MapRendererSpec extends Specification {
         }
 
         when:
-        def result = render { b -> MapRenderer.INSTANCE.render(contextOf(b, 0, -1), inconsistentMap) }
+        def result = render { b -> MapRenderer.INSTANCE.render(contextWithBudget(b, -1), inconsistentMap) }
 
         then: "the defensive '!it.hasNext()' early-return fires; iterator was allocated (distinguishing this path from the isEmpty short-circuit), and the closing brace is still appended"
         result == "{}"
@@ -500,7 +492,7 @@ class MapRendererSpec extends Specification {
         then: "the opening brace plus the MAX_DEPTH marker is the full output"
         builder.toString() == "{...[MAX_DEPTH]"
 
-        and: "the map's isEmpty() was never invoked — depth-gate fired before any map access"
+        and: "the map's isEmpty() was never invoked - depth-gate fired before any map access"
         !isEmptyCalled
 
         and: "the map's entrySet() was never invoked either"
@@ -535,10 +527,10 @@ class MapRendererSpec extends Specification {
         when:
         MapRenderer.INSTANCE.render(context, probeMap)
 
-        then: "the builder length did not change — append('{') returned false on the truncated short-circuit"
+        then: "the builder length did not change - append('{') returned false on the truncated short-circuit"
         builder.length() == before
 
-        and: "the probe map was never invoked — the renderer returned before any map access"
+        and: "the probe map was never invoked - the renderer returned before any map access"
         !touched
 
         and: "the context remains truncated"
@@ -551,16 +543,16 @@ class MapRendererSpec extends Specification {
         def builder = new StringBuilder()
 
         when:
-        MapRenderer.INSTANCE.render(contextOf(builder, 0, -1), throwingMap)
+        MapRenderer.INSTANCE.render(contextWithBudget(builder, -1), throwingMap)
 
         then: "the exact Error instance propagates unchanged"
         def ex = thrown(Error)
         ex.is(fatalError)
 
-        and: "only the pre-throw opening brace was written — no fallback marker, no closing brace, no entry content"
+        and: "only the pre-throw opening brace was written - no fallback marker, no closing brace, no entry content"
         builder.toString() == "{"
 
-        where: "the Error pool covers OOM, custom VirtualMachineError, and AssertionError — symmetric to CollectionRenderer's coverage"
+        where: "the Error pool covers OOM, custom VirtualMachineError, and AssertionError - symmetric to CollectionRenderer's coverage"
         fatalError << [
             new OutOfMemoryError("Java heap space"),
             new VirtualMachineError("vm error") {},
@@ -570,17 +562,17 @@ class MapRendererSpec extends Specification {
 
     def "render keeps the first CME marker latched even when subsequent forceAppendAuditMarker is invoked on the same context"() {
         given: "a CME-throwing map and a context"
-        def cmeMap = mapThrowingOnHasNext(new ConcurrentModificationException())
+        def concurrentModificationMap = mapThrowingOnHasNext(new ConcurrentModificationException())
         def builder = new StringBuilder()
-        def context = contextOf(builder, 0, -1)
+        def context = contextWithBudget(builder, -1)
 
         when: "render absorbs the CME and writes the CME marker"
-        MapRenderer.INSTANCE.render(context, cmeMap)
+        MapRenderer.INSTANCE.render(context, concurrentModificationMap)
 
         and: "the caller then attempts to append another audit marker"
         context.forceAppendAuditMarker(StringBuilderWithContext.RENDER_TRUNCATION_MARKER)
 
-        then: "the second marker is suppressed by the first-wins latch — the output is still the CME marker"
+        then: "the second marker is suppressed by the first-wins latch - the output is still the CME marker"
         builder.toString() == "{...[CME]"
 
         and: "the truncated state remains set"
@@ -590,7 +582,7 @@ class MapRendererSpec extends Specification {
     def "render on a fresh context after a previous render preserves correctness without depth or truncated-state leakage"() {
         given:
         def builder = new StringBuilder()
-        def context = contextOf(builder, 0, -1)
+        def context = contextWithBudget(builder, -1)
 
         when: "first render produces a clean happy-path output"
         MapRenderer.INSTANCE.render(context, [a: 1])
@@ -599,26 +591,26 @@ class MapRendererSpec extends Specification {
         builder.append("|")
         MapRenderer.INSTANCE.render(context, [b: 2])
 
-        then: "both maps render correctly back-to-back — proving the finally chain reset renderDepth and isTruncated remained false"
+        then: "both maps render correctly back-to-back - proving the finally chain reset renderDepth and isTruncated remained false"
         builder.toString() == "{a=1}|{b=2}"
 
-        and: "the context is not flagged truncated — neither render tripped the truncation latch"
+        and: "the context is not flagged truncated - neither render tripped the truncation latch"
         !context.isTruncated()
     }
 
     def "render leaves renderDepth unchanged across happy path, CME, throwable fallback, ClassCastException, and OOM rethrow exits"() {
-        given: "a fresh context whose private renderDepth counter starts at 0; per Ch1 §3 Groovy direct field access is allowed in lieu of reflection"
+        given: "a fresh context whose private renderDepth counter starts at 0; Groovy field access reads the private counter"
         def builder = new StringBuilder()
-        def context = contextOf(builder, 0, -1)
+        def context = contextWithBudget(builder, -1)
         int before = context.@renderDepth
 
-        when: "the scenario is dispatched against the same context — swallowing the rethrown OOM so the test method itself does not propagate it"
+        when: "the scenario is dispatched against the same context - swallowing the rethrown OOM so the test method itself does not propagate it"
         scenario.call(context)
 
-        then: "renderDepth is exactly back to its pre-call value — proving the finally block called exitRenderDepth exactly once for each successful enterRenderDepth on every exit path covered here"
+        then: "renderDepth is exactly back to its pre-call value - proving the finally block called exitRenderDepth exactly once for each successful enterRenderDepth on every exit path covered here"
         context.@renderDepth == before
 
-        where: "all five MapRenderer exit paths reachable from a happy enterRenderDepth balance enter/exit identically — the ClassCastException path is now bucketed inside the try block and joins the others"
+        where: "all five MapRenderer exit paths reachable from a happy enterRenderDepth balance enter/exit identically"
         scenario << [
                 { StringBuilderWithContext c -> MapRenderer.INSTANCE.render(c, [a: 1, b: 2]) },
                 { StringBuilderWithContext c -> MapRenderer.INSTANCE.render(c, mapEmittingThenThrowing("k", 1, new ConcurrentModificationException())) },
@@ -627,5 +619,4 @@ class MapRendererSpec extends Specification {
                 { StringBuilderWithContext c -> try { MapRenderer.INSTANCE.render(c, mapThrowingOnHasNext(new OutOfMemoryError("x"))) } catch (OutOfMemoryError ignored) { } },
         ]
     }
-
 }

@@ -20,14 +20,7 @@ class ConfigurationRepositorySpec extends Specification {
         new CoreRuntimeConfig(new LogRuntimeConfig(enabled))
     }
 
-    /**
-     * Installs an identifiable non-DEFAULT sentinel into the compile-time binding axis so that the
-     * subsequent "compile-time binding untouched" assertions have a real failure mode. Without
-     * this, the fixture's resetBinding() leaves boundConfig == AbstractLogConfig.DEFAULT and the
-     * captured baseline collapses to "DEFAULT == DEFAULT" — a tautology that would silently pass
-     * even if the production code accidentally reassigned boundConfig to a different DEFAULT-shaped
-     * instance.
-     */
+    /** A non-DEFAULT sentinel keeps the binding-untouched assertions from collapsing into DEFAULT == DEFAULT. */
     private static AbstractLogConfig installNonDefaultBoundConfigSentinel(int maxMessageLength) {
         def sentinel = new AbstractLogConfig() {
             @Override
@@ -45,9 +38,6 @@ class ConfigurationRepositorySpec extends Specification {
         given: "initial config"
         def initialConfig = config(enabled)
         and: "compile-time baseline pinned to an identifiable non-DEFAULT sentinel"
-        // The fixture's resetBinding() leaves the compile-time axis at AbstractLogConfig.DEFAULT;
-        // installing a non-DEFAULT sentinel here gives the post-construction "untouched"
-        // assertions below a real failure mode (otherwise both sides collapse to DEFAULT).
         def sentinelBound = installNonDefaultBoundConfigSentinel(123)
         def boundConfigBefore = LogRuntime.boundConfig
         def boundMaxLenBefore = LogRuntime.getGlobalMaxMessageLength()
@@ -57,11 +47,11 @@ class ConfigurationRepositorySpec extends Specification {
         when:
         def repository = new ConfigurationRepository(initialConfig)
 
-        then: "snapshot is the very instance — no defensive copy"
+        then: "snapshot is the very instance - no defensive copy"
         repository.getGlobalSnapshot().is(initialConfig)
 
         and: "data plane forwards by reference to the same instance"
-        LogRuntime.ACTIVE_CONFIG_REF.get().is(initialConfig)
+        LogRuntime.activeConfigSupplier.get().is(initialConfig.log())
 
         and:
         // Symmetric absence-of-side-effect closure on the unrelated compile-time axis:
@@ -77,10 +67,10 @@ class ConfigurationRepositorySpec extends Specification {
         given: "sentinel installed into data plane"
         // Explicit sentinel installation eliminates the false-positive risk of being silently
         // satisfied by whatever default value resetBinding() happens to leave behind.
-        def sentinelConfig = new CoreRuntimeConfig(new LogRuntimeConfig(false))
-        def linkedRefBefore = LogRuntime.ACTIVE_CONFIG_REF
-        linkedRefBefore.set(sentinelConfig)
-        assert linkedRefBefore.get().is(sentinelConfig)
+        def sentinelLog = new LogRuntimeConfig(false)
+        LogRuntime.linkToDataPlane({ sentinelLog })
+        def linkedSupplierBefore = LogRuntime.activeConfigSupplier
+        assert linkedSupplierBefore.get().is(sentinelLog)
 
         when:
         new ConfigurationRepository(null)
@@ -91,31 +81,28 @@ class ConfigurationRepositorySpec extends Specification {
 
         and:
         // Proves the failed construction did not call linkToDataPlane and therefore did not
-        // publish any partial state — the AtomicReference field instance itself is unchanged.
-        def linkedRefAfter = LogRuntime.ACTIVE_CONFIG_REF
-        linkedRefAfter.is(linkedRefBefore)
+        // publish any partial state - the installed supplier instance itself is unchanged.
+        def linkedSupplierAfter = LogRuntime.activeConfigSupplier
+        linkedSupplierAfter.is(linkedSupplierBefore)
 
         and:
         // No value-level mutation reached the data plane either: still the exact sentinel,
-        // not the resetBinding default, not a half-built CoreRuntimeConfig, not null.
-        linkedRefAfter.get().is(sentinelConfig)
+        // not the resetBinding default, not a half-built LogRuntimeConfig, not null.
+        linkedSupplierAfter.get().is(sentinelLog)
     }
 
-    def "constructor installs a fresh AtomicReference into LogRuntime rather than reusing a pre-existing one"() {
+    def "constructor installs a fresh supplier into LogRuntime rather than reusing a pre-existing one"() {
         given:
-        def preExistingRef = LogRuntime.ACTIVE_CONFIG_REF
+        def preExistingSupplier = LogRuntime.activeConfigSupplier
 
         when:
         def repository = new ConfigurationRepository(config(true))
 
-        then: "the data-plane link has been replaced — construction did not piggyback"
-        !LogRuntime.ACTIVE_CONFIG_REF.is(preExistingRef)
+        then: "the data-plane link has been replaced - construction did not piggyback"
+        !LogRuntime.activeConfigSupplier.is(preExistingSupplier)
 
-        and: "the published link is the repository's own currentSnapshot field instance"
-        LogRuntime.ACTIVE_CONFIG_REF.is(repository.@currentSnapshot)
-
-        and: "the repository's own currentSnapshot field is itself a newly constructed AtomicReference — not the pre-existing global one"
-        !repository.@currentSnapshot.is(preExistingRef)
+        and: "the published link reads the repository's own snapshot"
+        LogRuntime.activeConfigSupplier.get().is(repository.getGlobalSnapshot().log())
     }
 
     def "getGlobalSnapshot returns the currently held snapshot without mutating internal or global state"() {
@@ -129,27 +116,20 @@ class ConfigurationRepositorySpec extends Specification {
         then: "exact instance returned by identity"
         result.is(initial)
 
-        and:
-        // Non-destructive read: a second probe of the internal currentSnapshot AtomicReference
-        // still resolves to the same instance, ruling out a hypothetical getAndSet/getAndUpdate
-        // refactor that would have wiped the holder on read.
-        repository.@currentSnapshot.get().is(initial)
+        and: "the repository still holds the same snapshot after the read"
+        repository.@currentSnapshot.is(initial)
 
         and: "global data-plane link is unaffected by the read"
-        LogRuntime.ACTIVE_CONFIG_REF.get().is(initial)
+        LogRuntime.activeConfigSupplier.get().is(initial.log())
     }
 
     def "refresh propagates the new configuration to both snapshot and runtime data plane regardless of identity overlap with the old config"() {
         given: "repository plus captured link"
         def initialConfig = config(true)
         def repository = new ConfigurationRepository(initialConfig)
-        def linkedRefBefore = LogRuntime.ACTIVE_CONFIG_REF
-        // useSameReference=true probes that refresh accepts the currently-held config instance
-        // without short-circuiting — refresh must still walk the AtomicReference.set() path even
-        // when newConfig is identity-equal to the previously published value. A future
-        // `if (newConfig == current) return;` short-circuit would not change observable .is()
-        // identity but would invalidate the write-through contract — kept here so the
-        // disabled→same-instance-true scenario is co-located with the value-changing scenario.
+        def linkedSupplierBefore = LogRuntime.activeConfigSupplier
+        // useSameReference=true: refresh receives the instance already published; the identity
+        // assertions below cannot detect a short-circuit on equality.
         def newConfig = useSameReference ? initialConfig : config(false)
 
         when:
@@ -158,16 +138,13 @@ class ConfigurationRepositorySpec extends Specification {
         then: "local snapshot resolves to the input by identity"
         repository.getGlobalSnapshot().is(newConfig)
 
-        and: "data plane resolves to the input by identity — refresh writes through the same link"
-        LogRuntime.ACTIVE_CONFIG_REF.get().is(newConfig)
+        and: "data plane resolves to the input by identity - refresh writes through the same link"
+        LogRuntime.activeConfigSupplier.get().is(newConfig.log())
 
         and:
-        // Refresh must update the value inside the existing link rather than call linkToDataPlane
-        // and replace the link — assert the AtomicReference field instance is unchanged, both at
-        // the data plane and on the repository's own currentSnapshot field.
-        def linkedRefAfter = LogRuntime.ACTIVE_CONFIG_REF
-        linkedRefAfter.is(linkedRefBefore)
-        repository.@currentSnapshot.is(linkedRefBefore)
+        // Refresh must update the value inside the existing link, not replace the link.
+        def linkedSupplierAfter = LogRuntime.activeConfigSupplier
+        linkedSupplierAfter.is(linkedSupplierBefore)
 
         where:
         useSameReference << [false, true]
@@ -175,13 +152,13 @@ class ConfigurationRepositorySpec extends Specification {
 
     def "refresh rejects invalid config and leaves both snapshot and runtime data plane unchanged"() {
         given: "repository seeded with identifiable sentinel oldConfig; baseline captured"
-        // Pre-condition assert eliminates any false-positive risk from environmental drift —
+        // Pre-condition assert eliminates any false-positive risk from environmental drift:
         // the sentinel must actually be the published value before we attempt the failing refresh.
         def oldConfig = config(true)
         def repository = new ConfigurationRepository(oldConfig)
-        def linkedRefBefore = LogRuntime.ACTIVE_CONFIG_REF
-        def runtimeSnapshotBefore = linkedRefBefore.get()
-        assert runtimeSnapshotBefore.is(oldConfig)
+        def linkedSupplierBefore = LogRuntime.activeConfigSupplier
+        def runtimeLogBefore = linkedSupplierBefore.get()
+        assert runtimeLogBefore.is(oldConfig.log())
 
         when:
         repository.refresh(null)
@@ -194,16 +171,16 @@ class ConfigurationRepositorySpec extends Specification {
         repository.getGlobalSnapshot().is(oldConfig)
 
         and:
-        // Proves the failed refresh did not detour through linkToDataPlane — the
-        // AtomicReference field instance is unchanged.
-        def linkedRefAfter = LogRuntime.ACTIVE_CONFIG_REF
-        linkedRefAfter.is(linkedRefBefore)
+        // Proves the failed refresh did not detour through linkToDataPlane - the
+        // installed supplier instance is unchanged.
+        def linkedSupplierAfter = LogRuntime.activeConfigSupplier
+        linkedSupplierAfter.is(linkedSupplierBefore)
 
-        and: "value inside the unchanged AtomicReference is still the pre-refresh snapshot — no partial publication"
-        linkedRefAfter.get().is(runtimeSnapshotBefore)
+        and: "the value read through the unchanged supplier is still the pre-refresh log config - no partial publication"
+        linkedSupplierAfter.get().is(runtimeLogBefore)
 
-        and: "repository's own currentSnapshot field reference is itself unchanged — no internal field swap occurred during the failed refresh"
-        repository.@currentSnapshot.is(linkedRefBefore)
+        and: "the repository still holds the original snapshot after the failed refresh"
+        repository.@currentSnapshot.is(oldConfig)
     }
 
     def "refresh applied twice in succession leaves only the latest config reachable by identity from both snapshot and data plane"() {
@@ -218,11 +195,11 @@ class ConfigurationRepositorySpec extends Specification {
 
         then: "latest config wins on both surfaces"
         repository.getGlobalSnapshot().is(second)
-        LogRuntime.ACTIVE_CONFIG_REF.get().is(second)
+        LogRuntime.activeConfigSupplier.get().is(second.log())
 
-        and: "the earlier-refreshed instance has lost identity from both surfaces — no latch, no cache"
+        and: "the earlier-refreshed instance has lost identity from both surfaces - no latch, no cache"
         !repository.getGlobalSnapshot().is(first)
-        !LogRuntime.ACTIVE_CONFIG_REF.get().is(first)
+        !LogRuntime.activeConfigSupplier.get().is(first.log())
     }
 
 }

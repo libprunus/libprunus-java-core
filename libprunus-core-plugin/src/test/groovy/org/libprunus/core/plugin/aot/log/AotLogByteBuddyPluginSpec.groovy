@@ -11,7 +11,7 @@ import net.bytebuddy.pool.TypePool
 import org.libprunus.core.log.annotation.LogRegistry
 import org.libprunus.core.log.annotation.MethodLoggingProfile
 import org.libprunus.core.log.annotation.ToStringProfile
-import org.libprunus.core.plugin.aot.AotCompileContext
+import org.libprunus.core.plugin.aot.classfile.AotCompileContext
 import spock.lang.Specification
 
 class AotLogByteBuddyPluginSpec extends Specification {

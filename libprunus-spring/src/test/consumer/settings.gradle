@@ -1,0 +1,10 @@
+rootProject.name = 'model-consumer'
+dependencyResolutionManagement {
+    repositories {
+        exclusiveContent {
+            forRepository { maven { url = uri(providers.gradleProperty('candidateRepository').get()) } }
+            filter { includeGroup 'org.libprunus' }
+        }
+        mavenCentral()
+    }
+}

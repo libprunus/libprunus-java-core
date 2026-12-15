@@ -4,7 +4,7 @@ import java.util.jar.JarEntry
 import java.util.jar.JarOutputStream
 import org.gradle.api.GradleException
 import org.gradle.testfixtures.ProjectBuilder
-import org.libprunus.core.plugin.aot.PrunusPluginConstants
+import org.libprunus.core.plugin.aot.configuration.PrunusPluginConstants
 import spock.lang.Specification
 import spock.lang.TempDir
 
@@ -19,9 +19,8 @@ class ResolveLogConfigProviderConflictTaskSpec extends Specification {
 
     def "runtimeClasspathCacheInputs returns empty list when runtime classpath is empty and explicit binding is empty"() {
         given:
-        def task = newTask("cache-inputs-empty-classpath")
+        def task = newTask("cache-inputs-empty-classpath", "")
         task.bindingId.set("b123")
-        task.explicitBindingClass.set("")
 
         when:
         def cacheInputs = task.runtimeClasspathCacheInputs
@@ -71,9 +70,8 @@ class ResolveLogConfigProviderConflictTaskSpec extends Specification {
             jarOutput.closeEntry()
         }
 
-        def task = newTask("cache-inputs-binding-relevance")
+        def task = newTask("cache-inputs-binding-relevance", selectedBinding)
         task.bindingId.set("b123")
-        task.explicitBindingClass.set(selectedBinding)
         task.runtimeClasspath.from(bindingDir, irrelevantDir, bindingJar)
 
         when:
@@ -104,9 +102,8 @@ class ResolveLogConfigProviderConflictTaskSpec extends Specification {
             bytes = new byte[0]
         }
 
-        def task = newTask("cache-inputs-all-jars-included")
+        def task = newTask("cache-inputs-all-jars-included", selectedBinding)
         task.bindingId.set("b123")
-        task.explicitBindingClass.set(selectedBinding)
         task.runtimeClasspath.from(emptyJar, irrelevantDir)
 
         when:
@@ -122,27 +119,26 @@ class ResolveLogConfigProviderConflictTaskSpec extends Specification {
     def "runtimeClasspathCacheInputs returns the selector output for both default and explicit binding paths"() {
         given:
         def jarA = new File(tempDir, "sort-a.jar")
-        new JarOutputStream(new FileOutputStream(jarA)).withCloseable { jos ->
-            jos.putNextEntry(new JarEntry("sample/Other.class"))
-            jos.write(new byte[0])
-            jos.closeEntry()
+        new JarOutputStream(new FileOutputStream(jarA)).withCloseable { jarOutputStream ->
+            jarOutputStream.putNextEntry(new JarEntry("sample/Other.class"))
+            jarOutputStream.write(new byte[0])
+            jarOutputStream.closeEntry()
         }
         def jarB = new File(tempDir, "sort-b.jar")
-        new JarOutputStream(new FileOutputStream(jarB)).withCloseable { jos ->
-            jos.putNextEntry(new JarEntry("sample/Other.class"))
-            jos.write(new byte[0])
-            jos.closeEntry()
+        new JarOutputStream(new FileOutputStream(jarB)).withCloseable { jarOutputStream ->
+            jarOutputStream.putNextEntry(new JarEntry("sample/Other.class"))
+            jarOutputStream.write(new byte[0])
+            jarOutputStream.closeEntry()
         }
         def jarC = new File(tempDir, "sort-c.jar")
-        new JarOutputStream(new FileOutputStream(jarC)).withCloseable { jos ->
-            jos.putNextEntry(new JarEntry("sample/Other.class"))
-            jos.write(new byte[0])
-            jos.closeEntry()
+        new JarOutputStream(new FileOutputStream(jarC)).withCloseable { jarOutputStream ->
+            jarOutputStream.putNextEntry(new JarEntry("sample/Other.class"))
+            jarOutputStream.write(new byte[0])
+            jarOutputStream.closeEntry()
         }
 
-        def task = newTask("cache-inputs-sorted-${scenario}")
+        def task = newTask("cache-inputs-sorted-${scenario}", explicitBinding)
         task.bindingId.set("b123")
-        task.explicitBindingClass.set(explicitBinding)
         task.runtimeClasspath.from(jarC, jarA, jarB)
 
         when:
@@ -160,9 +156,8 @@ class ResolveLogConfigProviderConflictTaskSpec extends Specification {
 
     def "should fail fast in cache-input getter when explicit binding class is invalid"() {
         given:
-        def task = newTask("cache-inputs-reserved-namespace")
+        def task = newTask("cache-inputs-reserved-namespace", "java.lang.CustomBinding")
         task.bindingId.set("b123")
-        task.explicitBindingClass.set("java.lang.CustomBinding")
 
         when:
         task.runtimeClasspathCacheInputs
@@ -176,9 +171,8 @@ class ResolveLogConfigProviderConflictTaskSpec extends Specification {
     def "resolve with default binding completes silently when classpath is empty"() {
         given:
         def emptyClasspathDir = new File(tempDir, "cp-empty").tap { mkdirs() }
-        def task = newTask("resolve-default-empty")
+        def task = newTask("resolve-default-empty", "")
         task.bindingId.set("b123")
-        task.explicitBindingClass.set("")
         task.runtimeClasspath.from(emptyClasspathDir)
 
         when:
@@ -187,6 +181,7 @@ class ResolveLogConfigProviderConflictTaskSpec extends Specification {
         then:
         noExceptionThrown()
         LogConfigProviderScanner.scan(
+                task,
                 [emptyClasspathDir] as Set,
                 new LogConfigProviderScanner.ScanRequest(SPI_NAME, DEFAULT_BINDING_NAME))
                 .providerSources()
@@ -196,9 +191,8 @@ class ResolveLogConfigProviderConflictTaskSpec extends Specification {
     def "resolve with default binding does not fail when exactly one jar contributes the SPI descriptor"() {
         given:
         def onlyProvider = createJarWithSpi("only-provider.jar")
-        def task = newTask("resolve-default-single-spi")
+        def task = newTask("resolve-default-single-spi", "")
         task.bindingId.set("b123")
-        task.explicitBindingClass.set("")
         task.runtimeClasspath.from(onlyProvider)
 
         when:
@@ -207,6 +201,7 @@ class ResolveLogConfigProviderConflictTaskSpec extends Specification {
         then:
         noExceptionThrown()
         LogConfigProviderScanner.scan(
+                task,
                 [onlyProvider] as Set,
                 new LogConfigProviderScanner.ScanRequest(SPI_NAME, DEFAULT_BINDING_NAME))
                 .providerSources()
@@ -217,9 +212,8 @@ class ResolveLogConfigProviderConflictTaskSpec extends Specification {
         given:
         def provider1 = createJarWithSpi("provider1.jar")
         def provider2 = createJarWithSpi("provider2.jar")
-        def task = newTask("resolve-default-multi-spi")
+        def task = newTask("resolve-default-multi-spi", "")
         task.bindingId.set("b123")
-        task.explicitBindingClass.set("")
         task.runtimeClasspath.from(provider1, provider2)
 
         when:
@@ -228,6 +222,7 @@ class ResolveLogConfigProviderConflictTaskSpec extends Specification {
         then:
         noExceptionThrown()
         def scanResult = LogConfigProviderScanner.scan(
+                task,
                 [provider1, provider2] as Set,
                 new LogConfigProviderScanner.ScanRequest(SPI_NAME, DEFAULT_BINDING_NAME))
         scanResult.providerSources().size() == 2
@@ -237,9 +232,8 @@ class ResolveLogConfigProviderConflictTaskSpec extends Specification {
     def "resolve with default binding completes when unique binding class jar is present without provider conflict"() {
         given:
         def dirWithDefaultBinding = createDirWithBinding("resolve-default-unique-dir", DEFAULT_BINDING_NAME)
-        def task = newTask("resolve-default-unique")
+        def task = newTask("resolve-default-unique", "")
         task.bindingId.set("b123")
-        task.explicitBindingClass.set("")
         task.runtimeClasspath.from(dirWithDefaultBinding)
 
         when:
@@ -248,6 +242,7 @@ class ResolveLogConfigProviderConflictTaskSpec extends Specification {
         then:
         noExceptionThrown()
         def scanResult = LogConfigProviderScanner.scan(
+                task,
                 [dirWithDefaultBinding] as Set,
                 new LogConfigProviderScanner.ScanRequest(SPI_NAME, DEFAULT_BINDING_NAME))
         scanResult.classSources().size() == 1
@@ -261,9 +256,8 @@ class ResolveLogConfigProviderConflictTaskSpec extends Specification {
             parentFile.mkdirs()
             bytes = new byte[0]
         }
-        def task = newTask("resolve-default-missing-binding")
+        def task = newTask("resolve-default-missing-binding", "")
         task.bindingId.set("b123")
-        task.explicitBindingClass.set("")
         task.runtimeClasspath.from(dirWithoutBinding)
 
         when:
@@ -272,6 +266,7 @@ class ResolveLogConfigProviderConflictTaskSpec extends Specification {
         then:
         noExceptionThrown()
         def scanResult = LogConfigProviderScanner.scan(
+                task,
                 [dirWithoutBinding] as Set,
                 new LogConfigProviderScanner.ScanRequest(SPI_NAME, DEFAULT_BINDING_NAME))
         scanResult.classSources().isEmpty()
@@ -279,9 +274,8 @@ class ResolveLogConfigProviderConflictTaskSpec extends Specification {
 
     def "resolve fails when explicit binding class is not on classpath"() {
         given:
-        def task = newTask("resolve-explicit-missing")
+        def task = newTask("resolve-explicit-missing", "org.example.CustomBinding")
         task.bindingId.set("b123")
-        task.explicitBindingClass.set("org.example.CustomBinding")
         task.runtimeClasspath.from([])
 
         when:
@@ -300,9 +294,8 @@ class ResolveLogConfigProviderConflictTaskSpec extends Specification {
         def classFile = new File(dir, "org/example/CustomBinding.class")
         classFile.parentFile.mkdirs()
         classFile.bytes = new byte[0]
-        def task = newTask("resolve-explicit-unique-${scenario}")
+        def task = newTask("resolve-explicit-unique-${scenario}", explicitBinding)
         task.bindingId.set("b123")
-        task.explicitBindingClass.set(explicitBinding)
         task.runtimeClasspath.from(dir)
 
         when:
@@ -319,13 +312,12 @@ class ResolveLogConfigProviderConflictTaskSpec extends Specification {
 
     def "resolve fails when binding class appears in multiple classpath entries"() {
         given:
-        def bindingFqcn = explicitBinding.isEmpty() ? DEFAULT_BINDING_NAME : explicitBinding
-        def dir1 = createDirWithBinding("duplicate-cp-1-${scenario}", bindingFqcn)
-        def dir2 = createDirWithBinding("duplicate-cp-2-${scenario}", bindingFqcn)
+        def bindingClassName = explicitBinding.isEmpty() ? DEFAULT_BINDING_NAME : explicitBinding
+        def dir1 = createDirWithBinding("duplicate-cp-1-${scenario}", bindingClassName)
+        def dir2 = createDirWithBinding("duplicate-cp-2-${scenario}", bindingClassName)
 
-        def task = newTask("resolve-duplicate-${scenario}")
+        def task = newTask("resolve-duplicate-${scenario}", explicitBinding)
         task.bindingId.set("b123")
-        task.explicitBindingClass.set(explicitBinding)
         task.runtimeClasspath.from(dir1, dir2)
 
         when:
@@ -334,7 +326,7 @@ class ResolveLogConfigProviderConflictTaskSpec extends Specification {
         then:
         def ex = thrown(GradleException)
         ex.message.contains("found in multiple jars")
-        ex.message.contains(bindingFqcn)
+        ex.message.contains(bindingClassName)
         ex.message.contains(dir1.absolutePath)
         ex.message.contains(dir2.absolutePath)
 
@@ -344,13 +336,12 @@ class ResolveLogConfigProviderConflictTaskSpec extends Specification {
         "explicit" | "org.example.CustomBinding"
     }
 
-    def "resolve propagates UncheckedIOException from selectResolveScanEntries when classpath contains a corrupted jar"() {
+    def "resolve propagates UncheckedIOException when classpath contains a corrupted jar"() {
         given:
         def brokenJar = new File(tempDir, "broken.jar")
         brokenJar.bytes = [] as byte[]
-        def task = newTask("resolve-broken-jar")
+        def task = newTask("resolve-broken-jar", "")
         task.bindingId.set("b123")
-        task.explicitBindingClass.set("")
         task.runtimeClasspath.from(brokenJar)
 
         when:
@@ -358,20 +349,20 @@ class ResolveLogConfigProviderConflictTaskSpec extends Specification {
 
         then:
         def ex = thrown(UncheckedIOException)
-        ex.message.contains("Failed to inspect JAR entry")
+        ex.message.contains("Failed to scan JAR file for SPI/metadata")
         ex.message.contains(brokenJar.absolutePath)
         ex.cause instanceof IOException
     }
 
 
-    private ResolveLogConfigProviderConflictTask newTask(String projectName) {
+    private ResolveLogConfigProviderConflictTask newTask(String projectName, String binding = null) {
         def project = ProjectBuilder.builder().withName(projectName).build()
-        project.tasks.register(projectName, ResolveLogConfigProviderConflictTask).get()
+        project.tasks.register(projectName, ResolveLogConfigProviderConflictTask, project.providers.provider { binding }).get()
     }
 
-    private File createDirWithBinding(String dirName, String fqcn) {
+    private File createDirWithBinding(String dirName, String fullyQualifiedClassName) {
         def dir = new File(tempDir, dirName)
-        def classFile = new File(dir, fqcn.replace('.', '/') + ".class")
+        def classFile = new File(dir, fullyQualifiedClassName.replace('.', '/') + ".class")
         classFile.parentFile.mkdirs()
         classFile.bytes = new byte[0]
         dir
@@ -379,10 +370,10 @@ class ResolveLogConfigProviderConflictTaskSpec extends Specification {
 
     private File createJarWithSpi(String name) {
         def jar = new File(tempDir, name)
-        new JarOutputStream(new FileOutputStream(jar)).withCloseable { jos ->
-            jos.putNextEntry(new JarEntry(SPI_PATH))
-            jos.write("com.example.Provider".bytes)
-            jos.closeEntry()
+        new JarOutputStream(new FileOutputStream(jar)).withCloseable { jarOutputStream ->
+            jarOutputStream.putNextEntry(new JarEntry(SPI_PATH))
+            jarOutputStream.write("com.example.Provider".bytes)
+            jarOutputStream.closeEntry()
         }
         jar
     }

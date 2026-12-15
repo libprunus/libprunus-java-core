@@ -15,16 +15,10 @@ class IdentityRendererAlgorithmSpec extends Specification {
         def className = targetValue.getClass().getName()
         def hex = Integer.toHexString(System.identityHashCode(targetValue))
 
-        // Budget mapping: reject at call #failOnAppendIndex
-        //   failAt=1 → maxLen=0      (className append fails immediately)
-        //   failAt=k (k≥2) → maxLen=className.length()+(k-2)
-        //     After (k-1) successful appends, builder = className + '@' + first(k-3) hex digits,
-        //     and its length equals maxLen exactly, so the next append triggers truncation.
+        // Exhaust the budget just before the append selected by failOnAppendIndex.
         def maxLen = failOnAppendIndex == 1 ? 0 : (className.length() + failOnAppendIndex - 2)
 
-        // Exact expected output derived from triggerTruncationBase() arithmetic:
-        //   triggerTruncationBase cuts to (maxLen-3) chars of the pre-cut buffer and appends "...".
-        //   pre-cut buffer for failAt=k (k≥2) = className + '@' + first(k-3) hex digits
+        // triggerTruncationBase cuts the pre-cut buffer to (maxLen-3) chars and appends "...".
         def preCutBuffer = failOnAppendIndex == 1
             ? ""
             : className + (failOnAppendIndex >= 3 ? '@' : '') +
@@ -44,7 +38,7 @@ class IdentityRendererAlgorithmSpec extends Specification {
         ctx.isTruncated()
         builder.toString() == expectedOutput
 
-        and: "the strict budget upper bound was never breached — output length never exceeds maxLen"
+        and: "the strict budget upper bound was never breached - output length never exceeds maxLen"
         builder.length() <= Math.max(maxLen, 0)
 
         where:
@@ -53,12 +47,9 @@ class IdentityRendererAlgorithmSpec extends Specification {
                 [new Object(), "TestString", 0, Long.MAX_VALUE, Collections.emptyList()],
                 [1, 2, 3, 4, 5, 6, 7, 8]
             ].combinations()
-        ).findAll { tv, fi ->
-            // The fail-index is reachable only when the hex tail produces enough digits before
-            // the failing append. For fi ≤ 2 the rejection lives in the className/'@' phase and is
-            // independent of hex length; for fi ≥ 3 the renderer must attempt the (fi-2)th hex
-            // digit, so the hex must hold at least (fi-2) characters.
-            fi <= 2 || Integer.toHexString(System.identityHashCode(tv)).length() >= (fi - 2)
+        ).findAll { target, appendIndex ->
+            // The hash must contain the digit at the selected append boundary.
+            appendIndex <= 2 || Integer.toHexString(System.identityHashCode(target)).length() >= (appendIndex - 2)
         }
     }
 
@@ -76,16 +67,16 @@ class IdentityRendererAlgorithmSpec extends Specification {
         then: "the context is flagged truncated"
         ctx.isTruncated()
 
-        and: "the output is exactly className.substring(0, className.length()-3) + '...' — derived from triggerTruncationBase rewind arithmetic"
+        and: "the output is exactly className.substring(0, className.length()-3) + '...' - derived from triggerTruncationBase rewind arithmetic"
         builder.toString() == className.substring(0, className.length() - 3) + "..."
 
-        and: "the output is exactly className.length() characters long — strict budget honored"
+        and: "the output is exactly className.length() characters long - strict budget honored"
         builder.length() == className.length()
 
-        and: "no '@' leaked into the output — the second append was rejected before character emission"
+        and: "no '@' leaked into the output - the second append was rejected before character emission"
         !builder.toString().contains("@")
 
-        and: "no hex digit leaked into the output — the hex loop was never entered"
+        and: "no hex digit leaked into the output - the hex loop was never entered"
         !(builder.toString() ==~ /.*@[0-9a-f]+.*/)
     }
 
@@ -120,7 +111,6 @@ class IdentityRendererAlgorithmSpec extends Specification {
     }
 
     static class NestedStaticTarget {
-        // Empty marker — its very className contains '$' because it is a nested static class.
     }
 
     def "appendHashCodeHex emits exact boundary-driven digit sequence for hashCodes across the full leading-zero spectrum without leaving the context truncated under ample budget"() {
@@ -133,13 +123,13 @@ class IdentityRendererAlgorithmSpec extends Specification {
         then: "the emitted digit sequence matches the firstShift-driven expectation exactly"
         ctx.builder.toString() == expectedOutput
 
-        and: "the emission is identical to Integer.toHexString — locking the project-layer contract IdentityRenderer extends to LogRuntime callers"
+        and: "the emission is identical to Integer.toHexString - locking the project-layer contract IdentityRenderer extends to LogRuntime callers"
         ctx.builder.toString() == Integer.toHexString(hashCode as int)
 
-        and: "no truncation latch was tripped — emission stayed inside budget"
+        and: "no truncation latch was tripped - emission stayed inside budget"
         !ctx.isTruncated()
 
-        where: "covers leadingZeros=32/28/27/0/3 — the four firstShift regions plus a typical mid-range hash, plus high-bit-1/middle-zero combinations for nibble decode correctness"
+        where: "covers leadingZeros=32/28/27/0/3 - the four firstShift regions plus a typical mid-range hash, plus high-bit-1/middle-zero combinations for nibble decode correctness"
         hashCode             | expectedOutput || _
         0x00000000 as int    | "0"            || _
         0x0000000F as int    | "f"            || _
@@ -154,13 +144,13 @@ class IdentityRendererAlgorithmSpec extends Specification {
         given: "a context whose budget admits at most three raw hex chars before the truncation suffix kicks in"
         def ctx = freshContext(4)
 
-        when: "emitting the eight-digit hash 0x12345678 — the fifth digit overflows and triggers truncation"
+        when: "emitting the eight-digit hash 0x12345678 - the fifth digit overflows and triggers truncation"
         IdentityRenderer.appendHashCodeHex(ctx, 0x12345678)
 
-        then: "the output is rewound to one leading hex digit plus the truncation suffix — the strict budget is honored"
+        then: "the output is rewound to one leading hex digit plus the truncation suffix - the strict budget is honored"
         ctx.builder.toString() == "1..."
 
-        and: "the truncation latch is set — confirming the short-circuit in appendHashCodeHex's loop fired"
+        and: "the truncation latch is set - confirming the short-circuit in appendHashCodeHex's loop fired"
         ctx.isTruncated()
 
         and: "the builder length never exceeds the configured budget"

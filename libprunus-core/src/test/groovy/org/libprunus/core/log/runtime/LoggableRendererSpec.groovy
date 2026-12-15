@@ -1,17 +1,22 @@
 package org.libprunus.core.log.runtime
 
+import static org.libprunus.core.log.runtime.fixture.BudgetContextBuilder.contextWithBudget
+
 import spock.lang.Specification
 
 class LoggableRendererSpec extends Specification {
 
-    private static StringBuilderWithContext contextOf(
-            StringBuilder builder,
-            int objectStartLength,
-            int maxObjectLength) {
-        def context = new StringBuilderWithContext(builder)
-        int budget = maxObjectLength < 0 ? Integer.MAX_VALUE : objectStartLength + maxObjectLength
-        context.setMaxMessageLength(budget)
-        context
+    private enum Invocation { WRONG_TYPE, WRITE_THEN_FAIL, FAIL }
+
+    private enum RenderFailure {
+        EXCEPTION, STACK_OVERFLOW
+
+        Throwable create() {
+            return switch (this) {
+                case EXCEPTION -> new RuntimeException("boom")
+                case STACK_OVERFLOW -> new StackOverflowError()
+            }
+        }
     }
 
     def setup() {
@@ -31,10 +36,10 @@ class LoggableRendererSpec extends Specification {
         then: "the loggable content was appended"
         builder.toString() == "ok"
 
-        and: "the context is not flagged truncated — the happy path did not trip the truncation latch"
+        and: "the context is not flagged truncated - the happy path did not trip the truncation latch"
         !context.isTruncated()
 
-        and: "renderDepth has been restored to zero — direct field read confirms the finally block ran exitRenderDepth"
+        and: "renderDepth has been restored to zero - direct field read confirms the finally block ran exitRenderDepth"
         context.@renderDepth == 0
     }
 
@@ -47,7 +52,7 @@ class LoggableRendererSpec extends Specification {
             ctx.append(")")
         } as Loggable
         def builder = new StringBuilder("prefix-")
-        def context = contextOf(builder, builder.length(), 96)
+        def context = contextWithBudget(builder, builder.length() + 96)
 
         when:
         LoggableRenderer.INSTANCE.render(context, loggable)
@@ -58,7 +63,7 @@ class LoggableRendererSpec extends Specification {
         result.endsWith(")")
         !context.isTruncated()
 
-        and: "renderDepth has been restored to zero — direct field read confirms the finally block ran exitRenderDepth on the outer nested-render path"
+        and: "renderDepth has been restored to zero - direct field read confirms the finally block ran exitRenderDepth on the outer nested-render path"
         context.@renderDepth == 0
     }
 
@@ -84,14 +89,22 @@ class LoggableRendererSpec extends Specification {
         nestedTruncated
         builder.toString() == "pref-12345..."
 
-        and: "renderDepth has been restored to zero — direct field read confirms the finally block ran exitRenderDepth even after the nested-budget truncation latched"
+        and: "renderDepth has been restored to zero - direct field read confirms the finally block ran exitRenderDepth even after the nested-budget truncation latched"
         context.@renderDepth == 0
     }
 
     def "render emits FQ-class throwable fallback marker appended to any prior writes, leaving truncated false and renderDepth balanced for every non-Error failed invocation path"() {
         given:
         def builder = new StringBuilder(prefix)
-        def context = contextOf(builder, 0, 100)
+        def context = contextWithBudget(builder, 100)
+        def value = switch (invocation) {
+            case Invocation.WRONG_TYPE -> new Object()
+            case Invocation.WRITE_THEN_FAIL -> ({ ctx ->
+                ctx.builder.append("Trash")
+                throw new RuntimeException("boom")
+            } as Loggable)
+            case Invocation.FAIL -> ({ ctx -> throw new RuntimeException("boom") } as Loggable)
+        }
 
         when:
         LoggableRenderer.INSTANCE.render(context, value)
@@ -102,20 +115,20 @@ class LoggableRendererSpec extends Specification {
         and: "comfortable budget keeps the truncation latch unset after the marker emission"
         !context.isTruncated()
 
-        and: "renderDepth has been restored to zero — direct field read confirms the finally block ran exitRenderDepth"
+        and: "renderDepth has been restored to zero - direct field read confirms the finally block ran exitRenderDepth"
         context.@renderDepth == 0
 
         where:
-        prefix   | value                                                                                    || expectedOutput
-        "prefix" | new Object()                                                                             || "prefix...[java.lang.ClassCastException]"
-        "prefix" | ({ ctx -> ctx.builder.append("Trash"); throw new RuntimeException("boom") } as Loggable) || "prefixTrash...[java.lang.RuntimeException]"
-        ""       | ({ ctx -> throw new RuntimeException("boom") } as Loggable)                              || "...[java.lang.RuntimeException]"
+        prefix   | invocation                 || expectedOutput
+        "prefix" | Invocation.WRONG_TYPE      || "prefix...[java.lang.ClassCastException]"
+        "prefix" | Invocation.WRITE_THEN_FAIL || "prefixTrash...[java.lang.RuntimeException]"
+        ""       | Invocation.FAIL            || "...[java.lang.RuntimeException]"
     }
 
     def "render rethrows non-StackOverflowError Error subtypes preserving prior writes, leaving truncated false and renderDepth balanced"() {
         given:
         def builder = new StringBuilder(prefix)
-        def context = contextOf(builder, 0, 100)
+        def context = contextWithBudget(builder, 100)
         Loggable loggable = { StringBuilderWithContext ctx ->
             ctx.builder.append(priorWrite)
             throw error
@@ -128,13 +141,13 @@ class LoggableRendererSpec extends Specification {
         def ex = thrown(exceptionType)
         ex.message == expectedMessage
 
-        and: "the pre-throw write is preserved — Error rethrow does not roll back the builder"
+        and: "the pre-throw write is preserved - Error rethrow does not roll back the builder"
         builder.toString() == expectedBuilderAfter
 
-        and: "the truncated flag is not flipped — the Error rethrow path does not consume the truncation latch"
+        and: "the truncated flag is not flipped - the Error rethrow path does not consume the truncation latch"
         !context.isTruncated()
 
-        and: "renderDepth has been restored to zero — direct field read confirms the finally block ran exitRenderDepth"
+        and: "renderDepth has been restored to zero - direct field read confirms the finally block ran exitRenderDepth"
         context.@renderDepth == 0
 
         where:
@@ -158,16 +171,16 @@ class LoggableRendererSpec extends Specification {
         when:
         LoggableRenderer.INSTANCE.render(context, loggable)
 
-        then: "the loggable was not invoked — the truncated short-circuit fires before delegation"
+        then: "the loggable was not invoked - the truncated short-circuit fires before delegation"
         !loggableCalled
 
-        and: "the builder content is unchanged — no append leaked through the short-circuit path"
+        and: "the builder content is unchanged - no append leaked through the short-circuit path"
         builder.toString() == builderSnapshot
 
-        and: "the truncated flag remains set — the short-circuit did not clear state"
+        and: "the truncated flag remains set - the short-circuit did not clear state"
         context.isTruncated()
 
-        and: "renderDepth was never incremented for this call — filling MAX_RENDER_DEPTH slots from this baseline still hits the limit exactly once"
+        and: "renderDepth was never incremented for this call - filling MAX_RENDER_DEPTH slots from this baseline still hits the limit exactly once"
         (StringBuilderWithContext.MAX_RENDER_DEPTH).times { context.enterRenderDepth() }
         !context.enterRenderDepth()
     }
@@ -181,16 +194,16 @@ class LoggableRendererSpec extends Specification {
         assert context.isTruncated()
         def builderSnapshot = builder.toString()
 
-        when: "render is invoked with a null value — would CCE/NPE if the cast occurred before the truncated short-circuit"
+        when: "render is invoked with a null value - would CCE/NPE if the cast occurred before the truncated short-circuit"
         LoggableRenderer.INSTANCE.render(context, null)
 
-        then: "no exception propagated — proving the truncated gate is checked before the (Loggable) cast"
+        then: "no exception propagated - proving the truncated gate is checked before the (Loggable) cast"
         noExceptionThrown()
 
         and: "the context remains truncated and unchanged"
         context.isTruncated()
 
-        and: "the builder content is byte-identical to the pre-call snapshot — proving the short-circuit returned before the (Loggable) cast on null and before any write"
+        and: "the builder content is byte-identical to the pre-call snapshot - proving the short-circuit returned before the (Loggable) cast on null and before any write"
         builder.toString() == builderSnapshot
     }
 
@@ -208,7 +221,7 @@ class LoggableRendererSpec extends Specification {
         LoggableRenderer.INSTANCE.render(context, loggable)
         LoggableRenderer.INSTANCE.render(context, loggable)
 
-        then: "the loggable was never invoked — depth-gate blocks delegation"
+        then: "the loggable was never invoked - depth-gate blocks delegation"
         !loggableCalled
 
         and: "the context is truncated by forceAppendAuditMarker via the MAX_DEPTH path"
@@ -217,45 +230,45 @@ class LoggableRendererSpec extends Specification {
         and: "the MAX_DEPTH marker text is present in the builder"
         builder.toString().contains(StringBuilderWithContext.MAX_DEPTH_MARKER)
 
-        and: "renderDepth was never decremented by an unbalanced finally — a fresh enterRenderDepth still fails (the post-MAX_DEPTH truncated latch short-circuits the call, but the depth counter underneath is also still at MAX)"
+        and: "renderDepth was never decremented by an unbalanced finally - a fresh enterRenderDepth still fails (the post-MAX_DEPTH truncated latch short-circuits the call, but the depth counter underneath is also still at MAX)"
         !context.enterRenderDepth()
 
-        and: "depth count equals MAX_RENDER_DEPTH exactly: read the counter directly to decouple from the Q10 truncated short-circuit"
+        and: "depth count equals MAX_RENDER_DEPTH exactly: read the counter directly to decouple from the truncated short-circuit"
         context.@renderDepth == StringBuilderWithContext.MAX_RENDER_DEPTH
     }
 
-    def "render emits the budget-correct fallback marker and flips truncated only when the marker exhausts budget across non-Error and SOE failures"() {
+    def "render marks stack overflow as truncated even when the full marker fits"() {
         given:
         def builder = new StringBuilder()
         def context = new StringBuilderWithContext(builder)
         context.setMaxMessageLength(budget)
-        Loggable loggable = { ctx -> throw throwableFactory() } as Loggable
+        Loggable loggable = { ctx -> throw failureKind.create() } as Loggable
 
         when:
         LoggableRenderer.INSTANCE.render(context, loggable)
 
-        then: "no exception propagates — both the non-Error catch branch and the SOE branch absorb the throwable through handleRenderError"
+        then: "no exception propagates - both the non-Error catch branch and the SOE branch absorb the throwable through handleRenderError"
         noExceptionThrown()
 
         and: "the rendered output matches the expected marker form for the given (throwable, budget) cell"
         builder.toString() == expectedOutput
 
-        and: "the truncated flag matches the budget-driven expectation — tight budgets latch the marker, comfortable budgets emit the full FQ-class marker without latching"
+        and: "stack overflow always marks the context as truncated, even when the marker fits"
         context.isTruncated() == expectedTruncated
 
-        and: "renderDepth has been restored to zero — direct field read confirms the finally block ran exitRenderDepth on every (throwable, budget) cell"
+        and: "renderDepth has been restored to zero - direct field read confirms the finally block ran exitRenderDepth on every (throwable, budget) cell"
         context.@renderDepth == 0
 
-        where: "non-Error (RuntimeException) vs SOE crossed with tight vs comfortable budget exercises both marker code paths and both directions of the truncation latch; note that the SOE path goes through forceAppendAuditMarker which prefix-truncates the marker text, while the non-Error path overflows through triggerTruncationBase which writes the ellipsis suffix instead"
-        throwableFactory                 | budget || expectedOutput                       | expectedTruncated
-        ({ -> new RuntimeException("boom") } as Closure) | 4  || "...."                            | true
-        ({ -> new RuntimeException("boom") } as Closure) | 32 || "...[java.lang.RuntimeException]" | false
-        ({ -> new StackOverflowError() } as Closure)     | 64 || "...[SOE]"                        | true
-        ({ -> new StackOverflowError() } as Closure)     | 4  || "...["                            | true
+        where: "non-Error vs StackOverflowError crossed with tight vs comfortable budget"
+        failureKind                  | budget || expectedOutput                     | expectedTruncated
+        RenderFailure.EXCEPTION      | 4      || "...."                             | true
+        RenderFailure.EXCEPTION      | 32     || "...[java.lang.RuntimeException]"  | false
+        RenderFailure.STACK_OVERFLOW | 64     || "...[SOE]"                         | true
+        RenderFailure.STACK_OVERFLOW | 4      || "...["                             | true
     }
 
     def "render translates a null value on a fresh context into the NPE fallback marker via handleRenderError"() {
-        given: "a fresh, non-truncated context with a comfortable budget — the (Loggable) cast will succeed on null and the dispatch will trip an NPE that is caught by the renderer's catch(Throwable)"
+        given: "a fresh, non-truncated context with a comfortable budget - the (Loggable) cast will succeed on null and the dispatch will trip an NPE that is caught by the renderer's catch(Throwable)"
         def builder = new StringBuilder()
         def context = new StringBuilderWithContext(builder)
         context.setMaxMessageLength(64)
@@ -263,16 +276,16 @@ class LoggableRendererSpec extends Specification {
         when:
         LoggableRenderer.INSTANCE.render(context, null)
 
-        then: "no exception propagates — the project-layered catch(Throwable) translates the JDK NPE into a fallback marker"
+        then: "no exception propagates - the project-layered catch(Throwable) translates the JDK NPE into a fallback marker"
         noExceptionThrown()
 
-        and: "the marker reflects the FQ class name of the captured NPE — this is project-layered fallback, not a JDK-emitted message"
+        and: "the marker reflects the FQ class name of the captured NPE - this is project-layered fallback, not a JDK-emitted message"
         builder.toString() == "...[java.lang.NullPointerException]"
 
         and: "the comfortable budget keeps the truncation latch unset after the marker emission"
         !context.isTruncated()
 
-        and: "renderDepth has been restored to zero — direct field read confirms the finally block ran exitRenderDepth on the catch path"
+        and: "renderDepth has been restored to zero - direct field read confirms the finally block ran exitRenderDepth on the catch path"
         context.@renderDepth == 0
     }
 }

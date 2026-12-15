@@ -56,7 +56,7 @@ class SafeJacksonAutoConfigurationIntegrationSpec extends Specification {
 
         when:
         contextRunner
-                .withPropertyValues("prunus.json.allowed-packages=" + PolymorphicFixtures.FIXTURE_PACKAGE)
+                .withPropertyValues("libprunus.json.allowed-packages=" + PolymorphicFixtures.FIXTURE_PACKAGE)
                 .run { context ->
                     result = context.getBean(JsonMapper).readValue(PolymorphicFixtures.safeBaseJson("Rex"), SafeBaseHolder)
                 }
@@ -66,7 +66,7 @@ class SafeJacksonAutoConfigurationIntegrationSpec extends Specification {
         ((Dog) result.payload).name == "Rex"
     }
 
-    def "a user customizer under the prunus bean name replaces and disables the default gate"() {
+    def "a user customizer under the libprunus bean name replaces and disables the default gate"() {
         given:
         def userCustomizer = { JsonMapper.Builder builder -> } as JsonMapperBuilderCustomizer
         JsonMapperBuilderCustomizer named = null
@@ -74,9 +74,9 @@ class SafeJacksonAutoConfigurationIntegrationSpec extends Specification {
 
         when:
         contextRunner
-                .withBean("prunusPolymorphicTypeValidatorCustomizer", JsonMapperBuilderCustomizer, { userCustomizer })
+                .withBean("libprunusPolymorphicTypeValidatorCustomizer", JsonMapperBuilderCustomizer, { userCustomizer })
                 .run { context ->
-                    named = context.getBean("prunusPolymorphicTypeValidatorCustomizer", JsonMapperBuilderCustomizer)
+                    named = context.getBean("libprunusPolymorphicTypeValidatorCustomizer", JsonMapperBuilderCustomizer)
                     result = context.getBean(JsonMapper).readValue(PolymorphicFixtures.safeBaseJson("Rex"), SafeBaseHolder)
                 }
 

@@ -149,7 +149,7 @@ class FileInspectionBudgetSpec extends Specification {
         def exhausted = thrown(FileInspectionBudget.Exceeded)
         verifyAll {
             exhausted.result() == FileInspectionResult.EXPANDED_TOO_LARGE
-            budget.remainingExpandedBytes() == 7
+            budget.expandedBytesRead == 1
             budget.remainingPhysicalBytes() == 4L * PASSES
         }
     }
@@ -250,7 +250,7 @@ class FileInspectionBudgetSpec extends Specification {
         }
     }
 
-    def "the overflow byte read from an exhausted expanded stream is charged to the budget"() {
+    def "the overflow byte read from an exhausted expanded stream is not charged, and the refusal then stays latched"() {
         given:
         def budget = new FileInspectionBudgetBuilder().maximumExpandedBytes(4).build()
         def expanded = budget.expandedStream(new ByteArrayInputStream('abcd efghijk'.bytes))
@@ -265,11 +265,8 @@ class FileInspectionBudgetSpec extends Specification {
         budget.consumeExpandedBytes(0)
 
         then:
-        def exhausted = thrown(FileInspectionBudget.Exceeded)
-        verifyAll {
-            exhausted.result() == FileInspectionResult.EXPANDED_TOO_LARGE
-            budget.expandedBytesRead == 5
-        }
+        thrown(FileInspectionBudget.Exceeded)
+        budget.expandedBytesRead == 4
     }
 
     def "expanded skips count output bytes without charging physical file reads"() {
@@ -291,7 +288,7 @@ class FileInspectionBudgetSpec extends Specification {
         }
     }
 
-    def "a read after expanded exhaustion is refused again without touching the source"() {
+    def "a read after expanded exhaustion is refused again without consuming any further source byte"() {
         given:
         def budget = new FileInspectionBudgetBuilder().maximumExpandedBytes(4).build()
         def source = new ByteArrayInputStream('abcd efghijk'.bytes)

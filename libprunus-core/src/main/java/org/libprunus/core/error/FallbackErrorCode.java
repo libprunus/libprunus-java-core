@@ -1,6 +1,6 @@
 package org.libprunus.core.error;
 
-/** The only error code libprunus ships: the generic fallback stamped on otherwise-unhandled exceptions. */
+/** The fallback code for otherwise unhandled exceptions. */
 public enum FallbackErrorCode implements ErrorCode {
     INTERNAL(ErrorCategory.INTERNAL);
 

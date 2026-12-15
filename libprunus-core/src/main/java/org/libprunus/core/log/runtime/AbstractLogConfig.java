@@ -1,29 +1,30 @@
 package org.libprunus.core.log.runtime;
 
-import java.time.temporal.TemporalAccessor;
-import java.util.Date;
-import java.util.UUID;
+import org.libprunus.core.annotation.NotApi;
+import org.libprunus.core.log.LogRenderingPolicy;
 
+@NotApi
 public abstract class AbstractLogConfig {
 
-    public static final AbstractLogConfig DEFAULT = new AbstractLogConfig() {
+    private static final Class<?>[] DEFAULT_WHITELIST = LogRenderingPolicy.CORE_BUILTIN.clone();
+
+    static final AbstractLogConfig DEFAULT = new AbstractLogConfig() {
         @Override
         public int getMaxMessageLength() {
-            return 512;
+            return LogRenderingPolicy.DEFAULT_MESSAGE_LENGTH;
         }
 
         @Override
         public boolean isWhitelisted(Class<?> type) {
-            return type != null
-                    && (Enum.class.isAssignableFrom(type)
-                            || Number.class.isAssignableFrom(type)
-                            || CharSequence.class.isAssignableFrom(type)
-                            || TemporalAccessor.class.isAssignableFrom(type)
-                            || type == Boolean.class
-                            || type == Character.class
-                            || type == UUID.class
-                            || Date.class.isAssignableFrom(type)
-                            || type == Class.class);
+            if (type == null) {
+                return false;
+            }
+            for (Class<?> allowedType : DEFAULT_WHITELIST) {
+                if (allowedType.isAssignableFrom(type)) {
+                    return true;
+                }
+            }
+            return false;
         }
     };
 

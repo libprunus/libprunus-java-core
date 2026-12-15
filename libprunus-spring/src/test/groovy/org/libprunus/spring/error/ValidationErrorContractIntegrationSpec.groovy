@@ -6,7 +6,9 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.http.MediaType
 import org.springframework.http.ProblemDetail
 import org.springframework.web.client.RestClient
+import org.springframework.web.client.RestClient.RequestHeadersSpec
 import org.springframework.web.client.RestClientResponseException
+import spock.lang.Shared
 import spock.lang.Specification
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, classes = ValidationFixture.App)
@@ -15,7 +17,7 @@ class ValidationErrorContractIntegrationSpec extends Specification {
     @Value('${local.server.port}')
     int port
 
-    private final RestClient client = RestClient.create()
+    @Shared private RestClient client = RestClient.create()
 
     def "a rejected @Valid body reports each field violation with a JSON Pointer source and never echoes the value"() {
         given:
@@ -81,7 +83,7 @@ class ValidationErrorContractIntegrationSpec extends Specification {
 
         when:
         try {
-            prepare(client.get().uri("http://localhost:${port}${uri}"))
+            preparation.prepare(client.get().uri("http://localhost:${port}${uri}"))
                     .accept(MediaType.APPLICATION_JSON)
                     .retrieve()
                     .body(String)
@@ -100,11 +102,11 @@ class ValidationErrorContractIntegrationSpec extends Specification {
         !(errors.first().detail as String).contains("TOOLONG")
 
         where:
-        uri                            | prepare                              || expectedSource
-        "/validate/param?q=TOOLONG"    | { it }                               || [parameter: "q"]
-        "/validate/path/TOOLONG"       | { it }                               || [parameter: "id"]
-        "/validate/named-path/TOOLONG" | { it }                               || [parameter: "seg"]
-        "/validate/header"             | { it.header("X-Tenant", "TOOLONG") } || [header: "X-Tenant"]
+        uri                            | preparation                  || expectedSource
+        "/validate/param?q=TOOLONG"    | RequestPreparation.UNCHANGED || [parameter: "q"]
+        "/validate/path/TOOLONG"       | RequestPreparation.UNCHANGED || [parameter: "id"]
+        "/validate/named-path/TOOLONG" | RequestPreparation.UNCHANGED || [parameter: "seg"]
+        "/validate/header"             | RequestPreparation.HEADER    || [header: "X-Tenant"]
     }
 
     def "a method mixing a scalar constraint with a @Valid object reports both a parameter and a pointer source"() {
@@ -135,5 +137,18 @@ class ValidationErrorContractIntegrationSpec extends Specification {
 
         and: "no entry echoes the rejected value"
         errors.every { !(it.detail as String).contains("TOOLONG") }
+    }
+
+    private enum RequestPreparation {
+        UNCHANGED {
+            RequestHeadersSpec<?> prepare(RequestHeadersSpec<?> request) { request }
+        },
+        HEADER {
+            RequestHeadersSpec<?> prepare(RequestHeadersSpec<?> request) {
+                request.header("X-Tenant", "TOOLONG")
+            }
+        }
+
+        abstract RequestHeadersSpec<?> prepare(RequestHeadersSpec<?> request)
     }
 }

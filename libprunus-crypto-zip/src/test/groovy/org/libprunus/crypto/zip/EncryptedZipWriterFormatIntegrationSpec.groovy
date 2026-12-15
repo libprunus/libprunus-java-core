@@ -1,7 +1,9 @@
 package org.libprunus.crypto.zip
 
+import static java.nio.charset.StandardCharsets.UTF_8
 import static org.libprunus.crypto.zip.ZipEncryption.AES_256
 import static org.libprunus.crypto.zip.ZipEncryption.ZIP_CRYPTO
+import static org.libprunus.crypto.zip.ZipWriterRule.*
 import static org.libprunus.crypto.zip.fixture.JdkOracles.hex
 import static org.libprunus.crypto.zip.fixture.JdkOracles.pbkdf2
 import static org.libprunus.crypto.zip.fixture.ZipArchives.*
@@ -9,6 +11,8 @@ import static org.libprunus.crypto.zip.fixture.ZipRaw.*
 import static org.libprunus.crypto.zip.fixture.ZipTestValues.*
 
 import java.nio.file.Path
+import java.time.LocalDateTime
+import java.util.logging.Level
 import net.lingala.zip4j.crypto.engine.ZipCryptoEngine
 import net.lingala.zip4j.io.inputstream.ZipInputStream
 import net.lingala.zip4j.model.LocalFileHeader
@@ -16,21 +20,207 @@ import net.lingala.zip4j.model.enums.AesKeyStrength
 import net.lingala.zip4j.model.enums.AesVersion
 import net.lingala.zip4j.model.enums.CompressionMethod
 import net.lingala.zip4j.model.enums.EncryptionMethod
+import org.libprunus.crypto.zip.fixture.JulRefusalLog
 import org.libprunus.crypto.zip.fixture.RawEntry
+import org.libprunus.crypto.zip.fixture.RecordingOutputStream
+import org.libprunus.crypto.zip.fixture.TrackingInputStream
+import org.libprunus.crypto.zip.fixture.ZipRaw
+import spock.lang.ResourceLock
 import spock.lang.Specification
 import spock.lang.TempDir
 
+@ResourceLock("org.libprunus.crypto.zip")
 class EncryptedZipWriterFormatIntegrationSpec extends Specification {
+    private static final int NTFS_TIME_ID = 0x000a
 
     private static final int AES_VERSION_NEEDED = 51
     private static final int ZIP_CRYPTO_VERSION_NEEDED = 45
     private static final int LOCAL_FLAGS = 0x0809
     private static final byte[] ZIP64_EXTRA_BOTH_SIZES_ZERO = new byte[16]
-    // Seven data bytes of the 0x9901 extra per the WinZip AES Encryption Information page (AE-1 and AE-2, revision of 2009-01-30).
     private static final byte[] AES_EXTRA_AE2_STRENGTH_256_DEFLATE = [2, 0, 0x41, 0x45, 3, 8, 0] as byte[]
+    private static final int CENTRAL_SIGNATURE = 0x02014b50
+    private static final int LOCAL_SIGNATURE = 0x04034b50
+    private static final int CENTRAL_LOCAL_OFFSET = 42
+    private static final int MAXIMUM_NAME_BYTES = 65_535
+    private static final String OVERFLOWING_NAME = "é" * (MAXIMUM_NAME_BYTES.intdiv(2) + 1)
+    private static final String FIRST_NAME = "first.txt"
+    private static final String NEXT_NAME = "First.txt"
+    private static final String C0_CONTROL_NAME = "record\t.txt"
+    private static final String C1_CONTROL_NAME = "record\u0085.txt"
+    private static final String SINGLE_DOT_NAME = "folder/./record.txt"
+    private static final String DOUBLE_DOT_NAME = "folder/../record.txt"
 
     @TempDir
     Path directory
+
+    private JulRefusalLog refusalLog
+
+    def cleanup() {
+        refusalLog?.close()
+    }
+
+    def "open with #label for #encryption refuses before using the target and emits one redacted debug event"() {
+        given:
+        def target = new RecordingOutputStream()
+        def password = secret(value)
+        refusalLog = new JulRefusalLog()
+
+        when:
+        ruleSelection == null ? EncryptedZipWriter.open(target, password, encryption) :
+            EncryptedZipWriter.open(target, password, encryption, ruleSelection)
+
+        then:
+        def refusal = thrown(IllegalArgumentException)
+        verifyAll {
+            refusal.message == reason
+            target.size() == 0
+            !target.closed
+            password.length() == value.length()
+            refusalLog.events() == [[Level.FINE, refusalMessage(rule, "open"), null]]
+        }
+
+        cleanup:
+        password?.close()
+
+        where:
+        label                                      | encryption | value                          | ruleSelection             || reason                   | rule
+        "an empty password and default rules"       | AES_256    | ""                             | null                      || EMPTY_PASSWORD_MESSAGE   | "nonempty-password"
+        "an empty password and default rules"       | ZIP_CRYPTO | ""                             | null                      || EMPTY_PASSWORD_MESSAGE   | "nonempty-password"
+        "an empty password and the nonempty rule"   | AES_256    | ""                             | Set.of(NONEMPTY_PASSWORD) || EMPTY_PASSWORD_MESSAGE   | "nonempty-password"
+        "an empty password and the nonempty rule"   | ZIP_CRYPTO | ""                             | Set.of(NONEMPTY_PASSWORD) || EMPTY_PASSWORD_MESSAGE   | "nonempty-password"
+        "a non-ASCII password and default rules"    | ZIP_CRYPTO | "café"                         | null                      || ASCII_PASSWORD_MESSAGE    | "zip-crypto-password-ascii"
+        "an ill-formed password and default rules"  | AES_256    | "key" + UNPAIRED_HIGH_SURROGATE | null                      || PASSWORD_UNICODE_MESSAGE  | "aes-password-unicode"
+        "a non-ASCII password and no optional rules"   | ZIP_CRYPTO | "café"                         | Set.of() || ASCII_PASSWORD_MESSAGE   | "zip-crypto-password-ascii"
+        "an ill-formed password and no optional rules" | AES_256    | "key" + UNPAIRED_HIGH_SURROGATE | Set.of() || PASSWORD_UNICODE_MESSAGE | "aes-password-unicode"
+    }
+
+    def "add with #omittedRules omitted writes #label in #encryption and preserves local and central entry names in order"() {
+        given:
+        def target = new RecordingOutputStream()
+        def password = secret(PASSWORD)
+        def rules = EnumSet.allOf(ZipWriterRule)
+        rules.removeAll(omittedRules)
+        def writer = EncryptedZipWriter.open(target, password, encryption, rules)
+        def names = [FIRST_NAME] + followingNames
+
+        when:
+        names.each { writer.add(it, MODIFIED, new ByteArrayInputStream(textContent())) }
+        writer.close()
+
+        then:
+        def records = nameRecords(target.toByteArray())
+        verifyAll {
+            !records.isEmpty()
+            records.size() == names.size()
+            records == names.collect { [it, it] }
+        }
+
+        cleanup:
+        writer?.close()
+        password?.close()
+
+        where:
+        [encryption, omissionCase] << [ZipEncryption.values().toList(), [
+            ["an exact duplicate", [FIRST_NAME], [UNIQUE_ENTRY_NAMES]],
+            ["a C0 control character", [C0_CONTROL_NAME], [NO_CONTROL_CHARACTERS]],
+            ["a C1 control character", [C1_CONTROL_NAME], [NO_CONTROL_CHARACTERS]],
+            ["a single-dot segment", [SINGLE_DOT_NAME], [NO_DOT_SEGMENTS]],
+            ["a double-dot segment", [DOUBLE_DOT_NAME], [NO_DOT_SEGMENTS]],
+            ["all optional name cases together", [FIRST_NAME, C0_CONTROL_NAME, C1_CONTROL_NAME, SINGLE_DOT_NAME, DOUBLE_DOT_NAME], [UNIQUE_ENTRY_NAMES, NO_CONTROL_CHARACTERS, NO_DOT_SEGMENTS]],
+            ["an ordinary name", ["record.txt"], []],
+            ["a later colon", ["folder/x:y.txt", "ab:x"], []],
+            ["a name without a drive or device letter", ["a", "@:x", "[:x", "`:x", "{:x", "é:x"], []]
+        ]].combinations()
+        label = omissionCase[0]
+        followingNames = omissionCase[1]
+        omittedRules = omissionCase[2]
+    }
+
+    def "add with #path rules refuses #label in #encryption before reading or writing and logs once"() {
+        given:
+        def target = new RecordingOutputStream()
+        def password = secret(PASSWORD)
+        def writer = ruleSelection == null ? EncryptedZipWriter.open(target, password, encryption) :
+            EncryptedZipWriter.open(target, password, encryption, ruleSelection)
+        writer.add(FIRST_NAME, MODIFIED, new ByteArrayInputStream(textContent()))
+        def payload = textContent()
+        def refusedContent = new TrackingInputStream(payload)
+        int writtenBefore = target.size()
+        refusalLog = new JulRefusalLog()
+
+        when:
+        writer.add(name, time, refusedContent)
+
+        then:
+        def refusal = thrown(IllegalArgumentException)
+        verifyAll {
+            refusal.message == reason
+            refusedContent.available() == payload.length
+            !refusedContent.closed
+            target.size() == writtenBefore
+            refusalLog.events() == [[Level.FINE, refusalMessage(rule, "add"), null]]
+        }
+
+        cleanup:
+        writer?.close()
+        password?.close()
+
+        where:
+        [encryption, path, label, name, time, ruleSelection, reason, rule] << addRefusalScenarios()
+    }
+
+    def "add with #path rules still writes the next entry in #encryption after refusing #label"() {
+        given:
+        def target = new RecordingOutputStream()
+        def password = secret(PASSWORD)
+        def writer = ruleSelection == null ? EncryptedZipWriter.open(target, password, encryption) :
+            EncryptedZipWriter.open(target, password, encryption, ruleSelection)
+        def accepted = [(FIRST_NAME): textContent(), (NEXT_NAME): textContent()]
+        writer.add(FIRST_NAME, MODIFIED, new ByteArrayInputStream(accepted[FIRST_NAME]))
+
+        when:
+        writer.add(name, time, new ByteArrayInputStream(textContent()))
+
+        then:
+        thrown(IllegalArgumentException)
+
+        when:
+        writer.add(NEXT_NAME, MODIFIED, new ByteArrayInputStream(accepted[NEXT_NAME]))
+        writer.close()
+
+        then:
+        describe(readBack(directory, target.toByteArray(), PASSWORD)) == describe(accepted)
+
+        cleanup:
+        writer?.close()
+        password?.close()
+
+        where:
+        [encryption, path, label, name, time, ruleSelection, _, _] << addRefusalScenarios()
+    }
+
+    private static List<List<Object>> addRefusalScenarios() {
+        [ZipEncryption.values().toList(), [true, false], [
+            ["an exact duplicate", FIRST_NAME, MODIFIED, UNIQUE_ENTRY_NAMES, NAME_DUPLICATE_MESSAGE, "unique-entry-names"],
+            ["a C0 control character", C0_CONTROL_NAME, MODIFIED, NO_CONTROL_CHARACTERS, NAME_REFUSAL_PREFIX + "it contains a control character", "no-control-characters"],
+            ["a C1 control character", C1_CONTROL_NAME, MODIFIED, NO_CONTROL_CHARACTERS, NAME_REFUSAL_PREFIX + "it contains a control character", "no-control-characters"],
+            ["a single-dot segment", SINGLE_DOT_NAME, MODIFIED, NO_DOT_SEGMENTS, NAME_REFUSAL_PREFIX + "it has a dot segment", "no-dot-segments"],
+            ["a double-dot segment", DOUBLE_DOT_NAME, MODIFIED, NO_DOT_SEGMENTS, NAME_REFUSAL_PREFIX + "it has a dot segment", "no-dot-segments"],
+            ["an absolute name", "/record.txt", MODIFIED, null, NAME_REFUSAL_PREFIX + "it has an empty segment", "entry-name-empty-segment"],
+            ["an interior empty segment", "folder//record.txt", MODIFIED, null, NAME_REFUSAL_PREFIX + "it has an empty segment", "entry-name-empty-segment"],
+            ["a backslash", "folder\\record.txt", MODIFIED, null, NAME_REFUSAL_PREFIX + "it contains a backslash", "entry-name-backslash"],
+            ["an unpaired surrogate", "record" + UNPAIRED_HIGH_SURROGATE, MODIFIED, null, NAME_UNICODE_MESSAGE, "entry-name-unicode"],
+            ["a name wider than the UTF-8 field", OVERFLOWING_NAME, MODIFIED, null, NAME_REFUSAL_PREFIX + "it is longer than " + MAXIMUM_NAME_BYTES + " UTF-8 bytes", "entry-name-utf8-length"],
+            ["a time below the DOS range", NEXT_NAME, LocalDateTime.of(1979, 12, 31, 23, 59, 58), null, TIME_MESSAGE, "dos-time"],
+            ["a time above the DOS range", NEXT_NAME, LocalDateTime.of(2108, 1, 1, 0, 0), null, TIME_MESSAGE, "dos-time"]
+        ] + ["C:x", "c:/x", "A:", "Z:x", "a:x", "z:x"].collect { name ->
+            ["a drive or device letter (${name})", name, MODIFIED, null, NAME_REFUSAL_PREFIX + "it starts with a drive or device letter", "entry-name-drive-letter"]
+        }].combinations().collect { encryption, useDefaultRules, refusalCase ->
+            def (label, name, time, selectedRule, reason, rule) = refusalCase
+            def ruleSelection = useDefaultRules ? null : selectedRule == null ? Set.of() : Set.of(selectedRule)
+            [encryption, useDefaultRules ? "default" : "explicit", label, name, time, ruleSelection, reason, rule]
+        }
+    }
 
     def "add writes #encryption local headers a forward-only reader can follow through the data descriptors"() {
         given:
@@ -177,8 +367,8 @@ class EncryptedZipWriterFormatIntegrationSpec extends Specification {
 
         where:
         encryption || method || extraIds
-        AES_256    || 99     || [ZIP64_EXTRA_ID, AES_EXTRA_ID]
-        ZIP_CRYPTO || 8      || [ZIP64_EXTRA_ID]
+        AES_256    || 99     || [ZIP64_EXTRA_ID, AES_EXTRA_ID, NTFS_TIME_ID]
+        ZIP_CRYPTO || 8      || [ZIP64_EXTRA_ID, NTFS_TIME_ID]
     }
 
     def "add writes the AES_256 local header extra 0x9901 with data size 7, AE-2, vendor AE, strength 3 and deflate"() {
@@ -261,13 +451,38 @@ class EncryptedZipWriterFormatIntegrationSpec extends Specification {
 
         where:
         encryption || extraIds
-        AES_256    || [AES_EXTRA_ID]
-        ZIP_CRYPTO || []
+        AES_256    || [AES_EXTRA_ID, NTFS_TIME_ID]
+        ZIP_CRYPTO || [NTFS_TIME_ID]
     }
 
     private static String derivedVerifier(byte[] salt) {
         def derived = pbkdf2(PASSWORD.toCharArray(), salt, AES_PBKDF2_ITERATIONS, AES_DERIVED_BYTES)
         hex(Arrays.copyOfRange(derived, AES_VERIFIER_OFFSET, AES_DERIVED_BYTES))
+    }
+
+    private static String refusalMessage(String rule, String operation) {
+        "ZIP write refused: rule=${rule} operation=${operation}"
+    }
+
+    private static List<List<String>> nameRecords(byte[] archive) {
+        def buffer = littleEndian(archive)
+        int cursor = ZipRaw.centralDirectoryStart(archive)
+        int previousLocal = -1
+        (0..<classicEntryCount(archive)).collect {
+            assert buffer.getInt(cursor) == CENTRAL_SIGNATURE
+            int local = buffer.getInt(cursor + CENTRAL_LOCAL_OFFSET)
+            assert local > previousLocal
+            assert buffer.getInt(local) == LOCAL_SIGNATURE
+            previousLocal = local
+            int localLength = unsigned16(buffer, local + ZipRaw.LOCAL_FILE_NAME_LENGTH_OFFSET)
+            int centralLength = unsigned16(buffer, cursor + ZipRaw.CENTRAL_NAME_LENGTH_OFFSET)
+            def localName = new String(archive, local + LOCAL_HEADER_FIXED_SIZE, localLength, UTF_8)
+            def centralName = new String(archive, cursor + ZipRaw.CENTRAL_HEADER_FIXED_SIZE, centralLength, UTF_8)
+            cursor += ZipRaw.CENTRAL_HEADER_FIXED_SIZE + centralLength +
+                    unsigned16(buffer, cursor + ZipRaw.CENTRAL_EXTRA_LENGTH_OFFSET) +
+                    unsigned16(buffer, cursor + ZipRaw.CENTRAL_COMMENT_LENGTH_OFFSET)
+            [localName, centralName]
+        }
     }
 
     private static byte[] decryptedHeader(byte[] archive, RawEntry entry) {

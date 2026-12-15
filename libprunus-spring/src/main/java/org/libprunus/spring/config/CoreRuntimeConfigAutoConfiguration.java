@@ -1,5 +1,7 @@
 package org.libprunus.spring.config;
 
+import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import org.libprunus.core.config.ConfigurationRepository;
 import org.libprunus.core.config.CoreRuntimeConfig;
 import org.libprunus.core.log.runtime.LogRuntime;
@@ -14,11 +16,8 @@ import org.springframework.core.io.ResourceLoader;
 @EnableConfigurationProperties(CoreRuntimeProperties.class)
 public class CoreRuntimeConfigAutoConfiguration implements InitializingBean {
 
-    private final ClassLoader classLoader;
+    private final @Nullable ClassLoader classLoader;
 
-    @SuppressWarnings(
-            "NullAway") // Spring ApplicationContext provides a non-null bean classloader; getClassLoader() is @Nullable
-    // only per the general ResourceLoader contract
     public CoreRuntimeConfigAutoConfiguration(ResourceLoader resourceLoader) {
         this.classLoader = resourceLoader.getClassLoader();
     }
@@ -26,7 +25,8 @@ public class CoreRuntimeConfigAutoConfiguration implements InitializingBean {
     @Override
     public void afterPropertiesSet() {
         if (!LogRuntime.isBindingInitialized()) {
-            LogRuntime.invokeCallsiteBinding(classLoader);
+            LogRuntime.invokeCallsiteBinding(
+                    Objects.requireNonNull(classLoader, "ResourceLoader must provide a ClassLoader"));
         }
     }
 

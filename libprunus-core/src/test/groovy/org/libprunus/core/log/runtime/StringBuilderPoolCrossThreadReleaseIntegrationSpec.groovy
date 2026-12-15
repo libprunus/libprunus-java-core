@@ -16,17 +16,17 @@ class StringBuilderPoolCrossThreadReleaseIntegrationSpec extends Specification {
         def producerReady = new CountDownLatch(1)
         def consumerDone = new CountDownLatch(1)
 
-        def producer = Thread.ofPlatform().name("sbp-producer").start {
-            def sb = StringBuilderPool.acquire()
-            sb.builder.append("payload")
-            sharedBuilder.set(sb)
+        def producer = Thread.ofPlatform().name("string-builder-pool-producer").start {
+            def pooledContext = StringBuilderPool.acquire()
+            pooledContext.builder.append("payload")
+            sharedBuilder.set(pooledContext)
             producerReady.countDown()
             consumerDone.await(5, TimeUnit.SECONDS)
-            StringBuilderPool.release(sb)
+            StringBuilderPool.release(pooledContext)
             producerAcquire.set(StringBuilderPool.acquire())
         }
 
-        def consumer = Thread.ofPlatform().name("sbp-consumer").start {
+        def consumer = Thread.ofPlatform().name("string-builder-pool-consumer").start {
             producerReady.await(5, TimeUnit.SECONDS)
             StringBuilderPool.release(sharedBuilder.get())
             consumerAcquire.set(StringBuilderPool.acquire())
@@ -63,18 +63,18 @@ class StringBuilderPoolCrossThreadReleaseIntegrationSpec extends Specification {
         def producerReady = new CountDownLatch(1)
         def consumerReady = new CountDownLatch(1)
 
-        def producer = Thread.ofPlatform().name("sbp-exchange-producer").start {
-            def own = StringBuilderPool.acquire()
-            producerOwned.set(own)
+        def producer = Thread.ofPlatform().name("string-builder-pool-exchange-producer").start {
+            def ownedContext = StringBuilderPool.acquire()
+            producerOwned.set(ownedContext)
             producerReady.countDown()
             consumerReady.await(5, TimeUnit.SECONDS)
             StringBuilderPool.release(consumerOwned.get())
             producerAfterExchange.set(StringBuilderPool.acquire())
         }
 
-        def consumer = Thread.ofPlatform().name("sbp-exchange-consumer").start {
-            def own = StringBuilderPool.acquire()
-            consumerOwned.set(own)
+        def consumer = Thread.ofPlatform().name("string-builder-pool-exchange-consumer").start {
+            def ownedContext = StringBuilderPool.acquire()
+            consumerOwned.set(ownedContext)
             consumerReady.countDown()
             producerReady.await(5, TimeUnit.SECONDS)
             StringBuilderPool.release(producerOwned.get())

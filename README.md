@@ -9,15 +9,22 @@ An opinionated convention framework for Java modules. Current conventions:
 
 | Module                  | Role                                                            |
 | ----------------------- | --------------------------------------------------------------- |
-| `libprunus-core`        | The core Java library — annotations and runtime support.        |
+| `libprunus-core`        | The core Java library, annotations and runtime support.        |
 | `libprunus-core-plugin` | Gradle build-time plugin serving `libprunus-core`.              |
-| `libprunus-crypto`      | Zeroable secrets and generated passwords — [docs](docs/usage/crypto.md). |
-| `libprunus-crypto-zip`  | Streams password-protected zip archives (AES-256 or ZipCrypto) — [docs](docs/usage/crypto.md#encryptedzipwriter). |
-| `libprunus-document`    | Text and Word templates, and Markdown to Word — [docs](docs/usage/document.md). |
-| `libprunus-file`        | Checks that a file's content matches its declared type, under a budget — [docs](docs/usage/file.md). |
-| `libprunus-flyway`      | One-shot Flyway migration runner — [docs](docs/usage/flyway.md). |
+| `libprunus-crypto`      | Zeroable secrets and generated passwords ([docs](docs/usage/crypto.md)). |
+| `libprunus-crypto-zip`  | Streams password-protected zip archives (AES-256 or ZipCrypto) ([docs](docs/usage/crypto.md#encryptedzipwriter)). |
+| `libprunus-ai`          | Provider-neutral model client: requests, routing, caching, cost and usage accounting ([docs](docs/usage/ai.md)). |
+| `libprunus-ai-http`     | HTTP transport for `libprunus-ai`, built on Apache HttpClient 5 ([docs](docs/usage/ai-http.md)). |
+| `libprunus-ai-openai`   | OpenAI provider for `libprunus-ai`: responses, batches and reranking ([docs](docs/usage/ai-openai.md)). |
+| `libprunus-document`    | Text and Word templates, and Markdown to Word ([docs](docs/usage/document.md)). |
+| `libprunus-document-rendering` | Chooses plain text or Markdown rendering for scalar values, with Markdown limits and refusals. |
+| `libprunus-file`        | Checks that a file's content matches its declared type, under a budget ([docs](docs/usage/file.md)). |
+| `libprunus-flyway`      | One-shot Flyway migration runner ([docs](docs/usage/flyway.md)). |
+| `libprunus-json`        | Strict JSON reading, checking and canonical writing under explicit limits ([docs](docs/usage/json.md)). |
 | `libprunus-spring`      | Spring Boot integration for `libprunus-core`.                   |
 | `libprunus-bom`         | Maven BOM aligning module versions.                             |
+
+The `python-test-environment` project provisions the Python environment that tests use; it is not published. Build logic lives in the included builds `build-logic` and `build-foundation`, and `tools/` holds developer scripts; none of these is a library.
 
 ## Getting started
 
@@ -49,7 +56,7 @@ prunus {
 }
 ```
 
-`logRegistryClass` must point to a `@LogRegistry`-annotated class. The class itself is just a declaration site — annotations placed on it drive method logging and `toString` rewriting for the whole module:
+`logRegistryClass` must point to a `@LogRegistry`-annotated class. The class itself is just a declaration site; annotations placed on it drive method logging and `toString` rewriting for the whole module:
 
 ```java
 package com.example;
@@ -64,23 +71,18 @@ public final class AppLoggingConvention {
 
 See [docs/usage/logging.md](docs/usage/logging.md) for the full set of registry annotations (`@MethodLoggingProfile`, `@ToStringProfile`, `@MethodLoggingField`, `@DirectToStringWhitelist`, `@MaxMessageLength`, `@Sensitive`, `@DoNotLog`, `@DoLog`).
 
-Contextual fields declared with `@MethodLoggingField` are emitted as SLF4J key-value pairs; with Spring Boot, `libprunus-spring` ships opt-in logback fragments to surface them in text logs (or use structured JSON) — see [Making contextual fields visible](docs/usage/logging.md#making-contextual-fields-visible).
+Contextual fields declared with `@MethodLoggingField` are emitted as SLF4J key-value pairs; with Spring Boot, `libprunus-spring` ships opt-in logback fragments to surface them in text logs (or use structured JSON); see [Making contextual fields visible](docs/usage/logging.md#making-contextual-fields-visible).
 
 ## Java toolchain & coverage
 
-The `javaBuild { ... }` block configures the Java toolchain and JaCoCo coverage gates. All properties have conventions, so the block is optional.
+The optional `javaBuild { ... }` block configures the Java toolchain and verification. This example enables Spock and the license gate and raises the line coverage threshold. The published plugin defines the conventions in [JavaBuildExtension](libprunus-core-plugin/src/main/java/org/libprunus/core/plugin/buildlogic/JavaBuildExtension.java).
 
 ```kotlin
 prunus {
     javaBuild {
-        targetJavaVersion = 25               // default 25; drives Gradle toolchain languageVersion + javac --release
-        instructionCoverageThreshold = 0.9   // default 0.9
-        lineCoverageThreshold = 0.9          // default 0.9
-        branchCoverageThreshold = 0.9        // default 0.9
-        spockEnabled = true                  // default false; opt in to Spock (Groovy) tests
-        pitestEnabled = false                // default true; opt out of PIT mutation testing
-        mutationThreshold = 70               // default 70; min mutation kill %, gate runs in check after test
-        licenseGateEnabled = false           // default false; opt in to the jk1 license gate on check
+        spockEnabled = true
+        lineCoverageThreshold = 0.95
+        licenseGateEnabled = true
     }
 }
 ```
@@ -89,9 +91,9 @@ prunus {
 
 The strict Groovy pin lives on the plugin's own test dependency, not in `libprunus-bom`: the Spring Boot BOM manages Groovy 5, which the Groovy 4 build of Spock rejects, and only a strict version on a declared dependency can downgrade it. A module that imports the BOM and uses Spock without this plugin must declare that pin itself, e.g. `testImplementation("org.apache.groovy:groovy:<version>!!")`.
 
-`pitestEnabled` (default `true`) wires PIT mutation testing into `check`, running after `test`; the build fails below `mutationThreshold` (default `70`% kill rate). PIT targets `${project.group}.*`, so the consuming module must set a `group`; modules with no mutable production code pass (no-mutations is lenient, not a failure). Opt out with `pitestEnabled = false`, which only removes PIT from `check` — `./gradlew pitest` still runs on demand. PIT defaults to the same worker count as `Test.maxParallelForks` (half the available processors, at least one); `-Pprunus.test.maxParallelForks=<n>` controls both. The `pitest { }` extension is always available for independent tuning (`threads`, `excludedClasses`, …); values set there take precedence over the convention.
+`pitestEnabled` (default `true`) wires PIT mutation testing into `check`, running after `test`; the build fails below `mutationThreshold` (default `70`% kill rate). PIT targets `${project.group}.*`, so the consuming module must set a `group`; modules with no mutable production code pass (no-mutations is lenient, not a failure). Opt out with `pitestEnabled = false`, which only removes PIT from `check`; `./gradlew pitest` still runs on demand. PIT defaults to the same worker count as `Test.maxParallelForks` (half the available processors, at least one); `-Pprunus.test.maxParallelForks=<n>` controls both. The `pitest { }` extension is always available for independent tuning (`threads`, `excludedClasses`, ...); values set there take precedence over the convention.
 
-`licenseGateEnabled` (default `false`) is off because it needs something the plugin cannot supply: turning it on applies the jk1 license-report plugin, scans the `runtimeClasspath` and binds `checkLicense` to `check`, reading the allow-list from `config/allowed-licenses.json` **relative to the settings directory** — the build fails if that file is absent. While the flag is `false` the plugin is never applied, so it costs nothing at configuration time.
+`licenseGateEnabled` (default `false`) is off because it needs something the plugin cannot supply: turning it on applies the jk1 license-report plugin, scans the `runtimeClasspath` and binds `checkLicense` to `check`, reading the allow-list from `config/allowed-licenses.json` **relative to the settings directory**; the build fails if that file is absent. While the flag is `false` the plugin is never applied, so it costs nothing at configuration time.
 
 See [docs/usage/](docs/usage/) for AOT method logging, POJO rendering, Spring Boot autoconfiguration, and [database migrations](docs/usage/flyway.md).
 
@@ -113,17 +115,18 @@ Applying `org.libprunus.libprunus-core-plugin` is the single entry point. Downst
 
 ### Conventions set on every module
 
-- **Java compile** — UTF-8, `-parameters`, `-Werror`, `--release <targetJavaVersion>`, plus `-Xlint:all,-serial,-processing,-classfile,-this-escape`. With `-Werror`, any of those lint categories fails the consumer's build.
-- **Test** — JUnit Platform, finalized by the JaCoCo report. `maxParallelForks` defaults to half the machine's core count; override with `-Pprunus.test.maxParallelForks=<n>`. Adds `org.junit.platform:junit-platform-launcher` without a version, so the module must import a platform that manages it (e.g. the Spring Boot BOM).
-- **Coverage gates** — `JacocoCoverageVerification` runs as part of `check`.
-- **Format** — Palantir Java format on `src/**/*.java` and Kotlin-DSL formatting on `**/*.gradle.kts`, both enforced by Spotless; with `spockEnabled`, `src/**/*.groovy` is formatted too.
-- **Null-safety** — NullAway (Error Prone, JSpecify mode): every production package must be `@NullMarked` (else the build fails), and `@NullMarked` code is null-checked at `error` severity.
-- **Mutation testing** — PIT runs as part of `check` (after `test`); the build fails below `mutationThreshold` (default 70%). Requires the module's `group`. Opt out with `pitestEnabled = false`.
-- **License gate** — off by default. `licenseGateEnabled = true` binds `checkLicense` to `check`, with the allow-list at `config/allowed-licenses.json`.
+- **Java compile**: UTF-8, `-parameters`, `-Werror`, `--release <targetJavaVersion>`, plus `-Xlint:all,-serial,-processing,-classfile,-this-escape`. With `-Werror`, any of those lint categories fails the consumer's build.
+- **Test**: JUnit Platform, finalized by the JaCoCo report. `maxParallelForks` defaults to half the machine's core count; override with `-Pprunus.test.maxParallelForks=<n>`. Adds `org.junit.platform:junit-platform-launcher` without a version, so the module must import a platform that manages it (e.g. the Spring Boot BOM).
+  When the Gradle JVM uses a filename encoding other than UTF-8, test tasks skip HTML reports and still write JUnit XML. With UTF-8, Gradle uses the downstream build's report settings as usual.
+- **Coverage gates**: `JacocoCoverageVerification` runs as part of `check`.
+- **Format**: Palantir Java format on `src/**/*.java` and Kotlin-DSL formatting on `**/*.gradle.kts`, both enforced by Spotless; with `spockEnabled`, `src/**/*.groovy` is formatted too.
+- **Null-safety**: NullAway (Error Prone, JSpecify mode): every production package must be `@NullMarked` (else the build fails), and `@NullMarked` code is null-checked at `error` severity.
+- **Mutation testing**: PIT runs as part of `check` (after `test`); the build fails below `mutationThreshold` (default 70%). Requires the module's `group`. Opt out with `pitestEnabled = false`.
+- **License gate**: off by default. `licenseGateEnabled = true` binds `checkLicense` to `check`, with the allow-list at `config/allowed-licenses.json`.
 
 ### Tool versions passed downstream
 
-These versions are pinned in `gradle/libs.versions.toml` (single source), bundled into the plugin, and injected into the consumer build — so consumers need no version management for them:
+These versions are pinned in `build-logic/gradle/libs.versions.toml` (single source), bundled into the plugin, and injected into the consumer build, so consumers need no version management for them:
 
 | Tool | Role |
 | --- | --- |
@@ -138,5 +141,5 @@ These versions are pinned in `gradle/libs.versions.toml` (single source), bundle
 
 ## Documentation
 
-- [docs/usage/](docs/usage/) — user-facing references (AOT logging, runtime contracts, wiring).
-- [docs/contributing/](docs/contributing/) — contributor rules.
+- [docs/usage/](docs/usage/): user-facing references (AOT logging, runtime contracts, wiring).
+- [docs/contributing/](docs/contributing/): contributor rules.

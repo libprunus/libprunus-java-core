@@ -11,6 +11,8 @@ public final class PdfFileDetector implements FileContentDetector {
     private static final Pattern OBJECT =
             Pattern.compile("[0-9]+[ \\t\\r\\n]+[0-9]+[ \\t\\r\\n]+obj(?:[ \\t\\r\\n/<].*)?", Pattern.DOTALL);
 
+    public PdfFileDetector() {}
+
     @Override
     public FileInspectionResult inspect(Path file, FileInspectionBudget budget) throws IOException {
         try (FileInspectionInput input = new FileInspectionInput(file, budget)) {
@@ -92,10 +94,8 @@ public final class PdfFileDetector implements FileContentDetector {
             position--;
         }
 
-        boolean whitespace() throws IOException {
-            long before = position;
+        void whitespace() throws IOException {
             while (PdfFileDetector.whitespace(peek())) previous();
-            return before != position;
         }
 
         boolean lineBoundary() throws IOException {

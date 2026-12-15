@@ -21,6 +21,11 @@ final class FileInspectionBudgetBuilder {
         this
     }
 
+    FileInspectionBudgetBuilder maximumOfficeXmlDepth(int maximumOfficeXmlDepth) {
+        limits.maximumOfficeXmlDepth(maximumOfficeXmlDepth)
+        this
+    }
+
     FileInspectionBudgetBuilder jsonMaximumDepth(int jsonMaximumDepth) {
         limits.jsonMaximumDepth(jsonMaximumDepth)
         this
@@ -43,6 +48,6 @@ final class FileInspectionBudgetBuilder {
 
     FileInspectionBudget build() {
         def built = limits.build()
-        built.newBudget()
+        built.newBudget(built.maximumExpandedBytes())
     }
 }

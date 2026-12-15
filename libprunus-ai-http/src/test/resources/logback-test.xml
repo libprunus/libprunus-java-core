@@ -1,0 +1,5 @@
+<configuration>
+    <logger name="org.apache.hc.client5.http.headers" level="OFF" />
+    <logger name="org.apache.hc.client5.http.wire" level="OFF" />
+    <root level="DEBUG" />
+</configuration>

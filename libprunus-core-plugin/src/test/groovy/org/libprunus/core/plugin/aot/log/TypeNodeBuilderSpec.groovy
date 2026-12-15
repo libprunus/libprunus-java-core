@@ -47,13 +47,13 @@ class TypeNodeBuilderSpec extends Specification {
 
     private static MethodLoggingRule methodRule(String routeId, List<String> includePackages,
             List<String> excludePackages, List<String> includeClassSuffixes) {
-        new MethodLoggingRule(routeId, includePackages, excludePackages, includeClassSuffixes,
+        new MethodLoggingRule(routeId, new ProfileSelectors(includePackages, excludePackages, includeClassSuffixes),
                 LogLevel.DEBUG, LogLevel.DEBUG, [])
     }
 
     private static ToStringRule toStringRule(String routeId, List<String> includePackages,
             List<String> excludePackages, List<String> includeClassSuffixes) {
-        new ToStringRule(routeId, includePackages, excludePackages, includeClassSuffixes)
+        new ToStringRule(routeId, new ProfileSelectors(includePackages, excludePackages, includeClassSuffixes))
     }
 
     private static TypeDescription describe(Class<?> owner) {
@@ -72,10 +72,10 @@ class TypeNodeBuilderSpec extends Specification {
 
     def "build extracts packageName and className by slicing at the package boundary preserving inner class dollar separator"() {
         given:
-        def g = graph()
+        def routeGraph = graph()
 
         when:
-        def node = TypeNodeBuilder.build(g, describe(typeUnderTest))
+        def node = TypeNodeBuilder.build(routeGraph, describe(typeUnderTest))
 
         then:
         node.packageName() == expectedPackageName
@@ -90,10 +90,10 @@ class TypeNodeBuilderSpec extends Specification {
 
     def "build flips methodEligible false when binaryName matches metadata registryBinaryName verbatim"() {
         given:
-        def g = graph(PlainOuter.name)
+        def routeGraph = graph(PlainOuter.name)
 
         when:
-        def node = TypeNodeBuilder.build(g, describe(PlainOuter))
+        def node = TypeNodeBuilder.build(routeGraph, describe(PlainOuter))
 
         then:
         !node.methodEligible()
@@ -102,10 +102,10 @@ class TypeNodeBuilderSpec extends Specification {
 
     def "build leaves methodEligible determined by methodRule presence when binaryName differs from metadata registryBinaryName"() {
         given:
-        def g = graph("some.Other.Registry")
+        def routeGraph = graph("some.Other.Registry")
 
         when:
-        def node = TypeNodeBuilder.build(g, describe(PlainOuter))
+        def node = TypeNodeBuilder.build(routeGraph, describe(PlainOuter))
 
         then:
         !node.methodEligible()
@@ -114,10 +114,10 @@ class TypeNodeBuilderSpec extends Specification {
 
     def "build short-circuits methodEligible to false when class carries AutomatedProcessingIgnore annotation"() {
         given:
-        def g = graph()
+        def routeGraph = graph()
 
         when:
-        def node = TypeNodeBuilder.build(g, describe(IgnoredClass))
+        def node = TypeNodeBuilder.build(routeGraph, describe(IgnoredClass))
 
         then:
         !node.methodEligible()
@@ -126,10 +126,10 @@ class TypeNodeBuilderSpec extends Specification {
 
     def "build derives typeLevelFamily from FamilyDetector on the class annotations covering NONE MASK SUPPRESS and PASS_THROUGH"() {
         given:
-        def g = graph()
+        def routeGraph = graph()
 
         when:
-        def node = TypeNodeBuilder.build(g, describe(fixture))
+        def node = TypeNodeBuilder.build(routeGraph, describe(fixture))
 
         then:
         node.typeLevelFamily() == expected
@@ -144,10 +144,10 @@ class TypeNodeBuilderSpec extends Specification {
 
     def "build assigns empty toStringFieldChain when toStringEligibleOf returns false skipping ancestor walk entirely"() {
         given:
-        def g = graph()
+        def routeGraph = graph()
 
         when:
-        def node = TypeNodeBuilder.build(g, describe(WithSinglePublicField))
+        def node = TypeNodeBuilder.build(routeGraph, describe(WithSinglePublicField))
 
         then:
         !node.toStringEligible()
@@ -158,10 +158,10 @@ class TypeNodeBuilderSpec extends Specification {
         given:
         def rule = toStringRule("ts-root",
                 ["org.libprunus.core.plugin.aot.log.fixture.typenodebuilder"], [], ["WithSinglePublicField"])
-        def g = graph("test.NoRegistry", [], [rule])
+        def routeGraph = graph("test.NoRegistry", [], [rule])
 
         when:
-        def node = TypeNodeBuilder.build(g, describe(WithSinglePublicField))
+        def node = TypeNodeBuilder.build(routeGraph, describe(WithSinglePublicField))
 
         then:
         node.toStringEligible()
@@ -172,12 +172,12 @@ class TypeNodeBuilderSpec extends Specification {
 
     def "matchMethodRule returns empty when no MethodLoggingRule matches the package and class name"() {
         given:
-        def g = graph("test.NoRegistry",
+        def routeGraph = graph("test.NoRegistry",
                 [methodRule("rule-0", ["other.pkg"], [], ["Subject"])],
                 [])
 
         when:
-        def result = TypeNodeBuilder."matchMethodRule"(g, "my.pkg", "MyClass", "my.pkg.MyClass")
+        def result = TypeNodeBuilder."matchMethodRule"(routeGraph, "my.pkg", "MyClass", "my.pkg.MyClass")
 
         then:
         !result.isPresent()
@@ -185,12 +185,12 @@ class TypeNodeBuilderSpec extends Specification {
 
     def "matchMethodRule returns the single matching MethodLoggingRule when exactly one rule matches the package and class name"() {
         given:
-        def g = graph("test.NoRegistry",
+        def routeGraph = graph("test.NoRegistry",
                 [methodRule("rule-0", ["my.pkg"], [], ["MyClass"])],
                 [])
 
         when:
-        def result = TypeNodeBuilder."matchMethodRule"(g, "my.pkg", "MyClass", "my.pkg.MyClass")
+        def result = TypeNodeBuilder."matchMethodRule"(routeGraph, "my.pkg", "MyClass", "my.pkg.MyClass")
 
         then:
         result.isPresent()
@@ -199,7 +199,7 @@ class TypeNodeBuilderSpec extends Specification {
 
     def "matchMethodRule throws IllegalStateException whose message carries the class binary name and both conflicting MethodLoggingProfile routeIds when multiple rules match"() {
         given:
-        def g = graph("test.NoRegistry",
+        def routeGraph = graph("test.NoRegistry",
                 [
                     methodRule("rule-0", ["my.pkg"], [], ["MyClass"]),
                     methodRule("rule-1", ["my.pkg"], [], ["MyClass"])
@@ -207,7 +207,7 @@ class TypeNodeBuilderSpec extends Specification {
                 [])
 
         when:
-        TypeNodeBuilder."matchMethodRule"(g, "my.pkg", "MyClass", "my.pkg.MyClass")
+        TypeNodeBuilder."matchMethodRule"(routeGraph, "my.pkg", "MyClass", "my.pkg.MyClass")
 
         then:
         def ex = thrown(IllegalStateException)
@@ -219,11 +219,11 @@ class TypeNodeBuilderSpec extends Specification {
 
     def "matchToStringRule returns empty when no ToStringRule matches the package and class name"() {
         given:
-        def g = graph("test.NoRegistry", [],
+        def routeGraph = graph("test.NoRegistry", [],
                 [toStringRule("ts-0", ["other.pkg"], [], ["Subject"])])
 
         when:
-        def result = TypeNodeBuilder."matchToStringRule"(g, "my.pkg", "MyClass", "my.pkg.MyClass")
+        def result = TypeNodeBuilder."matchToStringRule"(routeGraph, "my.pkg", "MyClass", "my.pkg.MyClass")
 
         then:
         !result.isPresent()
@@ -231,11 +231,11 @@ class TypeNodeBuilderSpec extends Specification {
 
     def "matchToStringRule returns the single matching ToStringRule when exactly one rule matches the package and class name"() {
         given:
-        def g = graph("test.NoRegistry", [],
+        def routeGraph = graph("test.NoRegistry", [],
                 [toStringRule("ts-0", ["my.pkg"], [], ["MyClass"])])
 
         when:
-        def result = TypeNodeBuilder."matchToStringRule"(g, "my.pkg", "MyClass", "my.pkg.MyClass")
+        def result = TypeNodeBuilder."matchToStringRule"(routeGraph, "my.pkg", "MyClass", "my.pkg.MyClass")
 
         then:
         result.isPresent()
@@ -244,14 +244,14 @@ class TypeNodeBuilderSpec extends Specification {
 
     def "matchToStringRule throws IllegalStateException whose message carries the ToString owner route conflict prefix and both conflicting ToStringProfile routeIds when multiple rules match"() {
         given:
-        def g = graph("test.NoRegistry", [],
+        def routeGraph = graph("test.NoRegistry", [],
                 [
                     toStringRule("ts-0", ["my.pkg"], [], ["MyClass"]),
                     toStringRule("ts-1", ["my.pkg"], [], ["MyClass"])
                 ])
 
         when:
-        TypeNodeBuilder."matchToStringRule"(g, "my.pkg", "MyClass", "my.pkg.MyClass")
+        TypeNodeBuilder."matchToStringRule"(routeGraph, "my.pkg", "MyClass", "my.pkg.MyClass")
 
         then:
         def ex = thrown(IllegalStateException)
@@ -263,10 +263,10 @@ class TypeNodeBuilderSpec extends Specification {
 
     def "buildDeclaredMethods omits constructors and type initializer from MethodNode list while including regular declared methods"() {
         given:
-        def g = graph()
+        def routeGraph = graph()
 
         when:
-        def nodes = TypeNodeBuilder."buildDeclaredMethods"(g, describe(CtorAndStaticInit), Family.NONE)
+        def nodes = TypeNodeBuilder."buildDeclaredMethods"(routeGraph, describe(CtorAndStaticInit), Family.NONE)
 
         then:
         nodes*.methodName().contains("regular")
@@ -275,10 +275,10 @@ class TypeNodeBuilderSpec extends Specification {
 
     def "buildDeclaredMethods sets MethodNode methodDescriptor and parameterFamilies length matching the declared method shape"() {
         given:
-        def g = graph()
+        def routeGraph = graph()
 
         when:
-        def nodes = TypeNodeBuilder."buildDeclaredMethods"(g, describe(ParamHolder), Family.NONE)
+        def nodes = TypeNodeBuilder."buildDeclaredMethods"(routeGraph, describe(ParamHolder), Family.NONE)
         def computeNode = nodes.find { it.methodName() == "compute" }
 
         then:
@@ -289,10 +289,10 @@ class TypeNodeBuilderSpec extends Specification {
 
     def "buildDeclaredMethods sets MethodNode hasMethodLevelIgnore true when method carries AutomatedProcessingIgnore annotation"() {
         given:
-        def g = graph()
+        def routeGraph = graph()
 
         when:
-        def nodes = TypeNodeBuilder."buildDeclaredMethods"(g, describe(MethodIgnoreHolder), Family.NONE)
+        def nodes = TypeNodeBuilder."buildDeclaredMethods"(routeGraph, describe(MethodIgnoreHolder), Family.NONE)
         def ignored = nodes.find { it.methodName() == "ignored" }
         def regular = nodes.find { it.methodName() == "regular" }
 
@@ -303,10 +303,10 @@ class TypeNodeBuilderSpec extends Specification {
 
     def "buildDeclaredMethods derives MethodNode methodLevelFamily from FamilyDetector on method annotations covering NONE MASK SUPPRESS and PASS_THROUGH"() {
         given:
-        def g = graph()
+        def routeGraph = graph()
 
         when:
-        def nodes = TypeNodeBuilder."buildDeclaredMethods"(g, describe(MethodFamilyHolder), Family.NONE)
+        def nodes = TypeNodeBuilder."buildDeclaredMethods"(routeGraph, describe(MethodFamilyHolder), Family.NONE)
 
         then:
         nodes.find { it.methodName() == "plain" }.methodLevelFamily() == Family.NONE
@@ -317,10 +317,10 @@ class TypeNodeBuilderSpec extends Specification {
 
     def "buildDeclaredMethods derives MethodNode anyParameterCarriesLiteralFamily by delegating to MethodFamilyResolver"() {
         given:
-        def g = graph()
+        def routeGraph = graph()
 
         when:
-        def nodes = TypeNodeBuilder."buildDeclaredMethods"(g, describe(LiteralParamHolder), Family.NONE)
+        def nodes = TypeNodeBuilder."buildDeclaredMethods"(routeGraph, describe(LiteralParamHolder), Family.NONE)
         def withFamily = nodes.find { it.methodName() == "withSensitiveParam" }
         def withoutFamily = nodes.find { it.methodName() == "noFamilyParam" }
 
@@ -509,14 +509,14 @@ class TypeNodeBuilderSpec extends Specification {
 
     def "buildToStringFieldChain produces root layer FieldRenderSlot whose isRootLayer is true and declaringClassInternalName matches rootType internal name when root declares eligible non-suppress fields"() {
         given:
-        def g = graph()
+        def routeGraph = graph()
         def rootType = describe(RootOnlyFields)
         def rootPackage = "org.libprunus.core.plugin.aot.log.fixture.typenodebuilder"
         def rootFields = TypeNodeBuilder."buildDeclaredFields"(rootType, Family.NONE)
 
         when:
         def slots = TypeNodeBuilder."buildToStringFieldChain"(
-                g, rootType, "RootOnlyFields", rootPackage, rootFields)
+                routeGraph, rootType, "RootOnlyFields", rootPackage, rootFields)
 
         then:
         slots*.name() == ["a", "b"]
@@ -526,14 +526,14 @@ class TypeNodeBuilderSpec extends Specification {
 
     def "buildToStringFieldChain stops ancestor walk at java.lang.Object emitting only root layer slots when root extends Object directly"() {
         given:
-        def g = graph()
+        def routeGraph = graph()
         def rootType = describe(RootOnlyFields)
         def rootPackage = "org.libprunus.core.plugin.aot.log.fixture.typenodebuilder"
         def rootFields = TypeNodeBuilder."buildDeclaredFields"(rootType, Family.NONE)
 
         when:
         def slots = TypeNodeBuilder."buildToStringFieldChain"(
-                g, rootType, "RootOnlyFields", rootPackage, rootFields)
+                routeGraph, rootType, "RootOnlyFields", rootPackage, rootFields)
 
         then:
         slots.size() == 2
@@ -542,14 +542,14 @@ class TypeNodeBuilderSpec extends Specification {
 
     def "buildToStringFieldChain extends ancestor walk past non-Object superclass emitting both root and ancestor layer slots and labeling ancestor slots with isRootLayer false"() {
         given:
-        def g = graph()
+        def routeGraph = graph()
         def rootType = describe(SamePackageChild)
         def rootPackage = "org.libprunus.core.plugin.aot.log.fixture.typenodebuilder"
         def rootFields = TypeNodeBuilder."buildDeclaredFields"(rootType, Family.NONE)
 
         when:
         def slots = TypeNodeBuilder."buildToStringFieldChain"(
-                g, rootType, "SamePackageChild", rootPackage, rootFields)
+                routeGraph, rootType, "SamePackageChild", rootPackage, rootFields)
 
         then:
         slots*.name().containsAll(["c", "b"])
@@ -569,13 +569,13 @@ class TypeNodeBuilderSpec extends Specification {
             }
             TypeNodeBuilder.build(holder, type)
         } as RegistryRouteGraph.TypeNodeFactory
-        def g = new RegistryRouteGraph(metadata, [], [], throwingFactory)
+        def routeGraph = new RegistryRouteGraph(metadata, [], [], throwingFactory)
         def rootPackage = "org.libprunus.core.plugin.aot.log.fixture.typenodebuilder"
         def rootFields = TypeNodeBuilder."buildDeclaredFields"(rootType, Family.NONE)
 
         when:
         def slots = TypeNodeBuilder."buildToStringFieldChain"(
-                g, rootType, "SamePackageChild", rootPackage, rootFields)
+                routeGraph, rootType, "SamePackageChild", rootPackage, rootFields)
 
         then:
         noExceptionThrown()
@@ -585,14 +585,14 @@ class TypeNodeBuilderSpec extends Specification {
 
     def "buildToStringFieldChain skips ancestor fields whose family is SUPPRESS while still emitting other eligible ancestor fields"() {
         given:
-        def g = graph()
+        def routeGraph = graph()
         def rootType = describe(SuppressedAncestorChild)
         def rootPackage = "org.libprunus.core.plugin.aot.log.fixture.typenodebuilder"
         def rootFields = TypeNodeBuilder."buildDeclaredFields"(rootType, Family.NONE)
 
         when:
         def slots = TypeNodeBuilder."buildToStringFieldChain"(
-                g, rootType, "SuppressedAncestorChild", rootPackage, rootFields)
+                routeGraph, rootType, "SuppressedAncestorChild", rootPackage, rootFields)
 
         then:
         slots*.name().contains("c")
@@ -602,14 +602,14 @@ class TypeNodeBuilderSpec extends Specification {
 
     def "buildToStringFieldChain skips root layer fields whose family is SUPPRESS while still emitting other eligible root fields"() {
         given:
-        def g = graph()
+        def routeGraph = graph()
         def rootType = describe(RootWithSuppressedField)
         def rootPackage = "org.libprunus.core.plugin.aot.log.fixture.typenodebuilder"
         def rootFields = TypeNodeBuilder."buildDeclaredFields"(rootType, Family.NONE)
 
         when:
         def slots = TypeNodeBuilder."buildToStringFieldChain"(
-                g, rootType, "RootWithSuppressedField", rootPackage, rootFields)
+                routeGraph, rootType, "RootWithSuppressedField", rootPackage, rootFields)
 
         then:
         slots*.name() == ["kept"]
@@ -618,13 +618,13 @@ class TypeNodeBuilderSpec extends Specification {
 
     def "buildToStringFieldChain skips package-private ancestor fields whose declaring package differs from root package while still emitting public and protected ancestor fields"() {
         given:
-        def g = graph()
+        def routeGraph = graph()
         def rootType = describe(CrossPackageChild)
         def rootFields = TypeNodeBuilder."buildDeclaredFields"(rootType, Family.NONE)
 
         when:
         def slots = TypeNodeBuilder."buildToStringFieldChain"(
-                g, rootType, "CrossPackageChild",
+                routeGraph, rootType, "CrossPackageChild",
                 "org.libprunus.core.plugin.aot.log.fixture.crosspackage", rootFields)
 
         then:

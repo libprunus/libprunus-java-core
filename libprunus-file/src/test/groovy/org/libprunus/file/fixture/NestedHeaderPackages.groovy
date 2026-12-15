@@ -13,12 +13,22 @@ final class NestedHeaderPackages {
     private static final int END_RECORD_LENGTH = 22
     private static final int END_RECORD_DIRECTORY_OFFSET_FIELD = 16
 
-    static byte[] carryingCopy(Map<String, byte[]> parts, String name) {
+    static byte[] carryingCopy(Map<String, byte[]> declaredParts, String name) {
+        archiveWithCarriedCopy(declaredParts, name, false)
+    }
+
+    static byte[] pointingAtCarriedCopy(Map<String, byte[]> declaredParts, String name) {
+        archiveWithCarriedCopy(declaredParts, name, true)
+    }
+
+    private static byte[] archiveWithCarriedCopy(Map<String, byte[]> declaredParts, String name, boolean pointAtCopy) {
+        Map<String, byte[]> parts = OfficeFileFixtures.withDefaultType(new LinkedHashMap<>(declaredParts),
+                'bin', 'application/octet-stream')
         byte[] copy = localEntry(name, parts[name])
         ByteArrayOutputStream output = new ByteArrayOutputStream()
-        new ZipOutputStream(output).withCloseable { zip ->
+        int copyOffset = new ZipOutputStream(output).withCloseable { zip ->
             parts.findAll { partName, content -> partName != name }.each { partName, content -> deflated(zip, partName, content) }
-            ZipEntry carrier = new ZipEntry('carrier.bin')
+            ZipEntry carrier = OfficeFileFixtures.zipEntry('carrier.bin')
             def checksum = new CRC32()
             checksum.update(copy)
             carrier.method = ZipEntry.STORED
@@ -26,19 +36,17 @@ final class NestedHeaderPackages {
             carrier.compressedSize = copy.length
             carrier.crc = checksum.value
             zip.putNextEntry(carrier)
+            int offset = output.size()
             zip.write(copy)
             zip.closeEntry()
             deflated(zip, name, parts[name])
+            offset
         }
-        output.toByteArray()
-    }
-
-    static byte[] pointingAtCarriedCopy(Map<String, byte[]> parts, String name) {
-        byte[] bytes = carryingCopy(parts, name)
-        byte[] copy = localEntry(name, parts[name])
-        int copyOffset = indexOf(bytes, copy)
-        assert copyOffset > 0
-        ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).putInt(centralHeader(bytes, name) + LOCAL_OFFSET_FIELD, copyOffset)
+        byte[] bytes = output.toByteArray()
+        if (pointAtCopy) {
+            ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+                    .putInt(centralHeader(bytes, name) + LOCAL_OFFSET_FIELD, copyOffset)
+        }
         bytes
     }
 
@@ -54,7 +62,7 @@ final class NestedHeaderPackages {
     }
 
     private static void deflated(ZipOutputStream zip, String name, byte[] content) {
-        zip.putNextEntry(new ZipEntry(name))
+        zip.putNextEntry(OfficeFileFixtures.zipEntry(name))
         zip.write(content)
         zip.closeEntry()
     }
@@ -73,12 +81,5 @@ final class NestedHeaderPackages {
             offset += CENTRAL_NAME_FIELD + nameLength + Short.toUnsignedInt(buffer.getShort(offset + 30)) + Short.toUnsignedInt(buffer.getShort(offset + 32))
         }
         throw new IllegalArgumentException("No central directory entry for ${name}")
-    }
-
-    private static int indexOf(byte[] bytes, byte[] pattern) {
-        for (int start = 0; start <= bytes.length - pattern.length; start++) {
-            if (Arrays.equals(bytes, start, start + pattern.length, pattern, 0, pattern.length)) return start
-        }
-        -1
     }
 }

@@ -41,15 +41,15 @@ class SyntheticMethodSkeletonSpec extends Specification {
         thrown(UnsupportedOperationException)
     }
 
-    def "fqcnForHandler joins class internal name (dot-converted), '#', method internal name and descriptor"() {
+    def "qualifiedMethodSignature joins class internal name (dot-converted), '#', method internal name and descriptor"() {
         given:
         def method = fixtureMethod(methodName)
 
         when:
-        def fqcn = SyntheticMethodSkeleton.fqcnForHandler(classInternalName, method)
+        def signature = SyntheticMethodSkeleton.qualifiedMethodSignature(classInternalName, method)
 
         then:
-        fqcn == expected
+        signature == expected
 
         where:
         classInternalName            | methodName     || expected
@@ -185,7 +185,7 @@ class SyntheticMethodSkeletonSpec extends Specification {
         def method = fixtureMethod("intParam")
         def eventSlot = 4
         def contextSlot = 5
-        def body = { mv, e, c -> } as SyntheticMethodSkeleton.BodyEmitter
+        def body = { methodVisitor, e, c -> } as SyntheticMethodSkeleton.BodyEmitter
 
         when:
         SyntheticMethodSkeleton.emitWithErrorBoundary(
@@ -199,11 +199,11 @@ class SyntheticMethodSkeletonSpec extends Specification {
         initInsns[3].kind == 'var' && initInsns[3].opcode == Opcodes.ASTORE && initInsns[3].slot == contextSlot
     }
 
-    def "emitWithErrorBoundary registers a single Throwable catch and emits handler LDC equal to fqcnForHandler output"() {
+    def "emitWithErrorBoundary registers a single Throwable catch and emits handler LDC equal to qualifiedMethodSignature output"() {
         given:
         def recording = new InstructionRecordingMethodVisitor()
         def method = fixtureMethod("intParam")
-        def body = { mv, eventSlot, contextSlot -> } as SyntheticMethodSkeleton.BodyEmitter
+        def body = { methodVisitor, eventSlot, contextSlot -> } as SyntheticMethodSkeleton.BodyEmitter
 
         when:
         SyntheticMethodSkeleton.emitWithErrorBoundary(
@@ -229,7 +229,7 @@ class SyntheticMethodSkeletonSpec extends Specification {
         def method = fixtureMethod("intParam")
         def eventSlot = 4
         def contextSlot = 5
-        def body = { mv, e, c -> mv.visitInsn(Opcodes.NOP) } as SyntheticMethodSkeleton.BodyEmitter
+        def body = { methodVisitor, e, c -> methodVisitor.visitInsn(Opcodes.NOP) } as SyntheticMethodSkeleton.BodyEmitter
 
         when:
         SyntheticMethodSkeleton.emitWithErrorBoundary(
@@ -267,13 +267,13 @@ class SyntheticMethodSkeletonSpec extends Specification {
         normalReturnIdx > logAndReleaseIdx
     }
 
-    def "emitWithErrorBoundary catch handler emits ASTORE exceptionSlot, LDC fqcn, ALOAD contextSlot, ALOAD exceptionSlot, INVOKESTATIC handleRenderFailure, RETURN in order"() {
+    def "emitWithErrorBoundary catch handler emits ASTORE exceptionSlot, LDC method signature, ALOAD contextSlot, ALOAD exceptionSlot, INVOKESTATIC handleRenderFailure, RETURN in order"() {
         given:
         def recording = new InstructionRecordingMethodVisitor()
         def method = fixtureMethod("intParam")
         def contextSlot = 5
         def exceptionSlot = 6
-        def body = { mv, e, c -> } as SyntheticMethodSkeleton.BodyEmitter
+        def body = { methodVisitor, e, c -> } as SyntheticMethodSkeleton.BodyEmitter
 
         when:
         SyntheticMethodSkeleton.emitWithErrorBoundary(
@@ -288,10 +288,10 @@ class SyntheticMethodSkeletonSpec extends Specification {
         def astoreExceptionIdx = recording.timeline.findIndexOf(handlerLabelIdx + 1) {
             it.kind == 'var' && it.opcode == Opcodes.ASTORE && it.slot == exceptionSlot
         }
-        def ldcFqcnIdx = recording.timeline.findIndexOf(astoreExceptionIdx + 1) {
+        def methodSignatureIndex = recording.timeline.findIndexOf(astoreExceptionIdx + 1) {
             it.kind == 'ldc' && it.value == "com.example.Target#intParam(I)V"
         }
-        def aloadContextIdx = recording.timeline.findIndexOf(ldcFqcnIdx + 1) {
+        def aloadContextIdx = recording.timeline.findIndexOf(methodSignatureIndex + 1) {
             it.kind == 'var' && it.opcode == Opcodes.ALOAD && it.slot == contextSlot
         }
         def aloadExceptionIdx = recording.timeline.findIndexOf(aloadContextIdx + 1) {
@@ -306,8 +306,8 @@ class SyntheticMethodSkeletonSpec extends Specification {
 
         handlerLabelIdx >= 0
         astoreExceptionIdx > handlerLabelIdx
-        ldcFqcnIdx > astoreExceptionIdx
-        aloadContextIdx > ldcFqcnIdx
+        methodSignatureIndex > astoreExceptionIdx
+        aloadContextIdx > methodSignatureIndex
         aloadExceptionIdx > aloadContextIdx
         handleStaticIdx > aloadExceptionIdx
         catchReturnIdx > handleStaticIdx
@@ -317,7 +317,7 @@ class SyntheticMethodSkeletonSpec extends Specification {
         given:
         def recording = new InstructionRecordingMethodVisitor()
         def method = fixtureMethod("intParam")
-        def body = { mv, e, c -> } as SyntheticMethodSkeleton.BodyEmitter
+        def body = { methodVisitor, e, c -> } as SyntheticMethodSkeleton.BodyEmitter
 
         when:
         SyntheticMethodSkeleton.emitWithErrorBoundary(
@@ -337,12 +337,9 @@ class SyntheticMethodSkeletonSpec extends Specification {
             it.kind == 'method' && it.opcode == Opcodes.INVOKEVIRTUAL && it.name == "logAndRelease"
         }
 
-        // prologue is 4 entries (insn/var/insn/var); tryStart must come after them
         tryStartIdx >= 4
-        // logAndRelease lies inside the try range
         logAndReleaseIdx > tryStartIdx
         tryEndIdx > logAndReleaseIdx
-        // handler is registered after tryEnd
         handlerIdx > tryEndIdx
     }
 
@@ -350,7 +347,7 @@ class SyntheticMethodSkeletonSpec extends Specification {
         given:
         def recording = new InstructionRecordingMethodVisitor()
         def method = fixtureMethod("intParam")
-        def body = { mv, e, c -> } as SyntheticMethodSkeleton.BodyEmitter
+        def body = { methodVisitor, e, c -> } as SyntheticMethodSkeleton.BodyEmitter
 
         when:
         SyntheticMethodSkeleton.emitWithErrorBoundary(
@@ -369,7 +366,7 @@ class SyntheticMethodSkeletonSpec extends Specification {
         def recording = new InstructionRecordingMethodVisitor()
         def method = fixtureMethod("intParam")
         def eventSlot = 4
-        def body = { mv, e, c -> } as SyntheticMethodSkeleton.BodyEmitter
+        def body = { methodVisitor, e, c -> } as SyntheticMethodSkeleton.BodyEmitter
         def extractors = [new FieldExtractorRef("f", "com/example/Target", "getF", "()Ljava/lang/String;", false)]
 
         when:
@@ -384,7 +381,6 @@ class SyntheticMethodSkeletonSpec extends Specification {
         enrichCalls[0].descriptor == "(Lorg/slf4j/spi/LoggingEventBuilder;)Lorg/slf4j/spi/LoggingEventBuilder;"
 
         and:
-        // enrich consumes ALOAD eventSlot, returns a new builder ASTORE'd back to the same slot
         def enrichInvokeIdx = recording.timeline.findIndexOf {
             it.kind == 'method' && it.opcode == Opcodes.INVOKESTATIC && it.name == '$lp$enrich'
         }
@@ -404,16 +400,16 @@ class SyntheticMethodSkeletonSpec extends Specification {
 
     def "emitWithErrorBoundary via enter and exit emitter facades registers a single Throwable catch routing to handleRenderFailure"() {
         given:
-        def cw = new ClassWriter(0)
-        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "test/Target", null, "java/lang/Object", null)
-        def capture = new TryCatchAndMethodCallCapturingClassVisitor(Opcodes.ASM9, cw)
+        def classWriter = new ClassWriter(0)
+        classWriter.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "test/Target", null, "java/lang/Object", null)
+        def capture = new TryCatchAndMethodCallCapturingClassVisitor(Opcodes.ASM9, classWriter)
         def method = fixtureMethod(fixtureName)
-        def ctx = new MethodLogContext("Fixture", fixtureName, ctxEnter, ctxExit)
+        def methodLogContext = new MethodLogContext("Fixture", fixtureName, contextEnterLevel, contextExitLevel)
         def request = new AotMethodLoggingTransformer.SyntheticMethodRequest(
-                method, defaultMethodPlan(method, ctxEnter, ctxExit), ctx, "")
+                method, defaultMethodPlan(method, contextEnterLevel, contextExitLevel), methodLogContext, "")
 
         when:
-        emitter(capture, "test/Target", request, [])
+        emitter.emit(capture, "test/Target", request, [])
 
         then:
         capture.catchTypes.size() == 1
@@ -423,67 +419,67 @@ class SyntheticMethodSkeletonSpec extends Specification {
         }
 
         where:
-        emitter                                    | fixtureName       | ctxEnter      | ctxExit
-        SyntheticEnterEmitter.&emit                | "intParam"        | LogLevel.INFO | LogLevel.OFF
-        SyntheticExitEmitter.&emit                 | "staticIntReturn" | LogLevel.OFF  | LogLevel.INFO
+        emitter              | fixtureName       | contextEnterLevel | contextExitLevel
+        EmitterFacade.ENTER  | "intParam"        | LogLevel.INFO     | LogLevel.OFF
+        EmitterFacade.EXIT   | "staticIntReturn" | LogLevel.OFF      | LogLevel.INFO
     }
 
-    def "emitWithErrorBoundary via enter and exit emitter facades LDCs handler fqcn including method descriptor"() {
+    def "emitWithErrorBoundary via enter and exit emitter facades loads the qualified method signature for the handler"() {
         given:
         def ldcValues = []
-        def cv = new LdcCapturingClassVisitor(ldcValues)
+        def ldcCapturingClassVisitor = new LdcCapturingClassVisitor(ldcValues)
         def method = fixtureMethod(fixtureName)
-        def ctx = new MethodLogContext("Fixture", fixtureName, ctxEnter, ctxExit)
+        def methodLogContext = new MethodLogContext("Fixture", fixtureName, contextEnterLevel, contextExitLevel)
         def request = new AotMethodLoggingTransformer.SyntheticMethodRequest(
-                method, defaultMethodPlan(method, ctxEnter, ctxExit), ctx, "")
+                method, defaultMethodPlan(method, contextEnterLevel, contextExitLevel), methodLogContext, "")
 
         when:
-        emitter(cv, "test/Fixture", request, [])
+        emitter.emit(ldcCapturingClassVisitor, "test/Fixture", request, [])
 
         then:
         ldcValues.contains(expectedLdc)
 
         where:
-        emitter                                    | fixtureName       | ctxEnter      | ctxExit       | expectedLdc
-        SyntheticEnterEmitter.&emit                | "intParam"        | LogLevel.INFO | LogLevel.OFF  | "test.Fixture#intParam(I)V"
-        SyntheticExitEmitter.&emit                 | "staticIntReturn" | LogLevel.OFF  | LogLevel.INFO | "test.Fixture#staticIntReturn(I)I"
+        emitter              | fixtureName       | contextEnterLevel | contextExitLevel | expectedLdc
+        EmitterFacade.ENTER  | "intParam"        | LogLevel.INFO     | LogLevel.OFF     | "test.Fixture#intParam(I)V"
+        EmitterFacade.EXIT   | "staticIntReturn" | LogLevel.OFF      | LogLevel.INFO    | "test.Fixture#staticIntReturn(I)I"
     }
 
     def "emitWithErrorBoundary via enter and exit emitter facades ASTOREs eventSlot before invoking enrich"() {
         given:
-        def cw = new ClassWriter(0)
-        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "test/Target", null, "java/lang/Object", null)
-        def capture = new EventSlotEnrichOrderCapturingClassVisitor(Opcodes.ASM9, cw)
+        def classWriter = new ClassWriter(0)
+        classWriter.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "test/Target", null, "java/lang/Object", null)
+        def capture = new EventSlotEnrichOrderCapturingClassVisitor(Opcodes.ASM9, classWriter)
         def method = fixtureMethod(fixtureName)
-        def ctx = new MethodLogContext("Fixture", fixtureName, ctxEnter, ctxExit)
+        def methodLogContext = new MethodLogContext("Fixture", fixtureName, contextEnterLevel, contextExitLevel)
         def request = new AotMethodLoggingTransformer.SyntheticMethodRequest(
-                method, defaultMethodPlan(method, ctxEnter, ctxExit), ctx, "")
+                method, defaultMethodPlan(method, contextEnterLevel, contextExitLevel), methodLogContext, "")
         def extractors = [new FieldExtractorRef("myField", "test/Config", "getMyField", "()Ljava/lang/String;", false)]
 
         when:
-        emitter(capture, "test/Target", request, extractors)
+        emitter.emit(capture, "test/Target", request, extractors)
 
         then:
         capture.enrichInvokeIndex >= 0
         capture.astoreEvents.any { it.counter < capture.enrichInvokeIndex && it.varIndex == expectedEventSlot }
 
         where:
-        emitter                                    | fixtureName       | ctxEnter      | ctxExit       | expectedEventSlot
-        SyntheticEnterEmitter.&emit                | "intParam"        | LogLevel.INFO | LogLevel.OFF  | 2
-        SyntheticExitEmitter.&emit                 | "staticIntReturn" | LogLevel.OFF  | LogLevel.INFO | 2
+        emitter              | fixtureName       | contextEnterLevel | contextExitLevel | expectedEventSlot
+        EmitterFacade.ENTER  | "intParam"        | LogLevel.INFO     | LogLevel.OFF     | 2
+        EmitterFacade.EXIT   | "staticIntReturn" | LogLevel.OFF      | LogLevel.INFO    | 2
     }
 
     def "emitWithErrorBoundary via enter and exit emitter facades guards isTruncated and markRenderTruncation before logAndRelease"() {
         given:
         def captured = []
-        def cv = new TruncationOrderCapturingClassVisitor(captured)
+        def truncationOrderCapturingClassVisitor = new TruncationOrderCapturingClassVisitor(captured)
         def method = fixtureMethod(fixtureName)
-        def ctx = new MethodLogContext("Fixture", fixtureName, ctxEnter, ctxExit)
+        def methodLogContext = new MethodLogContext("Fixture", fixtureName, contextEnterLevel, contextExitLevel)
         def request = new AotMethodLoggingTransformer.SyntheticMethodRequest(
-                method, defaultMethodPlan(method, ctxEnter, ctxExit), ctx, "")
+                method, defaultMethodPlan(method, contextEnterLevel, contextExitLevel), methodLogContext, "")
 
         when:
-        emitter(cv, "test/Fixture", request, [])
+        emitter.emit(truncationOrderCapturingClassVisitor, "test/Fixture", request, [])
 
         then:
         def isTruncatedIdx = captured.findIndexOf {
@@ -513,9 +509,9 @@ class SyntheticMethodSkeletonSpec extends Specification {
         logAndReleaseIdx > markIdx
 
         where:
-        emitter                                    | fixtureName       | ctxEnter      | ctxExit
-        SyntheticEnterEmitter.&emit                | "intParam"        | LogLevel.INFO | LogLevel.OFF
-        SyntheticExitEmitter.&emit                 | "staticIntReturn" | LogLevel.OFF  | LogLevel.INFO
+        emitter              | fixtureName       | contextEnterLevel | contextExitLevel
+        EmitterFacade.ENTER  | "intParam"        | LogLevel.INFO     | LogLevel.OFF
+        EmitterFacade.EXIT   | "staticIntReturn" | LogLevel.OFF      | LogLevel.INFO
     }
 
     private static class InvokeRecord {
@@ -605,8 +601,8 @@ class SyntheticMethodSkeletonSpec extends Specification {
 
         @Override
         MethodVisitor visitMethod(int access, String name, String descriptor, String signature, String[] exceptions) {
-            def mv = super.visitMethod(access, name, descriptor, signature, exceptions)
-            return new MethodVisitor(Opcodes.ASM9, mv) {
+            def methodVisitor = super.visitMethod(access, name, descriptor, signature, exceptions)
+            return new MethodVisitor(Opcodes.ASM9, methodVisitor) {
                 @Override
                 void visitTryCatchBlock(Label start, Label end, Label handler, String type) {
                     catchTypes << type
@@ -648,8 +644,8 @@ class SyntheticMethodSkeletonSpec extends Specification {
 
         @Override
         MethodVisitor visitMethod(int access, String name, String descriptor, String signature, String[] exceptions) {
-            def mv = super.visitMethod(access, name, descriptor, signature, exceptions)
-            return new MethodVisitor(Opcodes.ASM9, mv) {
+            def methodVisitor = super.visitMethod(access, name, descriptor, signature, exceptions)
+            return new MethodVisitor(Opcodes.ASM9, methodVisitor) {
                 @Override
                 void visitVarInsn(int opcode, int varIndex) {
                     if (opcode == Opcodes.ASTORE) {
@@ -717,12 +713,28 @@ class SyntheticMethodSkeletonSpec extends Specification {
         }
     }
 
-    @SuppressWarnings("unused")
     static class Fixture {
         void voidNoArgs() {}
 
         void intParam(int x) {}
 
         static int staticIntReturn(int x) { return x }
+    }
+
+    private enum EmitterFacade {
+        ENTER {
+            @Override
+            void emit(ClassVisitor classVisitor, String classInternalName, request, List extractors) {
+                SyntheticEnterEmitter.emit(classVisitor, classInternalName, request, extractors)
+            }
+        },
+        EXIT {
+            @Override
+            void emit(ClassVisitor classVisitor, String classInternalName, request, List extractors) {
+                SyntheticExitEmitter.emit(classVisitor, classInternalName, request, extractors)
+            }
+        }
+
+        abstract void emit(ClassVisitor classVisitor, String classInternalName, request, List extractors)
     }
 }

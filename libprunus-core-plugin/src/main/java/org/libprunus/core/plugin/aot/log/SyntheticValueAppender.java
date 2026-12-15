@@ -10,22 +10,22 @@ final class SyntheticValueAppender {
         throw new UnsupportedOperationException();
     }
 
-    static void appendPrimitive(MethodVisitor mv, int contextSlot, Type type, int valueSlot) {
-        mv.visitVarInsn(Opcodes.ALOAD, contextSlot);
-        mv.visitVarInsn(type.getOpcode(Opcodes.ILOAD), valueSlot);
-        mv.visitMethodInsn(
+    static void appendPrimitive(MethodVisitor methodVisitor, int contextSlot, Type type, int valueSlot) {
+        methodVisitor.visitVarInsn(Opcodes.ALOAD, contextSlot);
+        methodVisitor.visitVarInsn(type.getOpcode(Opcodes.ILOAD), valueSlot);
+        methodVisitor.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
                 AsmDescriptors.STRING_BUILDER_WITH_CONTEXT_INTERNAL_NAME,
                 "append",
                 AsmDescriptors.contextAppendPrimitiveDescriptor(type),
                 false);
-        mv.visitInsn(Opcodes.POP);
+        methodVisitor.visitInsn(Opcodes.POP);
     }
 
-    static void appendRender(MethodVisitor mv, int contextSlot, int valueSlot) {
-        mv.visitVarInsn(Opcodes.ALOAD, contextSlot);
-        mv.visitVarInsn(Opcodes.ALOAD, valueSlot);
-        mv.visitMethodInsn(
+    static void appendRender(MethodVisitor methodVisitor, int contextSlot, int valueSlot) {
+        methodVisitor.visitVarInsn(Opcodes.ALOAD, contextSlot);
+        methodVisitor.visitVarInsn(Opcodes.ALOAD, valueSlot);
+        methodVisitor.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
                 AsmDescriptors.STRING_BUILDER_WITH_CONTEXT_INTERNAL_NAME,
                 "render",

@@ -6,11 +6,11 @@ class ToStringRuleSpec extends Specification {
 
     def "constructor preserves routeId verbatim"() {
         given:
-        def rule = new ToStringRule(
-                "ts-route-1",
+        def selectors = new ProfileSelectors(
                 ["com.app"],
                 ["com.app.internal"],
                 ["Service"])
+        def rule = new ToStringRule("ts-route-1", selectors)
 
         expect:
         rule.routeId() == "ts-route-1"
@@ -21,7 +21,7 @@ class ToStringRuleSpec extends Specification {
         def include = ["com.foo"] as ArrayList<String>
         def exclude = ["com.bar"] as ArrayList<String>
         def suffix = ["Service"] as ArrayList<String>
-        def rule = new ToStringRule("ts-route-copy", include, exclude, suffix)
+        def rule = new ToStringRule("ts-route-copy", new ProfileSelectors(include, exclude, suffix))
 
         expect:
         rule.matches("com.foo", "OrderService")
@@ -41,9 +41,7 @@ class ToStringRuleSpec extends Specification {
         given:
         def rule = new ToStringRule(
                 "ts-route-positive",
-                ["com.app"],
-                ["com.other"],
-                ["Service"])
+                new ProfileSelectors(["com.app"], ["com.other"], ["Service"]))
 
         expect:
         rule.matches("com.app", "OrderService")
@@ -54,9 +52,7 @@ class ToStringRuleSpec extends Specification {
         given:
         def rule = new ToStringRule(
                 "ts-route-include-miss",
-                ["com.app"],
-                [],
-                ["Service"])
+                new ProfileSelectors(["com.app"], [], ["Service"]))
 
         expect:
         !rule.matches("org.unrelated", "OrderService")
@@ -65,11 +61,11 @@ class ToStringRuleSpec extends Specification {
 
     def "matches short-circuits to false when an exclude prefix hits even though include and suffix would both match, and passes through when exclude misses"() {
         given:
-        def rule = new ToStringRule(
-                "ts-route-exclude",
+        def selectors = new ProfileSelectors(
                 ["com.app"],
                 ["com.app.internal"],
                 ["Service"])
+        def rule = new ToStringRule("ts-route-exclude", selectors)
 
         expect:
         !rule.matches("com.app.internal", "OrderService")
@@ -80,9 +76,7 @@ class ToStringRuleSpec extends Specification {
         given:
         def rule = new ToStringRule(
                 "ts-route-suffix-gate",
-                ["com.app"],
-                [],
-                ["Service"])
+                new ProfileSelectors(["com.app"], [], ["Service"]))
 
         expect:
         !rule.matches("com.app", "OrderRepository")
@@ -93,9 +87,7 @@ class ToStringRuleSpec extends Specification {
         given:
         def rule = new ToStringRule(
                 "ts-route-empty-include",
-                [],
-                [],
-                ["Service"])
+                new ProfileSelectors([], [], ["Service"]))
 
         expect:
         !rule.matches("com.app", "OrderService")
@@ -105,9 +97,7 @@ class ToStringRuleSpec extends Specification {
         given:
         def rule = new ToStringRule(
                 "ts-route-empty-suffix",
-                ["com.app"],
-                [],
-                [])
+                new ProfileSelectors(["com.app"], [], []))
 
         expect:
         !rule.matches("com.app", "OrderService")

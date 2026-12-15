@@ -1,7 +1,7 @@
 package contract;
 
-public class SameLayerConflictSubject extends SameLayerConflictDoLogParent
-        implements SameLayerConflictSensitiveInterface {
+public class SameLayerConflictSubject extends SameLayerConflictSensitiveParent
+        implements SameLayerConflictDoLogInterface {
 
     @Override
     public String ifaceMarker() {

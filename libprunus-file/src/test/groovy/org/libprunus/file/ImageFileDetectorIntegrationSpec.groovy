@@ -10,6 +10,7 @@ import javax.imageio.ImageIO
 import javax.imageio.ImageWriteParam
 import javax.imageio.stream.FileImageOutputStream
 import org.libprunus.file.fixture.FileInspectionBudgetBuilder
+import org.libprunus.file.fixture.RefusalLog
 import spock.lang.Specification
 import spock.lang.TempDir
 
@@ -79,7 +80,7 @@ class ImageFileDetectorIntegrationSpec extends Specification {
         byte[] bytes = switch (scenario) {
             case InvalidImage.SIGNATURE_ONLY -> [137, 80, 78, 71, 13, 10, 26, 10] as byte[]
             case InvalidImage.TRUNCATED_JPEG -> [255, 216, 255, 224, 0, 16, 74, 70] as byte[]
-            case InvalidImage.WRONG_TYPE -> 'Sample notes'.bytes
+            case InvalidImage.WRONG_TYPE -> 'Team minutes'.bytes
             case InvalidImage.SHORTER_THAN_SIGNATURE -> [137, 80, 78, 71, 13, 10, 26] as byte[]
             case InvalidImage.SECOND_JPEG_SIGNATURE_BYTE_WRONG -> [255, 217, 255, 224, 0, 16, 74, 70] as byte[]
             case InvalidImage.THIRD_JPEG_SIGNATURE_BYTE_WRONG -> [255, 216, 0, 224, 0, 16, 74, 70] as byte[]
@@ -257,17 +258,23 @@ class ImageFileDetectorIntegrationSpec extends Specification {
         budget.prepareFile(bytes.length)
         budget.consumePhysicalBytes(PASSES * bytes.length - allowance)
 
+        def logs = RefusalLog.capture()
+
         when:
         def result = FileContentInspection.inspect(new ImageFileDetector(kind), file, budget)
 
         then:
         verifyAll {
+            logs.refusals() == ['FINE File inspection refused: rule=complexity stage=path']
             result == FileInspectionResult.TOO_COMPLEX
             budget.remainingPhysicalBytes() == 0
             budget.remainingExpandedBytes() == budget.maximumExpandedBytes()
             budget.depth == 0
             Files.readAllBytes(file) == bytes
         }
+
+        cleanup:
+        logs?.close()
 
         where:
         [kind, allowance] << [ImageFileDetector.Kind.values().toList(), [9, 20, 40]].combinations()

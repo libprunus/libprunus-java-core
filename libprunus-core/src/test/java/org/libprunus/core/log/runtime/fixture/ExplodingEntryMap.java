@@ -10,7 +10,7 @@ import java.util.Set;
  * A test-only {@link Map} whose single entry's {@link Map.Entry#getKey()} or
  * {@link Map.Entry#getValue()} throws a configured {@link RuntimeException}.
  *
- * <p>Implemented purely in Java with named inner classes — Groovy anonymous {@link Map.Entry}
+ * <p>Implemented purely in Java with named inner classes - Groovy anonymous {@link Map.Entry}
  * subclasses must be avoided here because Groovy's MOP can cause runaway recursion in fixture
  * accessor methods, producing a real {@link StackOverflowError} instead of the configured
  * throwable.

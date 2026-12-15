@@ -1,6 +1,6 @@
 package org.libprunus.document.word.fixture
 
-import org.libprunus.document.word.WordLimits
+import org.libprunus.document.word.inspection.WordLimits
 
 final class WordLimitsBuilder {
     static final long DEFAULT_TEMPLATE_BYTES = 1_000_000L

@@ -93,7 +93,6 @@ class SyntheticValueAppenderSpec extends Specification {
         int ifeqCount = 0
         int labelCount = 0
         int tryCatchBlockCount = 0
-        List<Integer> iloadVars = []
         List<Integer> primitiveLoadVars = []
         List<Integer> aloadVars = []
         List<Integer> astoreVars = []
@@ -110,9 +109,6 @@ class SyntheticValueAppenderSpec extends Specification {
             }
             if (opcode == Opcodes.ASTORE) {
                 astoreVars << varIndex
-            }
-            if (opcode == Opcodes.ILOAD) {
-                iloadVars << varIndex
             }
             if (opcode == Opcodes.ILOAD
                     || opcode == Opcodes.LLOAD

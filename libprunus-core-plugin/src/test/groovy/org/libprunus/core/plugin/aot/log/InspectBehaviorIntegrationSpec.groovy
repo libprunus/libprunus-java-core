@@ -4,7 +4,6 @@ import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.LoggerContext
 import ch.qos.logback.core.read.ListAppender
 import net.bytebuddy.ByteBuddy
-import net.bytebuddy.description.type.TypeDescription
 import net.bytebuddy.dynamic.ClassFileLocator
 import net.bytebuddy.jar.asm.ClassReader
 import net.bytebuddy.jar.asm.ClassVisitor
@@ -13,13 +12,12 @@ import net.bytebuddy.jar.asm.ConstantDynamic
 import net.bytebuddy.jar.asm.MethodVisitor
 import net.bytebuddy.jar.asm.Opcodes
 import net.bytebuddy.pool.TypePool
-import org.libprunus.core.config.CoreRuntimeConfig
 import org.libprunus.core.log.annotation.LogRegistry
 import org.libprunus.core.log.annotation.MethodLoggingProfile
 import org.libprunus.core.log.runtime.AbstractLogConfig
 import org.libprunus.core.log.runtime.LogRuntime
 import org.libprunus.core.log.runtime.LogRuntimeConfig
-import org.libprunus.core.plugin.aot.AotCompileContext
+import org.libprunus.core.plugin.aot.classfile.AotCompileContext
 import org.libprunus.core.plugin.aot.log.fixture.inspect.InspectBoundedGenericService
 import org.libprunus.core.plugin.aot.log.fixture.inspect.InspectClassAnnotatedService
 import org.libprunus.core.plugin.aot.log.fixture.inspect.InspectFilterService
@@ -36,7 +34,7 @@ import org.libprunus.core.plugin.aot.log.fixture.inspect.InspectPortAdapter
 import org.libprunus.core.plugin.aot.log.fixture.inspect.InspectRedundantService
 import org.libprunus.core.plugin.aot.log.fixture.inspect.InspectRegistry
 import org.libprunus.core.plugin.aot.log.fixture.inspect.InspectThrowingService
-import org.libprunus.core.plugin.aot.log.fixture.svc.ConcreteChainSvc
+import org.libprunus.core.plugin.aot.log.fixture.svc.ConcreteChainService
 import org.slf4j.Logger
 import spock.lang.Specification
 
@@ -49,15 +47,15 @@ class InspectBehaviorIntegrationSpec extends Specification {
                 @Override boolean isWhitelisted(Class<?> type) { return false }
             })
         } catch (IllegalStateException ignored) {}
-        LogRuntime.linkToDataPlane(new java.util.concurrent.atomic.AtomicReference<>(new CoreRuntimeConfig(new LogRuntimeConfig(true))))
+        LogRuntime.linkToDataPlane({ new LogRuntimeConfig(true) })
     }
 
     def setup() {
         LogRuntime.@boundMaxMessageLength = 512
-        LogRuntime.linkToDataPlane(new java.util.concurrent.atomic.AtomicReference<>(new CoreRuntimeConfig(new LogRuntimeConfig(true))))
+        LogRuntime.linkToDataPlane({ new LogRuntimeConfig(true) })
     }
 
-    // ── InspectMaskedService.lookup: @DoNotLog on id param ──
+    // -- InspectMaskedService.lookup: @DoNotLog on id param --
 
     def "lookup enter log contains fallback value and omits id param annotated with ignore"() {
         given:
@@ -83,7 +81,7 @@ class InspectBehaviorIntegrationSpec extends Specification {
         detachAppender(appender)
     }
 
-    // ── InspectMaskedService.transfer: method-level @Sensitive masks all params and return ──
+    // -- InspectMaskedService.transfer: method-level @Sensitive masks all params and return --
 
     def "transfer enter and exit logs mask all params and return value due to method-level @Sensitive"() {
         given:
@@ -109,7 +107,7 @@ class InspectBehaviorIntegrationSpec extends Specification {
         detachAppender(appender)
     }
 
-    // ── InspectMaskedService.rank: mixed primitive + reference params, enter log format ──
+    // -- InspectMaskedService.rank: mixed primitive + reference params, enter log format --
 
     def "rank enter and exit logs render primitive and reference params correctly"() {
         given:
@@ -135,7 +133,7 @@ class InspectBehaviorIntegrationSpec extends Specification {
         detachAppender(appender)
     }
 
-    // ── InspectMaskedService.describe: @DoNotLog on method (return) with @Sensitive on param ──
+    // -- InspectMaskedService.describe: @DoNotLog on method (return) with @Sensitive on param --
 
     def "describe enter log masks the id param while exit log omits the return value due to @DoNotLog on method"() {
         given:
@@ -161,7 +159,7 @@ class InspectBehaviorIntegrationSpec extends Specification {
         detachAppender(appender)
     }
 
-    // ── InspectPortAdapter.fetch: annotation inheritance + DEBUG level + field extractor ──
+    // -- InspectPortAdapter.fetch: annotation inheritance + DEBUG level + field extractor --
 
     def "fetch enter and exit logs follow inherited masking and ignore annotations from InspectPort interface"() {
         given:
@@ -224,7 +222,7 @@ class InspectBehaviorIntegrationSpec extends Specification {
         detachAppender(appender)
     }
 
-    // ── InspectRedundantService.resolve: redundant parent interface re-declaration (BFS pruning) ──
+    // -- InspectRedundantService.resolve: redundant parent interface re-declaration (BFS pruning) --
 
     def "transform of class with redundant interface re-declaration does not throw and applies child interface ALL masking"() {
         given:
@@ -250,7 +248,7 @@ class InspectBehaviorIntegrationSpec extends Specification {
         detachAppender(appender)
     }
 
-    // ── InspectGenericService.process: generic ancestor annotation inheritance end-to-end ──
+    // -- InspectGenericService.process: generic ancestor annotation inheritance end-to-end --
 
     def "transform of generic interface specialization inherits ancestor @Sensitive and masks the input parameter"() {
         given:
@@ -276,9 +274,7 @@ class InspectBehaviorIntegrationSpec extends Specification {
         detachAppender(appender)
     }
 
-    // ── InspectBoundedGenericService.normalize: declaredMethod fallback path when T equals bound type ──
-    // T extends CharSequence and T=CharSequence matches erasure; @Sensitive on the declared ancestor method
-    // is located by the declaredMethod fallback path in resolveEffectiveParamAnnotation.
+    // -- InspectBoundedGenericService.normalize: T equal to its bound inherits the ancestor's @Sensitive --
 
     def "bounded generic specialization with T equal to its bound inherits method-level @Sensitive and masks the param via declaredMethod fallback"() {
         given:
@@ -304,7 +300,7 @@ class InspectBehaviorIntegrationSpec extends Specification {
         detachAppender(appender)
     }
 
-    // ── InspectMaskedChildDto: subclass-declared field is not affected by parent class-level @Sensitive ──
+    // -- InspectMaskedChildDto: subclass-declared field is not affected by parent class-level @Sensitive --
 
     def "toString on InspectMaskedChildDto renders childSecret in plain text because parent class-level @Sensitive does not propagate to subclass-declared fields"() {
         given:
@@ -320,7 +316,7 @@ class InspectBehaviorIntegrationSpec extends Specification {
         result == "InspectMaskedChildDto(childSecret=sensitive-data, parentSecret=***)"
     }
 
-    // ── InspectClassAnnotatedService: class-level @Sensitive as default for all method params and return ──
+    // -- InspectClassAnnotatedService: class-level @Sensitive as default for all method params and return --
 
     def "greet enter and exit logs mask all params and return value due to class-level @Sensitive"() {
         given:
@@ -346,7 +342,7 @@ class InspectBehaviorIntegrationSpec extends Specification {
         detachAppender(appender)
     }
 
-    // ── InspectMixedMaskDto: field-level @DoLog overrides class-level @Sensitive ──
+    // -- InspectMixedMaskDto: field-level @DoLog overrides class-level @Sensitive --
 
     def "toString on InspectMixedMaskDto masks the unannotated field and renders the @DoLog field in plain text"() {
         given:
@@ -363,7 +359,7 @@ class InspectBehaviorIntegrationSpec extends Specification {
         result == "InspectMixedMaskDto(masked=***, unmasked=public-value)"
     }
 
-    // ── InspectOverriddenMaskChildDto: child @DoLog means child fields are plain, parent fields remain masked ──
+    // -- InspectOverriddenMaskChildDto: child @DoLog means child fields are plain, parent fields remain masked --
 
     def "toString on InspectOverriddenMaskChildDto renders childField in plain text and still masks parentSecret from the @Sensitive-annotated parent"() {
         given:
@@ -380,7 +376,7 @@ class InspectBehaviorIntegrationSpec extends Specification {
         result == "InspectOverriddenMaskChildDto(childField=child-value, parentSecret=***)"
     }
 
-    // ── InspectIgnoredFieldDto: @DoNotLog on field excludes it entirely from toString ──
+    // -- InspectIgnoredFieldDto: @DoNotLog on field excludes it entirely from toString --
 
     def "toString on InspectIgnoredFieldDto omits the field annotated with @DoNotLog entirely"() {
         given:
@@ -396,8 +392,6 @@ class InspectBehaviorIntegrationSpec extends Specification {
         then:
         result == "InspectIgnoredFieldDto(visible=show-this)"
     }
-
-    // ── LightweightInjectionVisitor: exception escape -- intentional design ──
 
     def "instrumented method propagates RuntimeException unchanged and emits no exit log"() {
         given:
@@ -423,12 +417,12 @@ class InspectBehaviorIntegrationSpec extends Specification {
         detachAppender(appender)
     }
 
-    // ── ConcreteChainSvc: abstract-class 3-level inheritance, class-level @Sensitive ──
+    // -- ConcreteChainService: abstract-class 3-level inheritance, class-level @Sensitive --
 
-    def "ConcreteChainSvc.fetch masks query param and return value due to class-level @Sensitive on AbstractChainSvc, and business return value is not corrupted"() {
+    def "ConcreteChainService.fetch masks query param and return value due to class-level @Sensitive on AbstractChainService, and business return value is not corrupted"() {
         given:
-        def bytes = transformWithRegistry(ConcreteChainSvc, SvcRegistry)
-        def (loaded, appender) = loadFreshWithLogCapture(bytes, ConcreteChainSvc.name)
+        def bytes = transformWithRegistry(ConcreteChainService, ChainServiceRegistry)
+        def (loaded, appender) = loadFreshWithLogCapture(bytes, ConcreteChainService.name)
         def instance = loaded.getDeclaredConstructor().newInstance()
 
         when:
@@ -439,17 +433,17 @@ class InspectBehaviorIntegrationSpec extends Specification {
 
         and:
         def enterMsg = filterMethodLogs(appender, "fetch").find { it.contains("[ENTER]") }
-        enterMsg == "|> [ENTER] ConcreteChainSvc.fetch(query=***)"
+        enterMsg == "|> [ENTER] ConcreteChainService.fetch(query=***)"
 
         and:
         def exitMsg = filterMethodLogs(appender, "fetch").find { it.contains("[EXIT]") }
-        exitMsg == "|< [EXIT] ConcreteChainSvc.fetch(value=***)"
+        exitMsg == "|< [EXIT] ConcreteChainService.fetch(value=***)"
 
         cleanup:
         detachAppender(appender)
     }
 
-    // ── InspectMultiReturnService: method logic integrity across varied return paths ──
+    // -- InspectMultiReturnService: method logic integrity across varied return paths --
 
     def "classify preserves each of its four return paths after instrumentation, and always masks the input param"() {
         given:
@@ -558,8 +552,7 @@ class InspectBehaviorIntegrationSpec extends Specification {
         detachAppender(appender)
     }
 
-    // ── InspectMultiReturnService.accumulate: long param shifts firstLocal, IINC + LSTORE/LLOAD must use shifted slots ──
-    // Long parameter forces firstLocal=4; shiftAmount=3 shifts local result(long) and i(int).
+    // -- InspectMultiReturnService.accumulate: long param shifts firstLocal, IINC + LSTORE/LLOAD must use shifted slots --
 
     def "accumulate logs exact enter and exit for long param and returns correct result after instrumentation"() {
         given:
@@ -567,7 +560,6 @@ class InspectBehaviorIntegrationSpec extends Specification {
         def (loaded, appender) = loadFreshWithLogCapture(bytes, InspectMultiReturnService.name)
         def instance = loaded.getDeclaredConstructor().newInstance()
 
-        // odd(i=1) then even(i=2): base - 1 + 2 = base + 1.
         when:
         def result = instance."accumulate"(10L, 2)
 
@@ -597,15 +589,14 @@ class InspectBehaviorIntegrationSpec extends Specification {
 
         where:
         base | steps | expected
-        10L  | 0     | 10L    // no iterations -- base returned unchanged
-        10L  | 1     | 9L     // odd only (i=1): base - 1
-        10L  | 2     | 11L    // odd then even (i=1,2): base - 1 + 2
-        10L  | 3     | 10L    // odd, even, odd (i=1,2,3): base - 1 + 2 - 1
-        10L  | 4     | 14L    // odd, even, odd, even (i=1,2,3,4): base - 1 + 2 - 1 + 4
+        10L  | 0     | 10L
+        10L  | 1     | 9L
+        10L  | 2     | 11L
+        10L  | 3     | 10L
+        10L  | 4     | 14L
     }
 
-    // ── InspectMultiReturnService.weighted: DSTORE/DLOAD on local double, IINC on local int ──
-    // Int params keep firstLocal=3; shiftAmount=3 shifts local double acc to slots 6-7 and int i to slot 8.
+    // -- InspectMultiReturnService.weighted: DSTORE/DLOAD on local double, IINC on local int --
 
     def "weighted returns correct double from odd and even branches after instrumentation, confirming DSTORE/DLOAD LVT slots are shifted correctly"() {
         given:
@@ -632,14 +623,13 @@ class InspectBehaviorIntegrationSpec extends Specification {
 
         where:
         base | steps | expected
-        1    | 0     | 0.0d    // no iterations
-        1    | 1     | -1.0d   // odd only: acc -= 1
-        1    | 2     | 1.0d    // odd then even: -1 + 2
-        1    | 4     | 4.0d    // odd, even, odd, even: -1+2-1+4
+        1    | 0     | 0.0d
+        1    | 1     | -1.0d
+        1    | 2     | 1.0d
+        1    | 4     | 4.0d
     }
 
-    // ── InspectMultiReturnService.average: FSTORE/FLOAD on local float, IINC on local int ──
-    // Int params keep firstLocal=3; shiftAmount=2 shifts local float acc to slot 5 and int i to slot 6.
+    // -- InspectMultiReturnService.average: FSTORE/FLOAD on local float, IINC on local int --
 
     def "average returns correct float from even and odd branches after instrumentation, confirming FSTORE/FLOAD LVT slots are shifted correctly"() {
         given:
@@ -666,14 +656,13 @@ class InspectBehaviorIntegrationSpec extends Specification {
 
         where:
         total | count | expected
-        10    | 0     | 10.0f   // no iterations
-        10    | 1     | 10.5f   // even only (i=0): acc += 0.5f
-        10    | 2     | 9.0f    // even then odd: +0.5f -1.5f
-        10    | 4     | 8.0f    // even, odd, even, odd: +0.5f -1.5f +0.5f -1.5f
+        10    | 0     | 10.0f
+        10    | 1     | 10.5f
+        10    | 2     | 9.0f
+        10    | 4     | 8.0f
     }
 
-    // ── InspectMultiReturnService.join: ASTORE/ALOAD on local StringBuilder, IINC on local int ──
-    // firstLocal=3; shiftAmount=2 shifts local StringBuilder sb to slot 5 and int i to slot 6.
+    // -- InspectMultiReturnService.join: ASTORE/ALOAD on local StringBuilder, IINC on local int --
 
     def "join builds correct string from local StringBuilder after instrumentation, confirming ASTORE/ALOAD LVT slots are shifted correctly"() {
         given:
@@ -700,14 +689,13 @@ class InspectBehaviorIntegrationSpec extends Specification {
 
         where:
         sep  | count | expected
-        "-"  | 0     | ""         // empty -- no ALOAD on sb body, only toString
-        "-"  | 1     | "0"        // single element -- no separator append
-        "-"  | 3     | "0-1-2"    // normal join with separator
-        "|"  | 4     | "0|1|2|3"  // different separator, four elements
+        "-"  | 0     | ""
+        "-"  | 1     | "0"
+        "-"  | 3     | "0-1-2"
+        "|"  | 4     | "0|1|2|3"
     }
 
-    // ── InspectMultiReturnService.complex: all LVT-shifted instruction categories in one body ──
-    // long+double params push firstLocal to 6; shiftAmount=2 shifts all 7 local variable slots.
+    // -- InspectMultiReturnService.complex: all LVT-shifted instruction categories in one body --
 
     def "complex logs exact enter and exit and returns correct result, confirming all LVT shifts -- IINC, LSTORE, DSTORE, FSTORE, ASTORE -- are applied correctly when interleaved"() {
         given:
@@ -715,7 +703,6 @@ class InspectBehaviorIntegrationSpec extends Specification {
         def (loaded, appender) = loadFreshWithLogCapture(bytes, InspectMultiReturnService.name)
         def instance = loaded.getDeclaredConstructor().newInstance()
 
-        // no break: all three items processed -- count=3, total=4, dsum=6.0, fsum=3.0f, buf=acd.
         when:
         def result = instance."complex"(10L, 2.0d, ["ab", "c", "d"])
 
@@ -745,13 +732,13 @@ class InspectBehaviorIntegrationSpec extends Specification {
 
         where:
         limit | scale | items                      | expected
-        10L   | 2.0d  | ["ab", "c", "d"]           | "3:4:6:3:acd"       // no break: all items consumed
-        3L    | 2.0d  | ["ab", "cd", "ef"]         | "102:4:4:2:ac"      // break at i=1: count+=100
-        100L  | 3.0d  | ["x", null, "y", ""]       | "0:2:6:2:xy"        // null and empty decrement count
-        1L    | 1.0d  | ["hello"]                   | "101:5:1:1:h"       // immediate break on first item
+        10L   | 2.0d  | ["ab", "c", "d"]           | "3:4:6:3:acd"
+        3L    | 2.0d  | ["ab", "cd", "ef"]         | "102:4:4:2:ac"
+        100L  | 3.0d  | ["x", null, "y", ""]       | "0:2:6:2:xy"
+        1L    | 1.0d  | ["hello"]                   | "101:5:1:1:h"
     }
 
-    // ── InspectOverloadService: 12 overloads of compute ──
+    // -- InspectOverloadService: overloads of compute --
 
     def "transformed InspectOverloadService has exactly one unique enter and exit synthetic method per compute overload with no duplicates"() {
         given:
@@ -763,20 +750,22 @@ class InspectBehaviorIntegrationSpec extends Specification {
         def exitMethods = allMethods.findAll { it.name.startsWith('$lp$exit$compute') }
         def cls = loadFresh(bytes, InspectOverloadService.name)
         cls.getDeclaredConstructor().newInstance()
+        def overloadCount = InspectOverloadService.declaredMethods.count { it.name == 'compute' }
 
         then:
-        enterMethods.size() == 12
-        enterMethods.collect { it.name }.toSet().size() == 12
+        overloadCount > 0
+        enterMethods.size() == overloadCount
+        enterMethods.collect { it.name }.toSet().size() == overloadCount
 
         and:
-        exitMethods.size() == 12
-        exitMethods.collect { it.name }.toSet().size() == 12
+        exitMethods.size() == overloadCount
+        exitMethods.collect { it.name }.toSet().size() == overloadCount
 
         and:
         noExceptionThrown()
     }
 
-    def "all 12 compute overloads return correct values and produce exact non-duplicate enter and exit logs after instrumentation"() {
+    def "all compute overloads return correct values and produce exact non-duplicate enter and exit logs after instrumentation"() {
         given:
         def bytes = transformWithRegistry(InspectOverloadService, InspectRegistry)
         def (loaded, appender) = loadFreshWithLogCapture(bytes, InspectOverloadService.name)
@@ -851,7 +840,7 @@ class InspectBehaviorIntegrationSpec extends Specification {
         detachAppender(appender)
     }
 
-    // ── InspectFilterService: reverse assertions for isUnloggableInfrastructureMethod and shouldIgnoreBusinessMethod ──
+    // -- InspectFilterService: reverse assertions for isUnloggableInfrastructureMethod and shouldIgnoreBusinessMethod --
 
     def "transformed InspectFilterService emits synthetic methods only for publicAction -- constructor, non-public, static, Object overrides, and @AutomatedProcessingIgnore methods are all filtered"() {
         given:
@@ -916,7 +905,7 @@ class InspectBehaviorIntegrationSpec extends Specification {
         detachAppender(appender)
     }
 
-    // ── InspectIgnoredClassService: class-level @AutomatedProcessingIgnore filters every method ──
+    // -- InspectIgnoredClassService: class-level @AutomatedProcessingIgnore filters every method --
 
     def "transformed InspectIgnoredClassService emits zero synthetic methods because the entire class is @AutomatedProcessingIgnore"() {
         given:
@@ -949,7 +938,7 @@ class InspectBehaviorIntegrationSpec extends Specification {
         detachAppender(appender)
     }
 
-    // ── Bridge method filtering: InspectGenericService.process(String) generates a process(Object) bridge that must be skipped ──
+    // -- Bridge method filtering: InspectGenericService.process(String) generates a process(Object) bridge that must be skipped --
 
     def "transformed InspectGenericService has exactly one synthetic enter and exit pair -- the compiler-generated bridge process(Object) is filtered out"() {
         given:
@@ -969,7 +958,7 @@ class InspectBehaviorIntegrationSpec extends Specification {
         exitMethods.size() == 1
     }
 
-    // ── method enter/exit truncation marker contract ──
+    // -- method enter/exit truncation marker contract --
 
     def "synthetic enter log ends with ...[TRUNCATED]) when a parameter overflows the budget"() {
         given:
@@ -1027,15 +1016,15 @@ class InspectBehaviorIntegrationSpec extends Specification {
         detachAppender(appender)
     }
 
-    // ── registries ──
+    // -- registries --
 
     @LogRegistry
     @MethodLoggingProfile(
             includePackages = ["org.libprunus.core.plugin.aot.log.fixture.svc"],
-            includeClassSuffixes = ["Svc"])
-    static class SvcRegistry {}
+            includeClassSuffixes = ["Service"])
+    static class ChainServiceRegistry {}
 
-    // ── helpers ──
+    // -- helpers --
 
     private static byte[] transformWithRegistry(Class<?> target, Class<?> registry) {
         def locator = ClassFileLocator.ForClassLoader.of(target.classLoader)
@@ -1059,17 +1048,17 @@ class InspectBehaviorIntegrationSpec extends Specification {
         logger.addAppender(appender)
         TEST_INJECTED_LOGGER = logger
 
-        def cr = new ClassReader(bytes)
-        def cw = new ClassWriter(cr, 0)
-        cr.accept(new ClassVisitor(Opcodes.ASM9, cw) {
+        def classReader = new ClassReader(bytes)
+        def classWriter = new ClassWriter(classReader, 0)
+        classReader.accept(new ClassVisitor(Opcodes.ASM9, classWriter) {
             @Override
             MethodVisitor visitMethod(int access, String name, String descriptor, String signature, String[] exceptions) {
-                def mv = super.visitMethod(access, name, descriptor, signature, exceptions)
-                return new MethodVisitor(Opcodes.ASM9, mv) {
+                def methodVisitor = super.visitMethod(access, name, descriptor, signature, exceptions)
+                return new MethodVisitor(Opcodes.ASM9, methodVisitor) {
                     @Override
                     void visitLdcInsn(Object value) {
                         if (value instanceof ConstantDynamic && value.getName() == "AOT_LOGGER") {
-                            mv.visitFieldInsn(Opcodes.GETSTATIC,
+                            methodVisitor.visitFieldInsn(Opcodes.GETSTATIC,
                                     "org/libprunus/core/plugin/aot/log/InspectBehaviorIntegrationSpec",
                                     "TEST_INJECTED_LOGGER",
                                     "Lorg/slf4j/Logger;")
@@ -1080,7 +1069,7 @@ class InspectBehaviorIntegrationSpec extends Specification {
                 }
             }
         }, 0)
-        [loadFresh(cw.toByteArray(), className), appender]
+        [loadFresh(classWriter.toByteArray(), className), appender]
     }
 
     private static Class<?> loadFresh(byte[] bytes, String className) {

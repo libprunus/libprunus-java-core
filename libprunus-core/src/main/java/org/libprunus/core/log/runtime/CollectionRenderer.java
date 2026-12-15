@@ -6,28 +6,8 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.RandomAccess;
 
-/**
- * Renders {@link Collection} values as {@code [e1, e2, ...]}.
- *
- * <p>Lists implementing {@link RandomAccess} use {@code get(int)} indexing; everything else
- * iterates via {@link Collection#iterator()}. The fast path absorbs the
- * {@link IndexOutOfBoundsException} that arises from concurrent {@link java.util.ArrayList}
- * shrink.
- *
- * <p>Exception bucketing inside the body:
- * <ul>
- *   <li>{@link ConcurrentModificationException} and {@link IndexOutOfBoundsException} →
- *       {@code "...[CME]"} via {@link StringBuilderWithContext#forceAppendAuditMarker}.
- *   <li>{@link Error} other than {@link StackOverflowError} is rethrown unchanged.
- *   <li>Every other {@link Throwable} (including {@link java.util.NoSuchElementException} and
- *       unchecked exceptions raised by user-supplied iterators) is recorded as
- *       {@code "...[<FQCN>]"} via {@link StringBuilderWithContext#appendThrowableFallback}.
- * </ul>
- *
- * <p>{@link StringBuilderWithContext#enterRenderDepth()} / {@link StringBuilderWithContext#exitRenderDepth()}
- * bracket the body; {@code exitRenderDepth} runs unconditionally via {@code finally}. The closing
- * {@code ']'} is silently dropped when the context is already truncated.
- */
+/** Renders Collection values as [e1, e2, ...]; failures are bucketed into markers.
+ * IndexOutOfBoundsException from a concurrently shrunk RandomAccess list is absorbed. */
 final class CollectionRenderer implements TypeRenderer {
 
     static final CollectionRenderer INSTANCE = new CollectionRenderer();

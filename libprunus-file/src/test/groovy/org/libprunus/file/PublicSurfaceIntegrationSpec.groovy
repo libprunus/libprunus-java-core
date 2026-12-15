@@ -10,14 +10,14 @@ import spock.lang.Specification
 
 class PublicSurfaceIntegrationSpec extends Specification {
     private static final String PACKAGE_PREFIX = 'org.libprunus.file.'
-    private static final List<String> ALLOWED_TYPE_PREFIXES = ['java.lang.', 'java.io.', 'java.nio.', 'java.util.', PACKAGE_PREFIX]
+    private static final List<String> ALLOWED_TYPE_PREFIXES = ['java.lang.', 'java.io.', 'java.nio.', 'java.net.', 'java.util.', PACKAGE_PREFIX]
     private static final List<String> FORBIDDEN_TYPE_PREFIXES = ['java.sql.', 'javax.sql.']
-    private static final List<Class<?>> ANCHORS = [FileContentDetector, StreamingFileContentDetector, FileContentInspection,
-            FileInspectionBudget, FileInspectionBudget.Exceeded, FileInspectionInput, FileInspectionLimits,
-            FileInspectionLimits.Builder, FileInspectionResult, ImageFileDetector, ImageFileDetector.Kind,
-            JsonFileDetector, OfficeFileDetector, OfficeFileDetector.Kind, PdfFileDetector, TextFileDetector]
+    private static final Path PRODUCTION_SOURCES = Path.of('src/main/java')
+    private static final java.util.regex.Pattern PUBLIC_TOP_LEVEL_TYPE =
+            java.util.regex.Pattern.compile('(?m)^public (?:(?:final|sealed|abstract|non-sealed|static) )*(?:class|interface|enum|record) ')
 
     @Shared List<Class<?>> classes = productionClasses()
+    @Shared List<String> anchors = publicTopLevelTypeNames()
 
     def "the walk reaches the production classes, a wrong root or a swallowed filter leaving it empty"() {
         given:
@@ -26,7 +26,8 @@ class PublicSurfaceIntegrationSpec extends Specification {
         expect:
         verifyAll {
             !classes.isEmpty()
-            publicTypes.containsAll(ANCHORS)
+            !anchors.isEmpty()
+            publicTypes*.name.containsAll(anchors)
             classes.size() > publicTypes.size()
         }
     }
@@ -43,9 +44,7 @@ class PublicSurfaceIntegrationSpec extends Specification {
         violations.toSorted() == []
 
         and: "over a predicate that still convicts, one convicting nothing being green and worthless"
-        staticMutable(MutableHolder.getDeclaredField('counter'))
-        !staticMutable(MutableHolder.getDeclaredField('LIMIT'))
-        !staticMutable(MutableHolder.getDeclaredField('instance'))
+        MutableHolder.declaredFields.findAll { staticMutable(it) }*.name == ['counter']
     }
 
     def "the public surface exposes only JDK types and the package's own types"() {
@@ -56,8 +55,8 @@ class PublicSurfaceIntegrationSpec extends Specification {
         }
 
         then:
-        signatures.keySet().containsAll(ANCHORS*.name)
-        signatures.values().every { !it.isEmpty() }
+        signatures.keySet().containsAll(anchors)
+        signatures.every { owner, referenced -> !referenced.isEmpty() || memberlessSealed(owner, signatures) }
         violations.toSorted() == []
 
         and: "over a predicate that still convicts"
@@ -65,6 +64,11 @@ class PublicSurfaceIntegrationSpec extends Specification {
         !permitted('com.fasterxml.jackson.core.JsonParser')
         permitted('java.nio.file.Path')
         permitted('org.libprunus.file.FileContentDetector')
+    }
+
+    private boolean memberlessSealed(String owner, Map<String, Set<String>> signatures) {
+        Class<?> type = classes.find { it.name == owner }
+        type.sealed && type.permittedSubclasses.length > 0 && type.permittedSubclasses.every { signatures.containsKey(it.name) }
     }
 
     private static boolean staticMutable(Field field) {
@@ -116,15 +120,32 @@ class PublicSurfaceIntegrationSpec extends Specification {
         members.findAll { (Modifier.isPublic(it.modifiers) || Modifier.isProtected(it.modifiers)) && !it.synthetic }
     }
 
+    private static List<String> publicTopLevelTypeNames() {
+        assert Files.isDirectory(PRODUCTION_SOURCES)
+        Files.walk(PRODUCTION_SOURCES).withCloseable { paths ->
+            paths.filter { it.toString().endsWith('.java') && it.fileName.toString() != 'package-info.java' }
+                    .filter { PUBLIC_TOP_LEVEL_TYPE.matcher(Files.readString(it)).find() }
+                    .map { PACKAGE_PREFIX + it.fileName.toString().replace('.java', '') }
+                    .sorted()
+                    .collect(Collectors.toList())
+        }
+    }
+
     private static List<Class<?>> productionClasses() {
         Path root = Path.of(FileContentDetector.protectionDomain.codeSource.location.toURI())
         assert Files.isDirectory(root)
+        Path testOutput = Path.of(PublicSurfaceIntegrationSpec.protectionDomain.codeSource.location.toURI())
+        List<URL> locations = [root.toUri().toURL()] + System.getProperty('java.class.path')
+                .split(File.pathSeparator).collect { Path.of(it).toAbsolutePath() }
+                .findAll { it != root && it != testOutput }.collect { it.toUri().toURL() }
+        def isolated = new URLClassLoader(locations as URL[], ClassLoader.getPlatformClassLoader())
         Files.walk(root).withCloseable { paths ->
-            paths.filter { it.toString().endsWith('.class') && it.fileName.toString() != 'package-info.class' }
+            paths.filter { it.toString().endsWith('.class') && !(it.fileName.toString() in ['package-info.class', 'module-info.class']) }
                     .map { root.relativize(it).toString() }
                     .map { it.substring(0, it.length() - '.class'.length()).replace('/', '.') }
                     .sorted()
-                    .map { Class.forName(it, false, FileContentDetector.classLoader) }
+                    .map { Class.forName(it, false, isolated) }
+                    .peek { assert Path.of(it.protectionDomain.codeSource.location.toURI()) == root : it.name }
                     .collect(Collectors.toList())
         }
     }

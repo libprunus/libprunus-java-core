@@ -1,0 +1,128 @@
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.result.ResolvedDependencyResult
+import org.gradle.process.CommandLineArgumentProvider
+
+plugins { id 'application' }
+
+enum Component { FORMAT, RENDERING }
+enum Launch { CLASSPATH, MODULE_PATH }
+def component = Component.valueOf(providers.gradleProperty('component').get())
+def launch = Launch.valueOf(providers.gradleProperty('launch').get())
+def format = component == Component.FORMAT
+def release = providers.gradleProperty('candidateVersion').get()
+def commonmarkVersion = providers.gradleProperty('commonmarkVersion')
+def mime4jVersion = providers.gradleProperty('mime4jVersion')
+def poiVersion = providers.gradleProperty('poiVersion')
+def artifact = format ? 'libprunus-document' : 'libprunus-document-rendering'
+
+dependencies { implementation "org.libprunus:$artifact:$release" }
+sourceSets.main.java.setSrcDirs([format ? 'src/format/java' : 'src/rendering/java'])
+application { mainClass = format ? 'consumer.DocumentConsumer' : 'consumer.RenderingConsumer' }
+tasks.named('run', JavaExec) { enableAssertions = true }
+if (launch == Launch.MODULE_PATH && format) {
+    sourceSets.main.java.srcDir 'src/modular-format/java'
+    application { mainModule = 'org.libprunus.document.consumer' }
+    def runtimeArtifacts = configurations.runtimeClasspath.incoming.artifacts.resolvedArtifacts
+    def compileOnlyFiles = configurations.compileClasspath.incoming.artifacts.resolvedArtifacts.zip(runtimeArtifacts) {
+        compile, runtime ->
+        def provided = runtime.collect { it.id.componentIdentifier.moduleIdentifier }.toSet()
+        compile.findAll { !provided.contains(it.id.componentIdentifier.moduleIdentifier) }*.file
+    }
+    def compilePath = files(configurations.runtimeClasspath, compileOnlyFiles)
+    def trackPath = { task, path ->
+        task.modularity.inferModulePath.set(false)
+        task.inputs.files(path).withNormalizer(ClasspathNormalizer)
+        task.inputs.property('moduleFilenames', path.elements.map { entries -> entries*.asFile*.name })
+        task.classpath = files()
+    }
+    tasks.named('javadoc', Javadoc) {
+        trackPath(delegate, compilePath)
+        doFirst { task -> task.options.modulePath(compilePath.files.toList()) }
+    }
+    tasks.named('compileJava', JavaCompile) {
+        trackPath(delegate, compilePath)
+        options.compilerArgumentProviders.add({
+            ['--module-path', compilePath.asPath]
+        } as CommandLineArgumentProvider)
+        // Render compiler diagnostic keys independent of locale.
+        options.compilerArgs.add('-XDrawDiagnostics')
+    }
+    def modulePath = files(tasks.named('jar'), configurations.runtimeClasspath)
+    tasks.named('run', JavaExec) {
+        // Required automatic modules may derive their names from their JAR filenames.
+        // JavaExec needs modular launch enabled to emit --module. The empty classpath prevents inference.
+        classpath = files()
+        inputs.files(modulePath).withPropertyName('modulePath').withPathSensitivity(PathSensitivity.NAME_ONLY)
+        jvmArgumentProviders.add({
+            ['--show-module-resolution', '--module-path', modulePath.asPath]
+        } as CommandLineArgumentProvider)
+    }
+}
+
+def modules = { configuration ->
+    configuration.incoming.resolutionResult.allComponents*.id.findAll { it instanceof ModuleComponentIdentifier }
+}
+
+def directModules = { configuration ->
+    configuration.incoming.resolutionResult.rootComponent.map { root ->
+        def componentDependency = root.dependencies.find { dependency ->
+            dependency instanceof ResolvedDependencyResult &&
+                dependency.selected.id instanceof ModuleComponentIdentifier &&
+                dependency.selected.id.group == 'org.libprunus' && dependency.selected.id.module == artifact
+        }
+        assert componentDependency != null
+        componentDependency.selected.getDependenciesForVariant(componentDependency.resolvedVariant)
+            .findAll { it instanceof ResolvedDependencyResult && !it.constraint }
+            .collect { it.selected.id }
+            .findAll { it instanceof ModuleComponentIdentifier }
+    }
+}
+
+tasks.register('verifyConsumerDependencies') {
+    def compileModules = providers.provider { modules(configurations.compileClasspath) }
+    def runtimeModules = providers.provider { modules(configurations.runtimeClasspath) }
+    def directCompileModules = directModules(configurations.compileClasspath)
+    def directRuntimeModules = directModules(configurations.runtimeClasspath)
+    inputs.property('compileModules', compileModules.map { it*.displayName.sort() })
+    inputs.property('runtimeModules', runtimeModules.map { it*.displayName.sort() })
+    inputs.property('directCompileModules', directCompileModules.map { it*.displayName.sort() })
+    inputs.property('directRuntimeModules', directRuntimeModules.map { it*.displayName.sort() })
+    inputs.property('commonmarkVersion', commonmarkVersion)
+    inputs.property('poiVersion', poiVersion)
+    inputs.property('mime4jVersion', mime4jVersion)
+    doLast {
+        def compile = compileModules.get()
+        def runtime = runtimeModules.get()
+        def heavy = { id -> id.group in ['org.apache.james', 'org.commonmark', 'org.apache.poi', 'org.apache.pdfbox', 'org.apache.xmlbeans', 'org.nibor.autolink'] ||
+            id.module in ['libprunus-document', 'libprunus-crypto', 'libprunus-crypto-zip', 'libprunus-file', 'commons-compress'] }
+        assert compile.any { it.module == artifact && it.version == release }
+        assert runtime.any { it.module == artifact && it.version == release }
+        def formatApi = ['libprunus-file', 'libprunus-json']
+        def publicLeaks = compile.findAll {
+            heavy(it) && !(format && it.group == 'org.libprunus' && (it.module == artifact || it.module in formatApi))
+        }
+        if (!publicLeaks.empty) throw new GradleException("Document compile classpath exposes ${publicLeaks*.module}")
+        assert runtime.findAll { it.group == 'org.libprunus' }.every { it.version == release }
+        if (format) {
+            formatApi.each { member ->
+                def dependency = { id -> id.group == 'org.libprunus' && id.module == member && id.version == release }
+                assert directCompileModules.get().count(dependency) == 1
+                assert directRuntimeModules.get().count(dependency) == 1
+            }
+            def mailParser = { id -> id.group == 'org.apache.james' && id.module == 'apache-mime4j-core' &&
+                id.version == mime4jVersion.get() }
+            assert runtime.count(mailParser) == 1
+            assert directRuntimeModules.get().count(mailParser) == 1
+            assert runtime.count { it.module == 'poi-ooxml-full' && it.version == poiVersion.get() } == 1
+            assert !runtime.any { it.module == 'poi-ooxml-lite' }
+            def parsers = runtime.findAll { it.group == 'org.commonmark' }
+            def expected = ['commonmark', 'commonmark-ext-autolink', 'commonmark-ext-footnotes',
+                'commonmark-ext-gfm-strikethrough', 'commonmark-ext-gfm-tables', 'commonmark-ext-task-list-items']
+            assert !parsers.empty && parsers.size() == expected.size()
+            assert parsers*.module.sort() == expected && parsers.every { it.version == commonmarkVersion.get() }
+        } else {
+            assert !runtime.any(heavy)
+        }
+    }
+}
+tasks.named('run') { dependsOn 'verifyConsumerDependencies' }

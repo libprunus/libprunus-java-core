@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import jakarta.servlet.ServletException
 import org.libprunus.spring.error.fixture.MethodSecurityTestApp
+import org.spockframework.spring.EnableSharedInjection
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.http.HttpHeaders
@@ -17,17 +18,20 @@ import org.springframework.security.test.context.support.WithMockUser
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
 import org.springframework.web.context.WebApplicationContext
+import spock.lang.Shared
 import spock.lang.Specification
 
 @SpringBootTest(classes = MethodSecurityTestApp)
+@EnableSharedInjection
 class SecurityHandOffAdviceIntegrationSpec extends Specification {
 
+    @Shared
     @Autowired
     WebApplicationContext context
 
-    private MockMvc mockMvc
+    @Shared private MockMvc mockMvc
 
-    def setup() {
+    def setupSpec() {
         mockMvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build()
     }
 
@@ -98,7 +102,7 @@ class SecurityHandOffAdviceIntegrationSpec extends Specification {
         when:
         withoutSecurity.perform(get("/admin-only"))
 
-        then: "nothing catches it — FrameworkServlet wraps it and the container, not the outlet, answers"
+        then: "nothing catches it: FrameworkServlet wraps it and the container, not SecurityHandOffAdvice, answers"
         def failure = thrown(ServletException)
         failure.cause instanceof AuthorizationDeniedException
     }

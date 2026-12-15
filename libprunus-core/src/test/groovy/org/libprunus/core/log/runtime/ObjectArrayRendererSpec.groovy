@@ -1,18 +1,10 @@
 package org.libprunus.core.log.runtime
 
+import static org.libprunus.core.log.runtime.fixture.BudgetContextBuilder.contextWithBudget
+
 import spock.lang.Specification
 
 class ObjectArrayRendererSpec extends Specification {
-
-    private static StringBuilderWithContext contextOf(
-            StringBuilder builder,
-            int objectStartLength,
-            int maxObjectLength) {
-        def context = new StringBuilderWithContext(builder)
-        int absLimit = maxObjectLength < 0 ? Integer.MAX_VALUE : objectStartLength + maxObjectLength
-        context.setMaxMessageLength(absLimit)
-        context
-    }
 
     private static String render(Closure<?> call) {
         def builder = new StringBuilder()
@@ -20,7 +12,7 @@ class ObjectArrayRendererSpec extends Specification {
         builder.toString()
     }
 
-    private static Loggable soeLoggable() {
+    private static Loggable stackOverflowLoggable() {
         return { StringBuilderWithContext ctx ->
             throw new StackOverflowError("deep")
         } as Loggable
@@ -29,7 +21,7 @@ class ObjectArrayRendererSpec extends Specification {
     def "render produces correct output for various non-empty content sizes with unlimited budget and never trips truncation"() {
         given:
         def builder = new StringBuilder()
-        def context = contextOf(builder, 0, -1)
+        def context = contextWithBudget(builder, -1)
 
         when:
         ObjectArrayRenderer.INSTANCE.render(context, array)
@@ -49,7 +41,7 @@ class ObjectArrayRendererSpec extends Specification {
         given:
         Object[] array = (1..30).collect { it.toString() } as Object[]
         def builder = new StringBuilder()
-        def context = contextOf(builder, 0, -1)
+        def context = contextWithBudget(builder, -1)
 
         when:
         ObjectArrayRenderer.INSTANCE.render(context, array)
@@ -64,7 +56,7 @@ class ObjectArrayRendererSpec extends Specification {
         Object[] array = ["a", "b", "c"]
 
         when:
-        def result = render { b -> ObjectArrayRenderer.INSTANCE.render(contextOf(b, 0, 3), array) }
+        def result = render { b -> ObjectArrayRenderer.INSTANCE.render(contextWithBudget(b, 3), array) }
 
         then:
         result == "..."
@@ -73,7 +65,7 @@ class ObjectArrayRendererSpec extends Specification {
     def "render emits closing bracket for empty Object[] only when budget accommodates it and otherwise drops it via truncation latch"() {
         given:
         def builder = new StringBuilder()
-        def context = contextOf(builder, 0, budget)
+        def context = contextWithBudget(builder, budget)
 
         when:
         ObjectArrayRenderer.INSTANCE.render(context, [] as Object[])
@@ -93,7 +85,7 @@ class ObjectArrayRendererSpec extends Specification {
     def "render respects maxObjectLength covering all boundary paths for a single-element array"() {
         given:
         def builder = new StringBuilder()
-        def context = contextOf(builder, 0, budget)
+        def context = contextWithBudget(builder, budget)
 
         when:
         ObjectArrayRenderer.INSTANCE.render(context, ["A"] as Object[])
@@ -114,7 +106,7 @@ class ObjectArrayRendererSpec extends Specification {
     def "render sweeps budget 0..6 for a two-element array covering truncation markers, separator-committed prefix, and full output"() {
         given:
         def builder = new StringBuilder()
-        def context = contextOf(builder, 0, budget)
+        def context = contextWithBudget(builder, budget)
 
         when:
         ObjectArrayRenderer.INSTANCE.render(context, ["A", "B"] as Object[])
@@ -139,7 +131,7 @@ class ObjectArrayRendererSpec extends Specification {
     def "render exits try block via element[0] truncation when budget admits opening bracket but not the first element and still closes with truncation marker"() {
         given:
         def builder = new StringBuilder()
-        def context = contextOf(builder, 0, 5)
+        def context = contextWithBudget(builder, 5)
         int depthBefore = context.@renderDepth
 
         when: "budget=5 lets '[' land (length=1) but 'AAAAA' overflows the remaining 4 chars and triggers value-level truncation"
@@ -170,14 +162,14 @@ class ObjectArrayRendererSpec extends Specification {
         context.isTruncated()
         !builder.toString().contains("payload-element")
 
-        and: "renderDepth was not decremented by a stray finally — the boundary still rejects a further enter"
+        and: "renderDepth was not decremented by a stray finally - the boundary still rejects a further enter"
         !context.enterRenderDepth()
     }
 
     def "render with objectStartLength set to prefix length correctly shares budget from the prefix start position"() {
         given:
         def builder = new StringBuilder("prefix")
-        def context = contextOf(builder, 6, 4)
+        def context = contextWithBudget(builder, 6 + 4)
 
         when:
         ObjectArrayRenderer.INSTANCE.render(context, ["A"] as Object[])
@@ -191,7 +183,7 @@ class ObjectArrayRendererSpec extends Specification {
         given:
         def array = [null, "B"] as Object[]
         def builder = new StringBuilder()
-        def context = contextOf(builder, 0, -1)
+        def context = contextWithBudget(builder, -1)
 
         when:
         ObjectArrayRenderer.INSTANCE.render(context, array)
@@ -206,7 +198,7 @@ class ObjectArrayRendererSpec extends Specification {
         def inner = ["inner"] as Object[]
         def outer = [inner] as Object[]
         def builder = new StringBuilder()
-        def context = contextOf(builder, 0, -1)
+        def context = contextWithBudget(builder, -1)
 
         when:
         ObjectArrayRenderer.INSTANCE.render(context, outer)
@@ -238,7 +230,7 @@ class ObjectArrayRendererSpec extends Specification {
     def "render writes fallback marker and latches truncation correctly for try-block negative paths covering null array, SOE element, and RuntimeException element"() {
         given:
         def builder = new StringBuilder()
-        def context = contextOf(builder, 0, 100)
+        def context = contextWithBudget(builder, 100)
 
         when:
         ObjectArrayRenderer.INSTANCE.render(context, payload)
@@ -253,15 +245,15 @@ class ObjectArrayRendererSpec extends Specification {
         where:
         payload                                                                                                              || markerSubstring                       || expectedTruncated || mustContainAll                                                       || mustNotContainAny
         null                                                                                                                 || "[...[java.lang.NullPointerException]" || false             || ["[...[java.lang.NullPointerException]"]                             || []
-        [soeLoggable(), "tail"] as Object[]                                                                                  || "...[SOE]"                            || true              || []                                                                   || ["tail"]
-        ["First", soeLoggable(), "Third"] as Object[]                                                                        || "...[SOE]"                            || true              || ["First"]                                                            || ["Third"]
+        [stackOverflowLoggable(), "tail"] as Object[]                                                                                  || "...[SOE]"                            || true              || []                                                                   || ["tail"]
+        ["First", stackOverflowLoggable(), "Third"] as Object[]                                                                        || "...[SOE]"                            || true              || ["First"]                                                            || ["Third"]
         ["First", { StringBuilderWithContext ctx -> throw new RuntimeException("boom") } as Loggable, "Third"] as Object[]   || "...[java.lang.RuntimeException]"     || false             || ["[First, ...[java.lang.RuntimeException], Third]"]                  || []
     }
 
     def "render rethrows non-StackOverflowError Error subclasses thrown by an element and still decrements renderDepth via finally so the depth counter is not leaked"() {
         given:
         def builder = new StringBuilder()
-        def context = contextOf(builder, 0, 100)
+        def context = contextWithBudget(builder, 100)
         int depthBefore = context.@renderDepth
         Loggable crashLoggable = { StringBuilderWithContext ctx ->
             throw errorToThrow
@@ -290,13 +282,13 @@ class ObjectArrayRendererSpec extends Specification {
     def "render absorbs ClassCastException for any non-Object[] payload as fallback marker after writing the opening bracket"() {
         given:
         def builder = new StringBuilder()
-        def context = contextOf(builder, 0, 100)
+        def context = contextWithBudget(builder, 100)
         int depthBefore = context.@renderDepth
 
         when:
         ObjectArrayRenderer.INSTANCE.render(context, invalidValue)
 
-        then: "the cast moved inside try; CCE is bucketed by catch(Throwable) and recorded as fallback marker"
+        then: "CCE is bucketed by catch(Throwable) and recorded as a fallback marker"
         noExceptionThrown()
         builder.toString().startsWith("[")
         builder.toString().contains("[java.lang.ClassCastException]")
@@ -320,5 +312,4 @@ class ObjectArrayRendererSpec extends Specification {
             new double[]{1.0d}
         ]
     }
-
 }

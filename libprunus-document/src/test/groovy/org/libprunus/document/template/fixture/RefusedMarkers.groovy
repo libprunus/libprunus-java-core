@@ -13,7 +13,9 @@ final class RefusedMarkers {
         (TemplateRefusal.UNEXPECTED_PART_END)   : named('batch'),
         (TemplateRefusal.MISMATCHED_PART_END)   : inOpenPart('row', 'batch'),
         (TemplateRefusal.NESTED_PART)           : inOpenPart('row', 'batch'),
-        (TemplateRefusal.CONFLICTING_FIELD)     : named('group')]
+        (TemplateRefusal.CONFLICTING_FIELD)     : named('group'),
+        (TemplateRefusal.SCALAR_LIST_IN_PART)   : inOpenPart('group', 'batch'),
+        (TemplateRefusal.RESERVED_LIST_SUFFIX)  : unnamed()]
 
     private RefusedMarkers() {}
 

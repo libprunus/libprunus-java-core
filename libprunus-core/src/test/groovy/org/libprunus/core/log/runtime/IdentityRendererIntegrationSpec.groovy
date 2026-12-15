@@ -57,7 +57,7 @@ class IdentityRendererIntegrationSpec extends Specification {
         when:
         context.render(value)
 
-        then: "output matches canonical identity form — proving dispatch routed to IdentityRenderer"
+        then: "output matches canonical identity form - proving dispatch routed to IdentityRenderer"
         builder.toString() ==~ /\Q${value.getClass().getName()}\E@[0-9a-f]+/
 
         and: "toString() override never leaked into output"

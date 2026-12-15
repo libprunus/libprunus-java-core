@@ -1,15 +1,20 @@
 package org.libprunus.core.plugin
 
+import java.lang.module.ModuleDescriptor
 import java.util.jar.JarEntry
 import java.util.jar.JarOutputStream
 import org.gradle.testkit.runner.GradleRunner
-import org.libprunus.core.plugin.aot.PrunusPluginConstants
-import org.libprunus.core.plugin.testutil.IntegrationTestRepo
-import org.libprunus.core.plugin.testutil.SampleDependencyVersions
+import org.gradle.testkit.runner.TaskOutcome
+import org.libprunus.core.plugin.aot.configuration.PrunusPluginConstants
+import org.libprunus.core.plugin.aot.fixture.IntegrationTestRepo
+import org.libprunus.core.plugin.fixture.SampleDependencyVersions
 import spock.lang.Specification
 import spock.lang.TempDir
 
 class LibprunusCorePluginIntegrationSpec extends Specification {
+
+    private static final String SAMPLE_MODULE = 'sample.deployer'
+    private static final String DECLARED_PROVIDER = 'sample.DeclaredBinding'
 
     @TempDir
     File testProjectDir
@@ -126,7 +131,7 @@ class LibprunusCorePluginIntegrationSpec extends Specification {
         !generatedBindingRoot.exists() || generatedBindingRoot.listFiles().length == 0
     }
 
-    def "classes output contains binding impl and runtime callsite class files"() {
+    def "classes output contains the generated service provider and its registration"() {
         given:
         writeSampleProject(testProjectDir)
 
@@ -139,17 +144,75 @@ class LibprunusCorePluginIntegrationSpec extends Specification {
 
         then:
         result.output.contains('BUILD SUCCESSFUL')
-        def generatedRoot = new File(testProjectDir, 'build/generated/classes/aot-binding/main/org/libprunus/aot/generated')
-        generatedRoot.isDirectory()
-        def generatedFiles = []
-        generatedRoot.eachFileRecurse { file ->
-            generatedFiles << file
-        }
-        generatedFiles.any { it.name == 'LogConfigBindingImpl.class' }
-        generatedFiles.any { it.name == 'RuntimeBindingCallsite.class' }
+        def generatedRoot = new File(testProjectDir, 'build/' + PrunusPluginConstants.GENERATED_AOT_BINDING_DIR)
+        def provider = new File(generatedRoot, PrunusPluginConstants.ABSTRACT_LOG_CONFIG_SERVICE_PATH).text.strip()
+        provider.endsWith('.' + PrunusPluginConstants.GENERATED_AOT_BINDING_IMPL_SIMPLE_NAME)
+        new File(generatedRoot, provider.replace('.', '/') + '.class').isFile()
     }
 
-    def "runtime classpath can invoke generated runtime binding callsite"() {
+    def "closed named deployer jar initializes its generated binding on the module path"() {
+        given:
+        writeNamedSampleProject(testProjectDir)
+
+        when:
+        def result = GradleRunner.create()
+                .withProjectDir(testProjectDir)
+                .withPluginClasspath()
+                .withArguments('verifyNamedAotRuntimeBinding')
+                .build()
+
+        then:
+        result.output.contains('BUILD SUCCESSFUL')
+        result.output.contains('Named deployer binding initialized')
+    }
+
+    def "weaving a named library leaves its descriptor without a generated binding provider"() {
+        given:
+        writeNamedSampleProject(testProjectDir)
+        new File(testProjectDir, 'build.gradle') << '''
+prunus.aot.mode.set(org.libprunus.core.plugin.aot.AotMode.LIBRARY)
+'''
+
+        when:
+        def result = GradleRunner.create()
+                .withProjectDir(testProjectDir)
+                .withPluginClasspath()
+                .withDebug(true)
+                .withArguments('classes')
+                .build()
+        def descriptor = readWovenModule(testProjectDir)
+
+        then:
+        verifyAll {
+            result.task(':byteBuddy')?.outcome == TaskOutcome.SUCCESS
+            descriptor.name() == SAMPLE_MODULE
+            descriptor.provides().empty
+        }
+    }
+
+    def "weaving a named application leaves its declared binding provider as the only registration"() {
+        given:
+        writeNamedSampleProject(testProjectDir, DECLARED_PROVIDER)
+
+        when:
+        def result = GradleRunner.create()
+                .withProjectDir(testProjectDir)
+                .withPluginClasspath()
+                .withDebug(true)
+                .withArguments('classes')
+                .build()
+        def descriptor = readWovenModule(testProjectDir)
+
+        then:
+        verifyAll {
+            result.task(':byteBuddy')?.outcome == TaskOutcome.SUCCESS
+            descriptor.provides().size() == 1
+            descriptor.provides()*.service() == [PrunusPluginConstants.ABSTRACT_LOG_CONFIG_FQCN]
+            descriptor.provides()*.providers() == [[DECLARED_PROVIDER]]
+        }
+    }
+
+    def "runtime classpath can load the generated binding through its service registration"() {
         given:
         writeSampleProject(testProjectDir)
 
@@ -163,22 +226,6 @@ class LibprunusCorePluginIntegrationSpec extends Specification {
         then:
         result.output.contains('BUILD SUCCESSFUL')
         result.output.contains(':verifyAotRuntimeBinding')
-    }
-
-    def "runtime classpath can discover and invoke callsite via pointer file"() {
-        given:
-        writeSampleProject(testProjectDir)
-
-        when:
-        def result = GradleRunner.create()
-                .withProjectDir(testProjectDir)
-                .withPluginClasspath()
-                .withArguments('verifyAotRuntimeCallsiteDiscovery')
-                .build()
-
-        then:
-        result.output.contains('BUILD SUCCESSFUL')
-        result.output.contains(':verifyAotRuntimeCallsiteDiscovery')
     }
 
     def "resolve task fails when explicit provider binding class property points to missing class"() {
@@ -220,7 +267,6 @@ class LibprunusCorePluginIntegrationSpec extends Specification {
 
     def "build fails when a production package lacks @NullMarked (RequireExplicitNullMarking)"() {
         given:
-        def escapedRepo = IntegrationTestRepo.escapedPath()
         new File(testProjectDir, 'settings.gradle').text = """
 rootProject.name = 'require-null-marking'
 """.stripIndent()
@@ -230,9 +276,10 @@ plugins {
 }
 
 repositories {
+LOCAL_REPOSITORY
     mavenCentral()
 }
-''').replace('mavenCentral()', "maven { url '${escapedRepo}'; metadataSources { artifact() } }\n    mavenCentral()")
+''').replace('LOCAL_REPOSITORY', IntegrationTestRepo.repositoryBlock(4))
         def sourceDir = new File(testProjectDir, 'src/main/java/sample')
         sourceDir.mkdirs()
         new File(sourceDir, 'Unmarked.java').text = '''
@@ -258,8 +305,86 @@ public class Unmarked {}
         writeSampleProject(projectDir, [])
     }
 
+    private static void writeNamedSampleProject(File projectDir, String declaredProvider = '') {
+        writeSampleProject(projectDir)
+        new File(projectDir, 'build.gradle') << """
+dependencies {
+    implementation 'org.slf4j:slf4j-api:${SampleDependencyVersions.SLF4J}'
+}
+
+afterEvaluate {
+    afterEvaluate {
+        group = 'sample.deployment'
+        version = '1.2.0'
+    }
+}
+
+tasks.register('verifyNamedAotRuntimeBinding', JavaExec) {
+    classpath = files(tasks.named('jar')) + configurations.runtimeClasspath
+    javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
+    mainModule.set('${SAMPLE_MODULE}')
+    mainClass.set('sample.BindingProbe')
+    timeout.set(java.time.Duration.ofMinutes(1))
+}
+"""
+        def serviceName = PrunusPluginConstants.ABSTRACT_LOG_CONFIG_FQCN
+        def provides = declaredProvider.isEmpty() ? '' : "    provides ${serviceName} with ${declaredProvider};\n"
+        new File(projectDir, 'src/main/java/module-info.java').text = """
+module ${SAMPLE_MODULE} {
+    requires org.libprunus.core;
+${provides}}
+"""
+        if (!declaredProvider.isEmpty()) {
+            new File(projectDir, 'src/main/java/sample/DeclaredBinding.java').text = '''
+package sample;
+
+import org.libprunus.core.log.runtime.AbstractLogConfig;
+
+public final class DeclaredBinding extends AbstractLogConfig {
+    private static final int MESSAGE_LENGTH = 640;
+
+    @Override
+    public int getMaxMessageLength() {
+        return MESSAGE_LENGTH;
+    }
+
+    @Override
+    public boolean isWhitelisted(Class<?> type) {
+        return false;
+    }
+}
+'''
+        }
+        new File(projectDir, 'src/main/java/sample/BindingProbe.java').text = '''
+package sample;
+
+import org.libprunus.core.log.runtime.LogRuntime;
+
+public final class BindingProbe {
+    public static void main(String[] args) {
+        var descriptor = BindingProbe.class.getModule().getDescriptor();
+        if (descriptor == null || descriptor.isOpen() || !descriptor.opens().isEmpty()) {
+            throw new AssertionError("Expected a closed named deployer module");
+        }
+        if (LogRuntime.isBindingInitialized()) {
+            throw new AssertionError("Expected an uninitialized binding");
+        }
+        LogRuntime.invokeCallsiteBinding(BindingProbe.class.getClassLoader());
+        if (!LogRuntime.isBindingInitialized()) {
+            throw new AssertionError("The deployer binding did not initialize");
+        }
+        System.out.println("Named deployer binding initialized");
+    }
+}
+'''
+    }
+
+    private static ModuleDescriptor readWovenModule(File projectDir) {
+        def descriptorPath = 'build/classes/java/main/' + PrunusPluginConstants.MODULE_DESCRIPTOR_PATH
+        new File(projectDir, descriptorPath).withInputStream { ModuleDescriptor.read(it) }
+    }
+
     private static void writeAotDisabledProject(File projectDir) {
-        def escapedRepo = IntegrationTestRepo.escapedPath()
         new File(projectDir, 'settings.gradle').text = """
 rootProject.name = 'aot-disabled-app'
 """.stripIndent()
@@ -269,13 +394,14 @@ plugins {
 }
 
 repositories {
+LOCAL_REPOSITORY
     mavenCentral()
 }
 
 tasks.withType(JavaCompile).configureEach {
     options.errorprone.disable('RequireExplicitNullMarking')
 }
-''').replace('mavenCentral()', "maven { url '${escapedRepo}'; metadataSources { artifact() } }\n    mavenCentral()")
+''').replace('LOCAL_REPOSITORY', IntegrationTestRepo.repositoryBlock(4))
         def sourceDir = new File(projectDir, 'src/main/java/sample')
         sourceDir.mkdirs()
         new File(sourceDir, 'PlainService.java').text = '''
@@ -293,16 +419,16 @@ public class PlainService {
         new File(projectDir, 'gradle.properties').text = "prunus.aot.provider.bindingClass=${bindingClassName}\n"
     }
 
-    private static void writeRuntimeOnlyDependencyForBindingClass(File projectDir, String fqcn) {
-        int dot = fqcn.lastIndexOf('.')
-        String classEntry = (dot > 0 ? fqcn.replace('.', '/') : fqcn) + '.class'
+    private static void writeRuntimeOnlyDependencyForBindingClass(File projectDir, String fullyQualifiedClassName) {
+        int dot = fullyQualifiedClassName.lastIndexOf('.')
+        String classEntry = (dot > 0 ? fullyQualifiedClassName.replace('.', '/') : fullyQualifiedClassName) + '.class'
         File libsDir = new File(projectDir, 'libs')
         libsDir.mkdirs()
         File jar = new File(libsDir, 'custom-binding.jar')
-        new JarOutputStream(new FileOutputStream(jar)).withCloseable { jos ->
-            jos.putNextEntry(new JarEntry(classEntry))
-            jos.write(new byte[0])
-            jos.closeEntry()
+        new JarOutputStream(new FileOutputStream(jar)).withCloseable { jarOutputStream ->
+            jarOutputStream.putNextEntry(new JarEntry(classEntry))
+            jarOutputStream.write(new byte[0])
+            jarOutputStream.closeEntry()
         }
         new File(projectDir, 'build.gradle') << "\ndependencies {\n    runtimeOnly files('libs/custom-binding.jar')\n}\n"
     }
@@ -311,7 +437,6 @@ public class PlainService {
         def whitelistAnnotation = toStringWhitelist.isEmpty()
             ? ""
             : "@DirectToStringWhitelist({${toStringWhitelist.collect { "${it}.class" }.join(', ')}})"
-        def escapedRepo = IntegrationTestRepo.escapedPath()
         def coreVersion = IntegrationTestRepo.CORE_VERSION
         new File(projectDir, 'settings.gradle').text = """
 rootProject.name = 'sample-app'
@@ -329,6 +454,7 @@ prunus {
 }
 
 repositories {
+LOCAL_REPOSITORY
     mavenCentral()
 }
 
@@ -343,7 +469,6 @@ dependencies {
 
 def mainClassesDir = layout.buildDirectory.dir('classes/java/main')
 def mainRuntimeClasspath = sourceSets.main.runtimeClasspath
-def aotBindingClassesDir = layout.buildDirectory.dir('generated/classes/aot-binding/main')
 
 tasks.register('verifyAotInstrumentation') {
     dependsOn tasks.named('classes')
@@ -397,49 +522,17 @@ tasks.register('verifyAotRuntimeBinding') {
     dependsOn tasks.named('classes')
     doLast {
         def runtimeUrls = mainRuntimeClasspath.files.collect { it.toURI().toURL() } as URL[]
-        def loader = new URLClassLoader(runtimeUrls, ClassLoader.systemClassLoader)
-        def generatedDir = aotBindingClassesDir.get().asFile
-        def generatedUrls = [generatedDir.toURI().toURL()] as URL[]
-        def generatedLoader = new URLClassLoader(generatedUrls + runtimeUrls, ClassLoader.systemClassLoader)
-        def generatedRoot = new File(generatedDir, 'org/libprunus/aot/generated')
-        assert generatedRoot.isDirectory(), 'Generated AOT binding directory must exist'
-        def callsiteFile = generatedRoot.listFiles().find { it.isDirectory() }?.toPath()?.resolve('RuntimeBindingCallsite.class')?.toFile()
-        assert callsiteFile != null && callsiteFile.isFile(), 'Generated runtime callsite class must exist'
-        def bindingId = callsiteFile.parentFile.name
-        def callsiteClass = generatedLoader.loadClass("org.libprunus.aot.generated.${bindingId}.RuntimeBindingCallsite")
-        callsiteClass.getDeclaredMethod('bind').invoke(null)
-        def logRuntime = generatedLoader.loadClass('org.libprunus.core.log.runtime.LogRuntime')
-        def globalConfigMethod = logRuntime.getDeclaredMethod('globalConfigBinding')
-        globalConfigMethod.setAccessible(true)
-        def globalBinding = globalConfigMethod.invoke(null)
-        assert globalBinding != null, 'LogRuntime.globalConfigBinding must be initialized'
-        assert globalBinding.getClass().name.endsWith('.LogConfigBindingImpl'), 'LogRuntime binding must be generated LogConfigBindingImpl'
+        new URLClassLoader(runtimeUrls, ClassLoader.systemClassLoader).withCloseable { loader ->
+            def logRuntime = loader.loadClass('org.libprunus.core.log.runtime.LogRuntime')
+            def initialized = logRuntime.getMethod('isBindingInitialized')
+            assert !initialized.invoke(null)
+            logRuntime.getMethod('invokeCallsiteBinding', ClassLoader).invoke(null, loader)
+            assert initialized.invoke(null)
+        }
     }
 }
 
-tasks.register('verifyAotRuntimeCallsiteDiscovery') {
-    dependsOn tasks.named('classes')
-    doLast {
-        def runtimeUrls = mainRuntimeClasspath.files.collect { it.toURI().toURL() } as URL[]
-        def generatedDir = aotBindingClassesDir.get().asFile
-        def generatedUrls = [generatedDir.toURI().toURL()] as URL[]
-        def generatedLoader = new URLClassLoader(generatedUrls + runtimeUrls, ClassLoader.systemClassLoader)
-
-        def pointerFile = new File(generatedDir, 'META-INF/prunus/aot/runtime-binding-callsite')
-        assert pointerFile.isFile(), 'Callsite pointer file must be generated'
-        def spiFile = new File(generatedDir, 'META-INF/services/org.libprunus.core.log.runtime.AbstractLogConfig')
-        assert spiFile.isFile(), 'SPI file must be generated'
-
-        def logRuntime = generatedLoader.loadClass('org.libprunus.core.log.runtime.LogRuntime')
-        logRuntime.getDeclaredMethod('invokeCallsiteBinding', ClassLoader).invoke(null, generatedLoader)
-        def globalConfigMethod = logRuntime.getDeclaredMethod('globalConfigBinding')
-        globalConfigMethod.setAccessible(true)
-        def globalBinding = globalConfigMethod.invoke(null)
-        assert globalBinding != null, 'LogRuntime.globalConfigBinding must be initialized via callsite discovery'
-        assert globalBinding.getClass().name.endsWith('.LogConfigBindingImpl'), 'LogRuntime binding must be generated LogConfigBindingImpl after callsite discovery'
-    }
-}
-''').replace('mavenCentral()', "maven { url '${escapedRepo}'; metadataSources { artifact() } }\n    mavenCentral()").replace('0.0.1-SNAPSHOT', coreVersion).replace('logback-classic:1.5.16', "logback-classic:${SampleDependencyVersions.LOGBACK}")
+''').replace('LOCAL_REPOSITORY', IntegrationTestRepo.repositoryBlock(4)).replace('0.0.1-SNAPSHOT', coreVersion).replace('logback-classic:1.5.16', "logback-classic:${SampleDependencyVersions.LOGBACK}")
         def sourceDir = new File(projectDir, 'src/main/java/sample')
         sourceDir.mkdirs()
         new File(sourceDir, 'SampleService.java').text = '''
@@ -595,7 +688,6 @@ public class LogContextRegistry {
     }
 
     private static void writeSampleProjectWithPropertyInspectionTask(File projectDir) {
-        def escapedRepo = IntegrationTestRepo.escapedPath()
         def coreVersion = IntegrationTestRepo.CORE_VERSION
         new File(projectDir, 'settings.gradle').text = """
 rootProject.name = 'sample-app'
@@ -613,6 +705,7 @@ prunus {
 }
 
 repositories {
+LOCAL_REPOSITORY
     mavenCentral()
 }
 
@@ -630,7 +723,7 @@ tasks.register('printByteBuddyClassesOutputDir') {
         println "CLASSES_DIR_PROP=${bbTask.inputs.properties['prunusAotClassesOutputDir']}"
     }
 }
-''').replace('mavenCentral()', "maven { url '${escapedRepo}'; metadataSources { artifact() } }\n    mavenCentral()").replace('0.0.1-SNAPSHOT', coreVersion)
+''').replace('LOCAL_REPOSITORY', IntegrationTestRepo.repositoryBlock(4)).replace('0.0.1-SNAPSHOT', coreVersion)
         def sourceDir = new File(projectDir, 'src/main/java/sample')
         sourceDir.mkdirs()
         new File(sourceDir, 'Dummy.java').text = '''

@@ -16,13 +16,13 @@ class AsmEmitHelperSpec extends Specification {
 
     def "appendString emits ALOAD contextSlot, LDC value, INVOKEVIRTUAL StringBuilderWithContext append, POP"() {
         given:
-        def mv = new RecordingMethodVisitor()
+        def methodVisitor = new RecordingMethodVisitor()
 
         when:
-        AsmEmitHelper.appendString(mv, 3, "foo")
+        AsmEmitHelper.appendString(methodVisitor, 3, "foo")
 
         then:
-        mv.events == [
+        methodVisitor.events == [
                 [kind: 'var', op: Opcodes.ALOAD, slot: 3],
                 [kind: 'ldc', value: "foo"],
                 [kind: 'method', op: Opcodes.INVOKEVIRTUAL, owner: AsmDescriptors.STRING_BUILDER_WITH_CONTEXT_INTERNAL_NAME, name: "append", desc: AsmDescriptors.CONTEXT_APPEND_TEXT_DESCRIPTOR, itf: false],
@@ -32,13 +32,13 @@ class AsmEmitHelperSpec extends Specification {
 
     def "appendString uses caller-supplied contextSlot for ALOAD slot index"() {
         given:
-        def mv = new RecordingMethodVisitor()
+        def methodVisitor = new RecordingMethodVisitor()
 
         when:
-        AsmEmitHelper.appendString(mv, contextSlot, "x")
+        AsmEmitHelper.appendString(methodVisitor, contextSlot, "x")
 
         then:
-        mv.events[0] == [kind: 'var', op: Opcodes.ALOAD, slot: contextSlot]
+        methodVisitor.events[0] == [kind: 'var', op: Opcodes.ALOAD, slot: contextSlot]
 
         where:
         contextSlot << [0, 1, 5, 255]
@@ -46,14 +46,14 @@ class AsmEmitHelperSpec extends Specification {
 
     def "appendString passes caller-supplied value to LDC instruction unchanged"() {
         given:
-        def mv = new RecordingMethodVisitor()
+        def methodVisitor = new RecordingMethodVisitor()
 
         when:
-        AsmEmitHelper.appendString(mv, 1, value)
+        AsmEmitHelper.appendString(methodVisitor, 1, value)
 
         then:
-        mv.events[1] == [kind: 'ldc', value: value]
-        mv.events[1].value.is(value)
+        methodVisitor.events[1] == [kind: 'ldc', value: value]
+        methodVisitor.events[1].value.is(value)
 
         where:
         value << ["", "ASCII", "non-ascii-zhongwen", "x" * 1024]
@@ -61,13 +61,13 @@ class AsmEmitHelperSpec extends Specification {
 
     def "markRenderTruncation emits ALOAD contextSlot then INVOKEVIRTUAL StringBuilderWithContext markRenderTruncation with no POP"() {
         given:
-        def mv = new RecordingMethodVisitor()
+        def methodVisitor = new RecordingMethodVisitor()
 
         when:
-        AsmEmitHelper.markRenderTruncation(mv, 4)
+        AsmEmitHelper.markRenderTruncation(methodVisitor, 4)
 
         then:
-        mv.events == [
+        methodVisitor.events == [
                 [kind: 'var', op: Opcodes.ALOAD, slot: 4],
                 [kind: 'method', op: Opcodes.INVOKEVIRTUAL, owner: AsmDescriptors.STRING_BUILDER_WITH_CONTEXT_INTERNAL_NAME, name: "markRenderTruncation", desc: AsmDescriptors.CONTEXT_MARK_RENDER_TRUNCATION_DESCRIPTOR, itf: false]
         ]
@@ -75,41 +75,41 @@ class AsmEmitHelperSpec extends Specification {
 
     def "markRenderTruncation uses caller-supplied contextSlot for ALOAD slot index"() {
         given:
-        def mv = new RecordingMethodVisitor()
+        def methodVisitor = new RecordingMethodVisitor()
 
         when:
-        AsmEmitHelper.markRenderTruncation(mv, contextSlot)
+        AsmEmitHelper.markRenderTruncation(methodVisitor, contextSlot)
 
         then:
-        mv.events[0] == [kind: 'var', op: Opcodes.ALOAD, slot: contextSlot]
+        methodVisitor.events[0] == [kind: 'var', op: Opcodes.ALOAD, slot: contextSlot]
 
         where:
         contextSlot << [0, 1, 5, 255]
     }
 
-    def "isTruncated emits ALOAD contextSlot then INVOKEVIRTUAL StringBuilderWithContext isTruncated leaving boolean on stack without POP"() {
+    def "emitIsTruncated emits ALOAD contextSlot then INVOKEVIRTUAL StringBuilderWithContext isTruncated leaving boolean on stack without POP"() {
         given:
-        def mv = new RecordingMethodVisitor()
+        def methodVisitor = new RecordingMethodVisitor()
 
         when:
-        AsmEmitHelper.isTruncated(mv, 5)
+        AsmEmitHelper.emitIsTruncated(methodVisitor, 5)
 
         then:
-        mv.events == [
+        methodVisitor.events == [
                 [kind: 'var', op: Opcodes.ALOAD, slot: 5],
                 [kind: 'method', op: Opcodes.INVOKEVIRTUAL, owner: AsmDescriptors.STRING_BUILDER_WITH_CONTEXT_INTERNAL_NAME, name: "isTruncated", desc: AsmDescriptors.CONTEXT_IS_TRUNCATED_DESCRIPTOR, itf: false]
         ]
     }
 
-    def "isTruncated uses caller-supplied contextSlot for ALOAD slot index"() {
+    def "emitIsTruncated uses caller-supplied contextSlot for ALOAD slot index"() {
         given:
-        def mv = new RecordingMethodVisitor()
+        def methodVisitor = new RecordingMethodVisitor()
 
         when:
-        AsmEmitHelper.isTruncated(mv, contextSlot)
+        AsmEmitHelper.emitIsTruncated(methodVisitor, contextSlot)
 
         then:
-        mv.events[0] == [kind: 'var', op: Opcodes.ALOAD, slot: contextSlot]
+        methodVisitor.events[0] == [kind: 'var', op: Opcodes.ALOAD, slot: contextSlot]
 
         where:
         contextSlot << [0, 1, 5, 255]

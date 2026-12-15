@@ -22,6 +22,7 @@ final class ZipRecords implements AutoCloseable {
     private static final int FLAG_UTF8_NAME = 0x0800;
     private static final int FLAGS = FLAG_ENCRYPTED | FLAG_DATA_DESCRIPTOR | FLAG_UTF8_NAME;
 
+    private static final int NTFS_BYTES = 36;
     private static final int ZIP64_EXTRA_TAG = 0x0001;
     static final int EXTRA_HEADER_BYTES = 4;
     private static final int ZIP64_FIELD_BYTES = Long.BYTES;
@@ -73,11 +74,12 @@ final class ZipRecords implements AutoCloseable {
                 .putInt(0)
                 .putInt(0)
                 .putShort((short) name.length)
-                .putShort((short) (LOCAL_ZIP64_EXTRA.length + extraField.length));
+                .putShort((short) (LOCAL_ZIP64_EXTRA.length + extraField.length + NTFS_BYTES));
         flushScratch();
         write(name, 0, name.length);
         write(LOCAL_ZIP64_EXTRA, 0, LOCAL_ZIP64_EXTRA.length);
         write(extraField, 0, extraField.length);
+        writeTime(dosTime);
     }
 
     void writeDataDescriptor(CentralEntry entry) throws IOException {
@@ -121,7 +123,7 @@ final class ZipRecords implements AutoCloseable {
                 .putInt(classic(entry.compressedSize()))
                 .putInt(classic(entry.uncompressedSize()))
                 .putShort((short) name.length)
-                .putShort((short) (zip64ExtraBytes + extraField.length))
+                .putShort((short) (zip64ExtraBytes + extraField.length + NTFS_BYTES))
                 .putShort((short) 0)
                 .putShort((short) 0)
                 .putShort((short) 0)
@@ -143,6 +145,19 @@ final class ZipRecords implements AutoCloseable {
             flushScratch();
         }
         write(extraField, 0, extraField.length);
+        writeTime(entry.dosTime());
+    }
+
+    private void writeTime(DosTime time) throws IOException {
+        scratch.putShort((short) 0x000a)
+                .putShort((short) (NTFS_BYTES - EXTRA_HEADER_BYTES))
+                .putInt(0)
+                .putShort((short) 1)
+                .putShort((short) (3 * Long.BYTES))
+                .putLong(time.windowsTicks())
+                .putLong(Long.MIN_VALUE)
+                .putLong(Long.MIN_VALUE);
+        flushScratch();
     }
 
     private void writeEndRecords(int count, long directoryOffset) throws IOException {

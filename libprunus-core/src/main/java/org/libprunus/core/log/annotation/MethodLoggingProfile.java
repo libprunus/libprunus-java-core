@@ -14,30 +14,37 @@ import org.libprunus.core.log.runtime.LogLevel;
  * <p>A profile is declared on a {@link LogRegistry} class. A matching profile determines both the
  * additional logging fields and the entry/exit log levels for that class.
  *
- * <p>Profile declaration order has no semantic meaning. If multiple {@link MethodLoggingProfile}
- * declarations can match the same class, that is a configuration error.
+ * <h2 id="profile-selection">Profile selection</h2>
  *
- * <p>For parent-package fallback with dedicated subpackage behavior, combine {@link
- * #includePackages()} with {@link #excludePackages()}: define a broad parent prefix in {@code
- * includePackages}, list excluded child prefixes in {@code excludePackages}, and define separate,
- * non-overlapping profiles for the excluded child prefixes.
+ * <p>These rules apply independently to method logging and {@link ToStringProfile} profiles.
+ * Declaration order has no semantic meaning. Multiple profiles of the same kind matching one class
+ * are a configuration error.
  *
- * <p>A profile matches a class only when <em>all</em> conditions are true:
+ * <p>Selector entries are trimmed and empty entries are discarded. A package prefix matches the
+ * exact package or any subpackage. A single trailing dot is optional.
+ *
+ * <p>A profile matches a class only when all three conditions hold:
  *
  * <ul>
- *   <li>{@link #includePackages()} is non-empty after blank-entry removal, and the class
- *       fully-qualified name satisfies at least one package prefix rule.
- *   <li>{@link #excludePackages()} is checked after blank-entry removal, and the class
- *       fully-qualified name satisfies none of the listed package prefix rules.
- *   <li>{@link #includeClassSuffixes()} is non-empty after blank-entry removal, and the simple class
- *       name ends with at least one of the listed suffixes.
+ *   <li>At least one {@link #includePackages() included prefix} matches the package.
+ *   <li>No {@link #excludePackages() excluded prefix} matches the package.
+ *   <li>The class name without its package ends with at least one
+ *       {@link #includeClassSuffixes() included suffix}.
  * </ul>
  *
- * <p>If either condition produces an empty list (omitted, empty array, or all-blank entries), the
- * profile matches no classes.
+ * <p>An empty include or suffix list matches no classes. An empty exclude list permits every
+ * package that matched an include. To give a child package its own profile, exclude it from the
+ * parent profile and declare a separate profile for the child package.
  *
  * <p>The container annotation {@link MethodLoggingProfiles} is generated automatically by the
  * compiler when multiple profiles are declared.
+ *
+ * <h2 id="log-levels">Log levels</h2>
+ *
+ * <p>Entry and exit both default to {@link LogLevel#INFO} and can be configured independently.
+ * The configured level is the emitted line's severity, which the logging backend uses to decide
+ * whether to write it. {@link LogLevel#OFF} suppresses the corresponding phase regardless of
+ * backend configuration.
  *
  * <h2>Eligible methods</h2>
  *
@@ -45,8 +52,7 @@ import org.libprunus.core.log.runtime.LogLevel;
  * following method shapes are <b>excluded</b>:
  *
  * <ul>
- *   <li>static methods (naming conventions are not special-cased &mdash; a static factory method
- *       named {@code of(...)} follows the static-method rule);
+ *   <li>static methods;
  *   <li>constructors;
  *   <li>non-public methods ({@code protected}, package-private, {@code private});
  *   <li>synthetic methods and bridge methods (including the synthetic method generated for a
@@ -63,10 +69,8 @@ import org.libprunus.core.log.runtime.LogLevel;
  *
  * <p>Each call site under this contract emits two lines (subject to the configured {@link #entryLevel()} /
  * {@link #exitLevel()} and the resolved policy from {@link Sensitive} / {@link DoNotLog} /
- * {@link DoLog}):
- *
- * <pre>{@code |> [ENTER] SimpleName.method(p1=v1, p2=v2, ...)
- * |< [EXIT] SimpleName.method(value=returnValue)}</pre>
+ * {@link DoLog}): an ENTER line carrying the parameter slots and an EXIT line carrying the
+ * return value slot, each prefixed by {@code SimpleName.method}.
  *
  * <p>{@code SimpleName} is the simple name of the <em>declaring class</em> of the executing
  * method &mdash; not the runtime receiver class. See {@link Sensitive} for the declaration-class
@@ -114,14 +118,8 @@ import org.libprunus.core.log.runtime.LogLevel;
  *
  * <p>When an override body delegates to {@code super.method(...)}, the parent's method
  * declaration is invoked, which emits its own ENTER/EXIT pair. The resulting sequence on a
- * typical inheritance chain is last-in-first-out:
- *
- * <pre>{@code |> [ENTER] Child.m(...)
- * |> [ENTER] Parent.m(...)
- * |> [ENTER] Grandparent.m(...)
- * |< [EXIT] Grandparent.m(...)
- * |< [EXIT] Parent.m(...)
- * |< [EXIT] Child.m(...)}</pre>
+ * typical inheritance chain is last-in-first-out: ENTER lines run from the subclass up to the
+ * root declaration, and EXIT lines unwind in the reverse order.
  *
  * <p>If a particular layer's effective family resolves to {@link DoNotLog}, that layer
  * contributes neither ENTER nor EXIT, but the super-call chain still runs through it; remaining
@@ -134,48 +132,23 @@ import org.libprunus.core.log.runtime.LogLevel;
 public @interface MethodLoggingProfile {
 
     /**
-     * Package name prefixes to match against the fully-qualified class name.
+     * Package name prefixes to include. See the <a href="#profile-selection">profile selection rules</a>.
      *
-     * <p>A class matches if its fully-qualified name equals a prefix exactly, or starts with {@code
-     * prefix + "."}. A prefix that already ends with {@code "."} is matched as a plain starts-with
-     * check. For example, {@code "com.example"} matches {@code com.example.Foo} and {@code
-     * com.example.sub.Foo}, but not {@code com.exampleother.Foo}.
-     *
-     * <p>If omitted, empty, or all entries are blank, the profile matches no classes. Blank or
-     * empty-string entries ({@code ""}, {@code " "}) are silently discarded during configuration
-     * processing.
-     *
-     * @return package name prefixes to match
+     * @return package name prefixes to include
      */
     String[] includePackages() default {};
 
     /**
-     * Package name prefixes to exclude after {@link #includePackages()} has matched.
-     *
-     * <p>A class is excluded if its fully-qualified name equals an exclude prefix exactly, or starts
-     * with {@code excludePrefix + "."}. A prefix that already ends with {@code "."} is matched as a
-     * plain starts-with check.
-     *
-     * <p>If omitted, empty, or all entries are blank, no package exclusion is applied. Blank or
-     * empty-string entries ({@code ""}, {@code " "}) are silently discarded during configuration
-     * processing.
+     * Package name prefixes to exclude. See the <a href="#profile-selection">profile selection rules</a>.
      *
      * @return package name prefixes to exclude
      */
     String[] excludePackages() default {};
 
     /**
-     * Simple class name suffixes to match, for example {@code {"Controller", "Service"}}.
+     * Class name suffixes to include. See the <a href="#profile-selection">profile selection rules</a>.
      *
-     * <p>A class matches if its simple name ends with at least one of the listed suffixes (OR
-     * semantics within this list). This condition is combined with {@link #includePackages()} using
-     * AND: both must match for the profile to apply.
-     *
-     * <p>If omitted, empty, or all entries are blank, the profile matches no classes. Blank or
-     * empty-string entries ({@code ""}, {@code " "}) are silently discarded during configuration
-     * processing.
-     *
-     * @return simple class name suffixes to match
+     * @return class name suffixes to include
      */
     String[] includeClassSuffixes() default {};
 
@@ -197,34 +170,14 @@ public @interface MethodLoggingProfile {
     String[] fields() default {};
 
     /**
-     * Entry log level for classes matched by this profile.
-     *
-     * <p>The default is {@link LogLevel#INFO}. Use {@link LogLevel#OFF} to disable entry logging
-     * while keeping exit logging unchanged.
-     *
-     * <p><b>Level semantics:</b> the configured level is the severity attached to the emitted
-     * log line. The framework does not perform its own level filtering &mdash; whether a
-     * configured DEBUG-level ENTER line actually reaches a sink depends on the underlying
-     * logging system's level configuration. {@link LogLevel#OFF} is the one exception: it
-     * disables emission entirely &mdash; no log line is emitted, regardless of backend
-     * configuration.
+     * Log level for the entry phase. See the <a href="#log-levels">log level rules</a>.
      *
      * @return the entry log level
      */
     LogLevel entryLevel() default LogLevel.INFO;
 
     /**
-     * Exit log level for classes matched by this profile.
-     *
-     * <p>The default is {@link LogLevel#INFO}. Use {@link LogLevel#OFF} to disable exit logging
-     * while keeping entry logging unchanged.
-     *
-     * <p><b>Level semantics:</b> the configured level is the severity attached to the emitted
-     * log line. The framework does not perform its own level filtering &mdash; whether a
-     * configured DEBUG-level EXIT line actually reaches a sink depends on the underlying
-     * logging system's level configuration. {@link LogLevel#OFF} is the one exception: it
-     * disables emission entirely &mdash; no log line is emitted, regardless of backend
-     * configuration.
+     * Log level for the exit phase. See the <a href="#log-levels">log level rules</a>.
      *
      * @return the exit log level
      */

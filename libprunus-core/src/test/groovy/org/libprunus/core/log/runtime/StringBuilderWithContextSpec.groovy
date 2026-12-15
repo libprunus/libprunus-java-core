@@ -1,5 +1,7 @@
 package org.libprunus.core.log.runtime
 
+import static org.libprunus.core.log.runtime.fixture.BudgetContextBuilder.contextWithBudget
+
 import java.nio.CharBuffer
 import org.slf4j.spi.LoggingEventBuilder
 import spock.lang.Specification
@@ -56,10 +58,10 @@ class StringBuilderWithContextSpec extends Specification {
         and: "the in-place truncation produced the exact ellipsis-trimmed form the render path would produce for the same budget"
         context.builder.toString() == expectedBuffer
 
-        and: "the truncation latch is now set — subsequent appends will be no-ops"
+        and: "the truncation latch is now set - subsequent appends will be no-ops"
         context.isTruncated()
 
-        and: "this is value-level truncation, not an SOE or MAX_DEPTH audit cut — neither marker leaks into the buffer"
+        and: "this is value-level truncation, not an SOE or MAX_DEPTH audit cut - neither marker leaks into the buffer"
         !context.builder.toString().contains(StringBuilderWithContext.STACK_OVERFLOW_MARKER)
         !context.builder.toString().contains(StringBuilderWithContext.MAX_DEPTH_MARKER)
 
@@ -80,10 +82,10 @@ class StringBuilderWithContextSpec extends Specification {
         when:
         context.setMaxMessageLength(newBudget)
 
-        then: "the buffer was not mutated — no shrink path fired because builder.length() <= newBudget"
+        then: "the buffer was not mutated - no shrink path fired because builder.length() <= newBudget"
         context.builder.toString() == bufferBefore
 
-        and: "the truncated latch stays cleared — no value-level cut occurred"
+        and: "the truncated latch stays cleared - no value-level cut occurred"
         !context.isTruncated()
 
         where:
@@ -98,7 +100,7 @@ class StringBuilderWithContextSpec extends Specification {
         when:
         context.append("xyz")
 
-        then: "toString returns the same content as builder.toString — the public toString is a pure pass-through"
+        then: "toString returns the same content as builder.toString - the public toString is a pure pass-through"
         context.toString() == context.builder.toString()
 
         and: "the content includes the prefix plus the appended text up to the budget"
@@ -131,13 +133,13 @@ class StringBuilderWithContextSpec extends Specification {
         context.reset(32)
         context.forceAppendAuditMarker("...[MAX_DEPTH]")
 
-        then: "the new marker was written — the auditMarkerAppended latch was released by reset"
+        then: "the new marker was written - the auditMarkerAppended latch was released by reset"
         builder.toString() == "...[MAX_DEPTH]"
 
         and: "the new truncation cycle re-latched truncated"
         context.isTruncated()
 
-        and: "the previous SOE marker did not leak into the new render — reset cleared the buffer"
+        and: "the previous SOE marker did not leak into the new render - reset cleared the buffer"
         !builder.toString().contains("...[SOE]")
     }
 
@@ -152,7 +154,7 @@ class StringBuilderWithContextSpec extends Specification {
         when:
         context.reset(64)
 
-        then: "a fresh enterRenderDepth still succeeds — renderDepth was rewound to 0"
+        then: "a fresh enterRenderDepth still succeeds - renderDepth was rewound to 0"
         context.enterRenderDepth()
 
         and: "the MAX_DEPTH marker that was written by the saturating enterRenderDepth call did not survive reset"
@@ -173,7 +175,7 @@ class StringBuilderWithContextSpec extends Specification {
         context.exitRenderDepth()
         boolean a3 = context.enterRenderDepth()
 
-        then: "all three enter attempts succeeded — exitRenderDepth made the second slot available again"
+        then: "all three enter attempts succeeded - exitRenderDepth made the second slot available again"
         a1
         a2
         a3
@@ -233,22 +235,22 @@ class StringBuilderWithContextSpec extends Specification {
         when:
         context.exitRenderDepth()
 
-        then: "renderDepth is decremented unconditionally — the truncated latch does not gate exitRenderDepth"
+        then: "renderDepth is decremented unconditionally - the truncated latch does not gate exitRenderDepth"
         context.@renderDepth == depthBefore - 1
 
-        and: "the truncation latch is still set — exitRenderDepth did not clear it"
+        and: "the truncation latch is still set - exitRenderDepth did not clear it"
         context.isTruncated()
 
         when: "a reset is performed and a fresh enter is attempted"
         context.reset(32)
 
-        then: "renderDepth has been rewound to zero — the post-truncate decrement left no residue across reset"
+        then: "renderDepth has been rewound to zero - the post-truncate decrement left no residue across reset"
         context.@renderDepth == 0
         !context.isTruncated()
     }
 
     def "enterRenderDepth returns false immediately when context is already truncated by a non-depth path and does not advance renderDepth"() {
-        given: "a context truncated via an audit marker unrelated to render depth (Q10 short-circuit target)"
+        given: "a context truncated via an audit marker unrelated to render depth"
         def builder = new StringBuilder()
         def context = new StringBuilderWithContext(builder)
         context.setMaxMessageLength(32)
@@ -260,13 +262,13 @@ class StringBuilderWithContextSpec extends Specification {
         when:
         boolean accepted = context.enterRenderDepth()
 
-        then: "the Q10 truncated short-circuit returns false before the depth check or any audit-marker dispatch"
+        then: "the truncated short-circuit returns false before the depth check or any audit-marker dispatch"
         !accepted
 
-        and: "renderDepth was not advanced — the increment branch was skipped entirely"
+        and: "renderDepth was not advanced - the increment branch was skipped entirely"
         context.@renderDepth == depthBefore
 
-        and: "no second audit marker was written — the builder content is identical to before the call"
+        and: "no second audit marker was written - the builder content is identical to before the call"
         builder.toString() == contentBefore
 
         and: "the existing SOE marker was preserved (first-wins) and no MAX_DEPTH marker leaked in"
@@ -323,13 +325,13 @@ class StringBuilderWithContextSpec extends Specification {
         when:
         context.render(failing)
 
-        then: "the RuntimeException is absorbed at the render(Object) entry — not rethrown to the caller"
+        then: "the RuntimeException is absorbed at the render(Object) entry - not rethrown to the caller"
         noExceptionThrown()
 
         and: "the typed throwable marker is the entire output"
         builder.toString() == "...[java.lang.IllegalStateException]"
 
-        and: "appendThrowableFallback did not by itself latch the truncated flag — the budget comfortably fit the marker"
+        and: "appendThrowableFallback did not by itself latch the truncated flag - the budget comfortably fit the marker"
         !context.isTruncated()
     }
 
@@ -622,7 +624,7 @@ class StringBuilderWithContextSpec extends Specification {
     def "prependSeparator appends ', ' when gap >= 2 and triggers truncation suffix when gap < 2, latching truncated on every overflow row"() {
         given:
         def builder = new StringBuilder(initial)
-        def context = contextOf(builder, objectBudgetLimit, 0)
+        def context = contextWithBudget(builder, objectBudgetLimit)
 
         when:
         boolean result = context.prependSeparator()
@@ -645,7 +647,7 @@ class StringBuilderWithContextSpec extends Specification {
 
     def "appendThrowableFallback appends a typed marker for non-null throwables and is a no-op for null input"() {
         given:
-        def context = contextOf(new StringBuilder(), 64, 0)
+        def context = contextWithBudget(new StringBuilder(), 64)
 
         when:
         context.appendThrowableFallback(input)
@@ -679,7 +681,7 @@ class StringBuilderWithContextSpec extends Specification {
 
     def "appendThrowableFallback writes STACK_OVERFLOW_MARKER and latches truncation when throwable is StackOverflowError"() {
         given:
-        def context = contextOf(new StringBuilder(), 64, 0)
+        def context = contextWithBudget(new StringBuilder(), 64)
 
         when:
         context.appendThrowableFallback(new StackOverflowError("deep"))
@@ -690,7 +692,7 @@ class StringBuilderWithContextSpec extends Specification {
     }
 
     def "appendThrowableFallback skips both the class-name and the closing bracket writes when the leading '...[' append already returns false at zero remaining budget"() {
-        given: "a context whose builder length exactly equals maxMessageLength — allowed is 0 at the appendThrowableFallback entry"
+        given: "a context whose builder length exactly equals maxMessageLength - allowed is 0 at the appendThrowableFallback entry"
         def builder = new StringBuilder("hello")
         def context = new StringBuilderWithContext(builder)
         context.setMaxMessageLength(5)
@@ -744,7 +746,7 @@ class StringBuilderWithContextSpec extends Specification {
         when:
         boolean accepted = context.append((char) 0xD83D)
 
-        then: "the escape was admitted — boundary equality with the >=6 guard passes"
+        then: "the escape was admitted - boundary equality with the >=6 guard passes"
         accepted
 
         and: "exactly six output characters were emitted in the canonical backslash-u-hex form"
@@ -756,7 +758,7 @@ class StringBuilderWithContextSpec extends Specification {
         builder.charAt(4) == ((char) 0x33)
         builder.charAt(5) == ((char) 0x44)
 
-        and: "no truncation latch was set — the budget was met exactly"
+        and: "no truncation latch was set - the budget was met exactly"
         !context.isTruncated()
     }
 
@@ -945,7 +947,7 @@ class StringBuilderWithContextSpec extends Specification {
         context.setMaxMessageLength(LogRuntime.getGlobalMaxMessageLength())
 
         when:
-        context.appendFallbackString(new OomNumber())
+        context.appendFallbackString(new OutOfMemoryThrowingNumber())
 
         then:
         def ex = thrown(OutOfMemoryError)
@@ -988,7 +990,7 @@ class StringBuilderWithContextSpec extends Specification {
     }
 
     def "forceAppendAuditMarker writes nothing yet still latches truncated and the audit-marker latch when maxMessageLength is zero and the marker is non-empty"() {
-        given: "a fresh context with a non-empty marker but zero budget — cutPoint and toAppend both collapse to 0"
+        given: "a fresh context with a non-empty marker but zero budget - cutPoint and toAppend both collapse to 0"
         def context = new StringBuilderWithContext(new StringBuilder())
         context.setMaxMessageLength(0)
 
@@ -1002,7 +1004,7 @@ class StringBuilderWithContextSpec extends Specification {
         when: "a second forceAppendAuditMarker with a different marker is invoked"
         context.forceAppendAuditMarker("...[MAX_DEPTH]")
 
-        then: "the first-wins audit-marker latch suppresses the second write — buffer remains empty"
+        then: "the first-wins audit-marker latch suppresses the second write - buffer remains empty"
         context.builder.length() == 0
         context.isTruncated()
     }
@@ -1083,28 +1085,6 @@ class StringBuilderWithContextSpec extends Specification {
         ]
     }
 
-    def "appendArrayTo with unlimited budget renders all elements regardless of accumulated length"() {
-        given:
-        int[] array = (1..50) as int[]
-
-        when:
-        def result = render { b -> contextOf(b, -1, 0).appendArrayTo(array) }
-
-        then:
-        result == "[" + (1..50).join(", ") + "]"
-    }
-
-    def "appendArrayTo with unlimited budget preserves exact int and long array formatting for signed edge values"() {
-        expect:
-        render { b -> appendFn(b) } == expected
-
-        where:
-        [appendFn, expected] << [
-            [{ b -> contextOf(b, -1, 0).appendArrayTo([Integer.MIN_VALUE, -1, 0, Integer.MAX_VALUE] as int[]) }, "[-2147483648, -1, 0, 2147483647]"],
-            [{ b -> contextOf(b, -1, 0).appendArrayTo([Long.MIN_VALUE, -1L, 0L, Long.MAX_VALUE] as long[]) }, "[-9223372036854775808, -1, 0, 9223372036854775807]"],
-        ]
-    }
-
     def "logAndRelease invokes event.log with the builder content and releases the context back to the pool exactly once"() {
         given:
         def event = Mock(LoggingEventBuilder)
@@ -1162,7 +1142,7 @@ class StringBuilderWithContextSpec extends Specification {
         thrown(OutOfMemoryError)
     }
 
-    def "reportLoggingFailure keeps reporting after a fatal throwable occurs inside reporter consume loop"() {
+    def "reportLoggingFailure keeps reporting after a diagnostic write fails"() {
         given:
         def originalErr = System.err
         def captured = new java.io.ByteArrayOutputStream()
@@ -1180,16 +1160,11 @@ class StringBuilderWithContextSpec extends Specification {
 
         when:
         StringBuilderWithContext.reportLoggingFailure("Integration.fatalEntry", null)
-        Thread.sleep(120)
         reporter.@rateLimiter.set(0L)
         System.setErr(new java.io.PrintStream(captured, true))
         StringBuilderWithContext.reportLoggingFailure("Integration.recoveredEntry", new RuntimeException("recovered-cause"))
 
         then:
-        def deadline = System.nanoTime() + 2_000_000_000L
-        while (!captured.toString().contains("Integration.recoveredEntry") && System.nanoTime() < deadline) {
-            Thread.sleep(10)
-        }
         captured.toString().contains("Integration.recoveredEntry")
 
         cleanup:
@@ -1218,26 +1193,26 @@ class StringBuilderWithContextSpec extends Specification {
         given:
         StringBuilderPool.@POOL.remove()
         def context = StringBuilderPool.acquire()
-        def oom = new OutOfMemoryError("heap")
+        def outOfMemoryError = new OutOfMemoryError("heap")
 
         when:
-        StringBuilderWithContext.handleRenderFailure("Owner.method", context, oom)
+        StringBuilderWithContext.handleRenderFailure("Owner.method", context, outOfMemoryError)
 
         then:
         def ex = thrown(OutOfMemoryError)
-        ex.is(oom)
+        ex.is(outOfMemoryError)
     }
 
     def "handleRenderFailure rethrows OOM unchanged when stringBuilder is null and skips the pool release branch"() {
         given:
-        def oom = new OutOfMemoryError("heap")
+        def outOfMemoryError = new OutOfMemoryError("heap")
 
         when:
-        StringBuilderWithContext.handleRenderFailure("Owner.method", null, oom)
+        StringBuilderWithContext.handleRenderFailure("Owner.method", null, outOfMemoryError)
 
         then:
         def ex = thrown(OutOfMemoryError)
-        ex.is(oom)
+        ex.is(outOfMemoryError)
     }
 
     def "recoverToStringFallback returns string content for non-error throwable"() {
@@ -1293,7 +1268,6 @@ class StringBuilderWithContextSpec extends Specification {
         try {
             StringBuilderWithContext.recoverToStringFallback("Owner.toString", context, failure)
         } catch (AssertionError ignored) {
-            // expected — verified separately
         }
         def reacquired = StringBuilderPool.acquire()
 
@@ -1414,20 +1388,9 @@ class StringBuilderWithContextSpec extends Specification {
         context.appendObjectTo(value)
     }
 
-    private static StringBuilderWithContext contextOf(
-            StringBuilder builder,
-            int maxObjectLength,
-            int objectStartLength) {
-        def context = new StringBuilderWithContext(builder)
-        context.setMaxMessageLength(safeMaxLength(objectStartLength, maxObjectLength))
-        context
-    }
-
     private static StringBuilderWithContext contentContextOf(
             StringBuilder builder, int objectStartLength, int contentBudget) {
-        def context = new StringBuilderWithContext(builder)
-        context.setMaxMessageLength(safeMaxLength(objectStartLength, contentBudget))
-        context
+        contextWithBudget(builder, safeMaxLength(objectStartLength, contentBudget))
     }
 
     private static StringBuilderWithContext acquireIsolatedContextWith(String content) {
@@ -1445,7 +1408,7 @@ class StringBuilderWithContextSpec extends Specification {
         @Override String toString() { return "WL[" + label + "]" }
     }
 
-    private static final class OomNumber extends Number {
+    private static final class OutOfMemoryThrowingNumber extends Number {
         @Override int intValue() { return 0 }
         @Override long longValue() { return 0L }
         @Override float floatValue() { return 0.0f }

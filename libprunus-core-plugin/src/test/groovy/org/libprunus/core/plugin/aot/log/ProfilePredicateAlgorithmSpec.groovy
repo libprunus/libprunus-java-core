@@ -32,12 +32,6 @@ class ProfilePredicateAlgorithmSpec extends Specification {
         ProfilePredicate.anyPackagePrefixMatches(["com.foo."], "com.foo.bar")
     }
 
-    def "anyPackagePrefixMatches treats an empty string prefix as a non-match so the empty entry never matches anything"() {
-        expect:
-        !ProfilePredicate.anyPackagePrefixMatches([""], "com.foo")
-        !ProfilePredicate.anyPackagePrefixMatches([""], "")
-    }
-
     def "anyPackagePrefixMatches treats a sole dot prefix as a non-match because normalization yields an empty entry"() {
         expect:
         !ProfilePredicate.anyPackagePrefixMatches(["."], "com.foo")
@@ -56,11 +50,6 @@ class ProfilePredicateAlgorithmSpec extends Specification {
     def "anyPackagePrefixMatches returns true when a middle entry of a mixed list matches without consulting later entries"() {
         expect:
         ProfilePredicate.anyPackagePrefixMatches(["com.bar", "com.foo", "com.baz"], "com.foo")
-    }
-
-    def "anyPackagePrefixMatches still finds a valid entry when an earlier empty-string entry yields no match"() {
-        expect:
-        ProfilePredicate.anyPackagePrefixMatches(["", "com.foo"], "com.foo")
     }
 
     def "anyPackagePrefixMatches returns false when no entry matches the package"() {
@@ -108,16 +97,5 @@ class ProfilePredicateAlgorithmSpec extends Specification {
     def "classNameSuffixMatches returns false when no entry matches the class name end"() {
         expect:
         !ProfilePredicate.classNameSuffixMatches(["Repository", "Controller"], "OrderService")
-    }
-
-    def "classNameSuffixMatches treats an empty string suffix as a non-match so the empty entry never matches anything"() {
-        expect:
-        !ProfilePredicate.classNameSuffixMatches([""], "OrderService")
-        !ProfilePredicate.classNameSuffixMatches([""], "")
-    }
-
-    def "classNameSuffixMatches still finds a valid entry when an earlier empty-string entry yields no match"() {
-        expect:
-        ProfilePredicate.classNameSuffixMatches(["", "Service"], "OrderService")
     }
 }

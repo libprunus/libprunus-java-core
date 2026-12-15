@@ -19,6 +19,8 @@ import org.springframework.context.annotation.Bean;
 @EnableConfigurationProperties(FlywayCommandAutoConfiguration.CommandProperties.class)
 public final class FlywayCommandAutoConfiguration {
 
+    public FlywayCommandAutoConfiguration() {}
+
     @ConfigurationProperties(prefix = "prunus.flyway")
     public record CommandProperties(@Nullable FlywayCommand command) {}
 
@@ -30,6 +32,10 @@ public final class FlywayCommandAutoConfiguration {
         if (properties.command() == null) {
             throw new IllegalStateException("prunus.flyway.command is required (env PRUNUS_FLYWAY_COMMAND)");
         }
-        return new CommandMigrationStrategy(properties.command());
+        return strategy(properties.command());
+    }
+
+    public static FlywayMigrationStrategy strategy(FlywayCommand command) {
+        return new CommandMigrationStrategy(command);
     }
 }

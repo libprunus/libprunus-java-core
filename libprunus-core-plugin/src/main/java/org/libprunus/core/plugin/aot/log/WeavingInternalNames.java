@@ -1,5 +1,7 @@
 package org.libprunus.core.plugin.aot.log;
 
+import net.bytebuddy.description.method.MethodDescription;
+
 final class WeavingInternalNames {
 
     static final String AOT_RUNTIME_INTERNAL_NAME = "org/libprunus/core/log/runtime/LogRuntime";
@@ -16,6 +18,10 @@ final class WeavingInternalNames {
 
     private WeavingInternalNames() {
         throw new UnsupportedOperationException();
+    }
+
+    static String syntheticMethodName(String prefix, MethodDescription method, String overloadSuffix) {
+        return prefix + method.getInternalName() + overloadSuffix;
     }
 
     static boolean isSyntheticMethodName(String name) {

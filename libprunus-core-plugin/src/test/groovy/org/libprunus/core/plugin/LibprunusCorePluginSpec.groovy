@@ -13,7 +13,7 @@ import org.gradle.testfixtures.ProjectBuilder
 import org.gradle.testing.jacoco.plugins.JacocoPlugin
 import org.libprunus.core.plugin.aot.AotExtension
 import org.libprunus.core.plugin.aot.AotMode
-import org.libprunus.core.plugin.aot.PrunusPluginConstants
+import org.libprunus.core.plugin.aot.configuration.PrunusPluginConstants
 import org.libprunus.core.plugin.aot.task.GenerateLibraryWhitelistTask
 import org.libprunus.core.plugin.buildlogic.JavaBuildExtension
 import spock.lang.Specification
@@ -75,14 +75,14 @@ class LibprunusCorePluginSpec extends Specification {
         pitestTask.mustRunAfter.getDependencies(pitestTask).contains(project.tasks.getByName("test"))
     }
 
-    def "javaBuild keeps pitest runnable on demand but does not gate check when pitestEnabled is false"() {
+    def "javaBuild keeps pitest runnable on demand but does not gate check when pitestCheckEnabled is false"() {
         given:
         def project = ProjectBuilder.builder().withName("libprunus-core-plugin-pitest-off").build()
         def plugin = new LibprunusCorePlugin()
 
         when:
         plugin.apply(project)
-        ((PrunusExtension) project.extensions.getByName("prunus")).javaBuild.pitestEnabled.set(false)
+        ((PrunusExtension) project.extensions.getByName("prunus")).javaBuild.pitestCheckEnabled.set(false)
         project.evaluate()
 
         then: "the pitest task still exists and nothing skips a manual run"
@@ -95,22 +95,20 @@ class LibprunusCorePluginSpec extends Specification {
                 .getDependencies(project.tasks.getByName("check")).every { it.name != "pitest" }
     }
 
-    def "javaBuild exposes the pitest extension before evaluation so build-script values win over javaBuild conventions"() {
+    def "the mutation threshold follows the consumer extension and rejects a direct PIT override"() {
         given:
-        def project = ProjectBuilder.builder().withName("libprunus-core-plugin-pitest-script").build()
-        def plugin = new LibprunusCorePlugin()
+        def project = ProjectBuilder.builder().build()
+        new LibprunusCorePlugin().apply(project)
+        def threshold = project.extensions.getByType(PitestPluginExtension).mutationThreshold
+        project.extensions.getByType(PrunusExtension).javaBuild.mutationThreshold.set(85)
 
         when:
-        plugin.apply(project)
-        def pitest = project.extensions.getByType(PitestPluginExtension)
-        pitest.threads.set(4)
-        pitest.mutationThreshold.set(85)
-        project.evaluate()
+        threshold.set(90)
 
         then:
-        pitest.threads.get() == 4
-        pitest.mutationThreshold.get() == 85
-        ((PrunusExtension) project.extensions.getByName("prunus")).javaBuild.mutationThreshold.get() == 70
+        def failure = thrown(IllegalStateException)
+        failure.message.contains('mutationThreshold')
+        threshold.get() == 85
     }
 
     def "apply wires aotConfigurer side effects (byteBuddy plus three aot tasks) when aot is enabled"() {
@@ -181,51 +179,61 @@ class LibprunusCorePluginSpec extends Specification {
         prunus.javaBuild.targetJavaVersion.get() == 21
     }
 
-    def "aot pipeline tasks are not registered when aot.enabled is false regardless of mode"() {
+    def "aot pipeline registers no byteBuddy task in application mode when aot.enabled is false"() {
         given:
-        def project = ProjectBuilder.builder().withName("aot-pipeline-disabled-${mode}").build()
-        def plugin = new LibprunusCorePlugin()
-        withJavaSource(project)
+        def project = ProjectBuilder.builder().withName("aot-pipeline-disabled-application").build()
 
         when:
-        plugin.apply(project)
-        def prunus = (PrunusExtension) project.extensions.getByName("prunus")
-        prunus.aot.enabled.set(false)
-        prunus.aot.logRegistryClass.set("com.example.SampleRegistry")
-        prunus.aot.mode.set(mode)
-        project.evaluate()
+        applyAotPipeline(project, false, AotMode.APPLICATION)
 
         then:
-        taskAbsent.call(project)
-
-        where:
-        mode                || taskAbsent
-        AotMode.APPLICATION || { p -> p.tasks.withType(AbstractByteBuddyTask).isEmpty() }
-        AotMode.LIBRARY     || { p -> p.tasks.findByName(PrunusPluginConstants.GENERATE_LIBRARY_WHITELIST_TASK) == null }
+        project.tasks.withType(AbstractByteBuddyTask).isEmpty()
     }
 
-    def "aot pipeline tasks execute when aot.enabled is true regardless of mode"() {
+    def "aot pipeline registers no whitelist task in library mode when aot.enabled is false"() {
         given:
-        def project = ProjectBuilder.builder().withName("aot-pipeline-enabled-${mode}").build()
-        def plugin = new LibprunusCorePlugin()
-        withJavaSource(project)
+        def project = ProjectBuilder.builder().withName("aot-pipeline-disabled-library").build()
 
         when:
-        plugin.apply(project)
-        def prunus = (PrunusExtension) project.extensions.getByName("prunus")
-        prunus.aot.enabled.set(true)
-        prunus.aot.logRegistryClass.set("com.example.SampleRegistry")
-        prunus.aot.mode.set(mode)
-        project.evaluate()
-        Task task = taskLookup.call(project)
+        applyAotPipeline(project, false, AotMode.LIBRARY)
+
+        then:
+        project.tasks.findByName(PrunusPluginConstants.GENERATE_LIBRARY_WHITELIST_TASK) == null
+    }
+
+    def "aot pipeline byteBuddy task executes in application mode when aot.enabled is true"() {
+        given:
+        def project = ProjectBuilder.builder().withName("aot-pipeline-enabled-application").build()
+
+        when:
+        applyAotPipeline(project, true, AotMode.APPLICATION)
+        Task task = project.tasks.withType(AbstractByteBuddyTask).first()
 
         then:
         task.onlyIf.isSatisfiedBy(task)
+    }
 
-        where:
-        mode                || taskLookup
-        AotMode.APPLICATION || { p -> p.tasks.withType(AbstractByteBuddyTask).first() }
-        AotMode.LIBRARY     || { p -> p.tasks.getByName(PrunusPluginConstants.GENERATE_LIBRARY_WHITELIST_TASK) as GenerateLibraryWhitelistTask }
+    def "aot pipeline whitelist task executes in library mode when aot.enabled is true"() {
+        given:
+        def project = ProjectBuilder.builder().withName("aot-pipeline-enabled-library").build()
+
+        when:
+        applyAotPipeline(project, true, AotMode.LIBRARY)
+        Task task = project.tasks.getByName(PrunusPluginConstants.GENERATE_LIBRARY_WHITELIST_TASK) as GenerateLibraryWhitelistTask
+
+        then:
+        task.onlyIf.isSatisfiedBy(task)
+    }
+
+    private static void applyAotPipeline(Project project, boolean enabled, AotMode mode) {
+        def plugin = new LibprunusCorePlugin()
+        withJavaSource(project)
+        plugin.apply(project)
+        def prunus = (PrunusExtension) project.extensions.getByName("prunus")
+        prunus.aot.enabled.set(enabled)
+        prunus.aot.logRegistryClass.set("com.example.SampleRegistry")
+        prunus.aot.mode.set(mode)
+        project.evaluate()
     }
 
     private static void withJavaSource(Project project) {

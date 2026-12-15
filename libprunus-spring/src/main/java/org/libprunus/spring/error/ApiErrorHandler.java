@@ -34,20 +34,11 @@ import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
-/**
- * Library fallback that renders every exception reaching the dispatcher as an RFC 9457
- * {@link ProblemDetail} carrying a stable {@code code}: an {@link ApiErrorException} maps its
- * {@link ErrorCategory} to an HTTP status; built-in Spring MVC exceptions keep their own status; any
- * other exception becomes a generic INTERNAL problem whose body never carries the internal message
- * (full diagnostics are only logged). Registered at {@link Ordered#LOWEST_PRECEDENCE} so an
- * application's own {@code @ControllerAdvice} always takes precedence; the auto-configuration backs
- * off via {@code @ConditionalOnMissingBean}, and because this extends
- * {@link ResponseEntityExceptionHandler} Boot's own {@code ProblemDetailsExceptionHandler} (when
- * enabled) backs off too.
- */
+/** This ProblemDetail fallback runs after higher-priority application advice. */
 @Order(Ordered.LOWEST_PRECEDENCE)
 @RestControllerAdvice
 public class ApiErrorHandler extends ResponseEntityExceptionHandler {
+    public ApiErrorHandler() {}
 
     private static final String CODE_PROPERTY = StatusErrorCode.PROPERTY;
     private static final String ERRORS_PROPERTY = "errors";
@@ -105,8 +96,8 @@ public class ApiErrorHandler extends ResponseEntityExceptionHandler {
         return handleExceptionInternal(exception, problem, headers, status, request);
     }
 
-    // All handled exceptions reach createResponseEntity with their body finalized — built-in MVC ones are
-    // still null in handleExceptionInternal — so this is the one place the uniform code can be stamped.
+    // All handled exceptions reach createResponseEntity with their body finalized - built-in MVC ones are
+    // still null in handleExceptionInternal - so this is the one place the uniform code can be stamped.
     @Override
     protected ResponseEntity<Object> createResponseEntity(
             @Nullable Object body, HttpHeaders headers, HttpStatusCode statusCode, WebRequest request) {
@@ -145,7 +136,7 @@ public class ApiErrorHandler extends ResponseEntityExceptionHandler {
             try {
                 return messageSource.getMessage(resolvable, LocaleContextHolder.getLocale());
             } catch (NoSuchMessageException ignored) {
-                // unresolved code with no default on the resolvable — fall through to its own default
+                // unresolved code with no default on the resolvable - fall through to its own default
             }
         }
         String defaultMessage = resolvable.getDefaultMessage();

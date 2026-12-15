@@ -14,7 +14,7 @@ class CoreRuntimePropertiesSpec extends Specification {
         def properties = new CoreRuntimeProperties()
 
         expect: "the log section defaults to enabled"
-        properties.log != null
+        properties.log.is(LogRuntimeConfig.DEFAULT)
         properties.log.enabled()
     }
 
@@ -43,13 +43,13 @@ class CoreRuntimePropertiesSpec extends Specification {
         properties.getLog().is(replacement)
     }
 
-    def "binds prunus.log.enabled from a property source via constructor binding"() {
+    def "binds libprunus.log.enabled from a property source"() {
         given: "a property source carrying the nested key"
-        def source = new MapConfigurationPropertySource(["prunus.log.enabled": value])
+        def source = new MapConfigurationPropertySource(["libprunus.log.enabled": value])
         def binder = new Binder([source] as ConfigurationPropertySource[])
 
         when: "the binder materializes CoreRuntimeProperties"
-        def properties = binder.bindOrCreate("prunus", CoreRuntimeProperties)
+        def properties = binder.bindOrCreate("libprunus", CoreRuntimeProperties)
 
         then: "the nested LogRuntimeConfig record is rebuilt with the bound value"
         properties.log.enabled() == expected
@@ -60,15 +60,15 @@ class CoreRuntimePropertiesSpec extends Specification {
         "true"  || true
     }
 
-    def "leaves the default log alone when no prunus.log.* keys are present"() {
+    def "leaves the default log alone when no libprunus.log.* keys are present"() {
         given: "a property source carrying unrelated keys only"
         def source = new MapConfigurationPropertySource(["other.thing": "x"])
         def binder = new Binder([source] as ConfigurationPropertySource[])
 
         when: "the binder materializes CoreRuntimeProperties"
-        def properties = binder.bindOrCreate("prunus", CoreRuntimeProperties)
+        def properties = binder.bindOrCreate("libprunus", CoreRuntimeProperties)
 
-        then: "the constructor default (enabled=true) is preserved"
+        then: "the default log config (enabled) is preserved"
         properties.log.enabled()
     }
 }
